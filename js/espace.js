@@ -1,15 +1,16 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=51';
+import { getApi } from './api.js?v=52';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
   badgeStatut, STATUTS_PERSO, age, boutonsFichierHtml, brancherBoutonsFichier, ROLES, ROLES_GN, STATUTS_GN, niveauRole, badgeRole, carteMembreHtml, redimensionnerImage, avatarHtml,
   AMBIANCES, MODULES, modulesActifs, appliquerApparence, marqueHtml, estOrgaRole, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
-  demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif,
-} from './ui.js?v=51';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=51';
-import { creerZip } from './zip.js?v=51';
+  demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
+} from './ui.js?v=52';
+import { creerOutils } from './outils.js?v=52';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=52';
+import { creerZip } from './zip.js?v=52';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -41,9 +42,16 @@ const DROITS_ORGA = [
   ['regles', 'Gérer archétypes et compétences', ''],
   ['questions', 'Répondre aux questions des joueurs', ''],
   ['suppression', 'Supprimer des documents', 'BG, documents publics, fichiers de l\'espace ORGA'],
+  ['paiements', 'Suivre les paiements', 'module Suivi des paiements : montants, import de la billetterie'],
 ];
 const aDroit = (d) => estMjPlus() || (estMj() && !!moi().droits?.[d]);
 const moi = () => session.profile;
+// Outils des orgas (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir
+const outils = creerOutils({
+  api, vue, moi, estMj, estMjPlus, aDroit, mod: (m) => mod(m), gn: () => gnCourant,
+  majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
+  regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(), estSuperAdmin: () => estSuperAdmin(),
+});
 
 // ---------------------------------------------------------------------
 //  Menu et navigation (#accueil, #profil, ...)
@@ -53,16 +61,22 @@ const MENU_JOUEUR = [
   ['inscription', 'Mon inscription'],
   ['personnage', 'Ma fiche de perso'],
   ['bg', 'Mon BG'],
+  ['logistique', 'Venir au GN'],
+  ['trombi', 'Trombinoscope'],
   ['envois', 'Envoyer un document'],
   ['questions', 'Questions aux orgas'],
+  ['retour', 'Mon retour sur le jeu'],
 ];
 // Un PNJ n'a ni fiche perso ni BG : il remplit une fiche PNJ
 const MENU_PNJ = [
   ['accueil', 'Accueil'],
   ['inscription', 'Mon inscription'],
   ['ma-fiche-pnj', 'Ma fiche PNJ'],
+  ['logistique', 'Venir au GN'],
+  ['trombi', 'Trombinoscope'],
   ['envois', 'Envoyer un document'],
   ['questions', 'Questions aux orgas'],
+  ['retour', 'Mon retour sur le jeu'],
 ];
 // [vue, libellé, niveau minimum : 1 = ORGA, 2 = ORGA+, 3 = admin], rangées par blocs titrés
 const MENU_MJ = [
@@ -72,6 +86,9 @@ const MENU_MJ = [
     ['pnjs', 'PNJ', 1],
     ['attente', 'Liste d\'attente', 2],
     ['questions-orga', 'Questions des joueurs', 2],
+    ['paiements', 'Paiements', 2],
+    ['logistique', 'Logistique', 1],
+    ['trombi', 'Trombinoscope', 1],
   ]],
   ['Communication', [
     ['annonces', 'Annonces', 1],
@@ -80,6 +97,7 @@ const MENU_MJ = [
   ]],
   ['Contenu du jeu', [
     ['competences', 'Compétences', 1],
+    ['liens', 'Liens entre persos', 1],
     ['fiches', 'Modèles de fiches', 2],
     ['fichiers-mj', 'Espace ORGA', 1],
   ]],
@@ -88,6 +106,10 @@ const MENU_MJ = [
     ['equipe', 'Équipe orga', 2],
     ['journal', 'Journal', 2],
     ['cloture', 'Fin du GN', 2],
+  ]],
+  ['Après le jeu', [
+    ['retours', 'Retours des joueurs', 2],
+    ['souvenir', 'Page souvenir', 2],
   ]],
 ];
 
@@ -108,7 +130,15 @@ const VUES = {
   taches: vueTaches,
   equipe: vueEquipe,
   attente: vueListeAttente,
-  fiches: (type) => vueConfigFiche(type === 'pnj' && mod('pnj') ? 'pnj' : 'perso'),
+  fiches: (type) => vueConfigFiche(type === 'pnj' && mod('pnj') ? 'pnj' : type === 'retour' && mod('retours') ? 'retour' : 'perso'),
+  liens: outils.vueLiens,
+  paiements: outils.vuePaiements,
+  logistique: outils.vueLogistique,
+  trombi: outils.vueTrombi,
+  retour: outils.vueMonRetour,
+  retours: outils.vueRetours,
+  souvenir: outils.vueSouvenir,
+  recherche: outils.vueRecherche,
   pnjs: vuePnjs,
   'ma-fiche-pnj': vueMaFichePnj,
   journal: vueJournal,
@@ -117,12 +147,15 @@ const VUES = {
   'questions-orga': (id) => vueDemandes(id, { gn: gnCourant.id }),
 };
 // Vues qui dépendent d'un module du GN (désactivable dans « Infos du GN », onglet Apparence et modules)
-const MODULE_VUE = { attente: 'attente', competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj' };
+const MODULE_VUE = {
+  attente: 'attente', competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj',
+  liens: 'liens', paiements: 'paiements', logistique: 'logistique', trombi: 'trombi', retour: 'retours', retours: 'retours', souvenir: 'souvenir',
+};
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
-const DROIT_VUE = { attente: 'inscriptions', 'questions-orga': 'questions' };
+const DROIT_VUE = { attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements' };
 const accesVue = (cle, n = NIVEAU_VUE[cle] || 0) => niveau() >= n || (estMj() && DROIT_VUE[cle] && aDroit(DROIT_VUE[cle]));
-const NIVEAU_VUE = { fiches: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
+const NIVEAU_VUE = { paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
 // Pages de la plateforme, hors de tout GN : [vue, libellé, réservé au super admin], par blocs titrés
 const MENU_FORGE = [
   ['Mon compte', [
@@ -166,8 +199,11 @@ function dessinerMenu(courante) {
   let html = '';
   // Deux espaces séparés : la plateforme (hors GN) ou le GN ouvert, jamais les deux
   if (gnCourant) {
-    const avecModule = ([id]) => !MODULE_VUE[id] || mod(MODULE_VUE[id]);
-    if (estMj()) html = blocs(MENU_MJ, (l) => accesVue(l[0], l[2]) && avecModule(l));
+    const avecModule = ([id]) => (!MODULE_VUE[id] || mod(MODULE_VUE[id])) && (id !== 'retour' || gnTermine(gnCourant));
+    if (estMj()) {
+      html = `<form class="recherche-menu" id="form-recherche-orga" role="search"><input type="search" id="recherche-orga" placeholder="Rechercher dans le GN…" aria-label="Rechercher dans le GN"></form>`
+        + blocs(MENU_MJ, (l) => accesVue(l[0], l[2]) && avecModule(l));
+    }
     // un PNJ n'a pas de fiche de personnage à remplir
     else html = (moi().role === 'pnj' ? MENU_PNJ : MENU_JOUEUR).filter(avecModule).map(lien).join('');
   } else {
@@ -176,6 +212,11 @@ function dessinerMenu(courante) {
   }
   document.getElementById('menu').innerHTML = html;
   document.querySelector('.espace-corps').classList.toggle('sans-menu', !html);
+  const fr = document.getElementById('form-recherche-orga');
+  if (fr) {
+    if (courante === 'recherche') fr.querySelector('input').value = decodeURIComponent(location.hash.split('/')[1] || '');
+    fr.onsubmit = (e) => { e.preventDefault(); location.hash = `recherche/${encodeURIComponent(fr.querySelector('input').value.trim())}`; };
+  }
 }
 
 async function router() {
@@ -206,6 +247,7 @@ async function router() {
   let cle = VUES[nom] ? nom : 'accueil';
   if (cle !== 'joueur') ficheDePnj = false;
   if (estMj() && cle === 'questions') cle = 'questions-orga';
+  if (estMj() && cle === 'retour') cle = 'retours';
   if (!accesVue(cle)) cle = 'accueil';
   if (estMj() && aDroit('questions')) {
     nbQuestionsNouvelles = await api.listDemandes({ gn: gnCourant.id }).then((l) => l.filter((d) => d.statut === 'nouvelle').length).catch(() => 0);
@@ -218,7 +260,8 @@ async function router() {
   vue.innerHTML = '<p class="chargement">Chargement…</p>';
   try {
     await VUES[cle](param ? decodeURIComponent(param) : undefined);
-    if (gnCourant?.statut === 'archive') marquerLectureSeule();
+    // le retour sur le jeu s'écrit justement une fois le GN terminé
+    if (gnCourant?.statut === 'archive') marquerLectureSeule(cle === 'retour');
   } catch (e) {
     console.error(e);
     vue.innerHTML = `<div class="encart encart-erreur">Erreur : ${esc(e.message)}</div>`;
@@ -227,7 +270,8 @@ async function router() {
 }
 
 // GN terminé : bandeau, et formulaires désactivés pour tous sauf les ORGA+
-function marquerLectureSeule() {
+function marquerLectureSeule(formulairesOuverts = false) {
+  if (formulairesOuverts) return;
   const bandeau = document.createElement('p');
   bandeau.className = 'encart encart-discret bandeau-termine';
   bandeau.textContent = estMjPlus()
@@ -313,6 +357,7 @@ async function vueAccueilJoueur() {
       <p class="hero-date">${esc(datesEvenement(ev))}</p>
       ${ev.lieu ? `<p>📍 ${esc(ev.lieu)}</p>` : ''}
     </section>
+    ${mod('retours') && gnTermine(ev) ? `<div class="encart encart-ok">Le jeu est passé : merci ! Donnez votre avis à l'orga en quelques minutes. <a class="bouton bouton-petit" href="#retour">Mon retour sur le jeu</a></div>` : ''}
     <p>Vos ORGA référents : ${nomsReferents(refs)}</p>
     ${carteDiscordHtml(discord)}
     <section class="carte"${mod('taches') ? '' : ' hidden'}>
@@ -633,6 +678,7 @@ async function vuePersonnage() {
     ${reprise}
     <p>Statut : ${badgeStatut(perso?.statut)} ${perso && perso.statut !== 'brouillon' ? etatValidations(perso) : ''}</p>
     <p>Vos ORGA référents : ${nomsReferents(refs)}</p>
+    ${perso ? '<p><button type="button" class="bouton bouton-secondaire bouton-petit" id="pdf-fiche">📄 Télécharger ma fiche en PDF</button></p>' : ''}
     ${perso?.commentaire_mj ? `<div class="encart"><strong>Message des ORGA :</strong> ${esc(perso.commentaire_mj)}</div>` : ''}
     ${perso?.statut === 'valide' ? '<div class="encart encart-ok">🔒 Votre fiche est validée par votre ORGA référent et par un ORGA+. Elle est verrouillée : contactez vos ORGA pour toute modification.</div>'
     : verrou ? '<div class="encart">🔒 Votre fiche est en cours de validation : elle est verrouillée en attendant la seconde validation.</div>' : ''}
@@ -664,6 +710,10 @@ async function vuePersonnage() {
       await vuePersonnage();
     }, statut === 'soumis' ? 'Fiche envoyée aux ORGA !' : 'Brouillon enregistré.');
   };
+  const pdf = document.getElementById('pdf-fiche');
+  if (pdf) pdf.onclick = () => action(pdf, outils.imprimerMaFiche);
+  const liensHtml = await outils.mesLiensHtml();
+  if (liensHtml) form.insertAdjacentHTML('afterend', liensHtml);
   const imp = document.getElementById('importer');
   if (imp) imp.onclick = () => action(imp, async () => { await api.importerPerso(); await vuePersonnage(); }, `${precedent.nom} est de retour !`);
 }
@@ -930,6 +980,7 @@ async function vueJoueurs(filtreInitial) {
         </optgroup>` : ''}
       </select>
       ${plus ? '<button type="button" class="bouton bouton-secondaire" id="export">Exporter en CSV (tableur)</button>' : ''}
+      <button type="button" class="bouton bouton-secondaire" id="export-pdf" title="Les fiches des joueurs affichés ci-dessous">📄 Fiches en PDF</button>
     </div>
     <div class="tableau-conteneur">
       <table class="tableau">
@@ -955,6 +1006,7 @@ async function vueJoueurs(filtreInitial) {
   JAUGES.forEach(([cle, , test]) => { FILTRES[`manque-${cle}`] = (j) => !test(j); });
   const ORDRE_STATUT = { soumis: 0, brouillon: 1, valide: 2 };
   const etatTri = { cle: 'nom', sens: 'asc' };
+  let affiches = [];
   const trier = brancherTri(vue.querySelector('.tableau'), {
     nom: (j) => `${j.nom || ''} ${j.prenom || ''}`.trim().toLowerCase(),
     contact: (j) => j.email,
@@ -969,6 +1021,7 @@ async function vueJoueurs(filtreInitial) {
     const cle = filtre?.value;
     const liste = trier(tous.filter((j) => (!cle || FILTRES[cle](j))
       && (!f || [nomComplet(j), j.email, j.perso?.nom, j.perso?.archetype, ...j.referents.map(nomComplet)].join(' ').toLowerCase().includes(f))));
+    affiches = liste;
     tbody.innerHTML = liste.length ? liste.map((j) => `
       <tr>
         <td><a class="nom-avatar" href="#joueur/${encodeURIComponent(j.id)}">${avatarHtml(photos[j.id], nomComplet(j))} ${esc(nomComplet(j))}</a>${plus && ageLeJourJ(j) != null && ageLeJourJ(j) < 18 ? ` <span class="badge badge-attente" title="Âge le premier jour du jeu">${ageLeJourJ(j)} ans le jour J</span>` : ''}</td>
@@ -994,6 +1047,8 @@ async function vueJoueurs(filtreInitial) {
     };
   });
   if (plus) document.getElementById('export').onclick = () => exporterCsv(joueurs);
+  const boutonPdf = document.getElementById('export-pdf');
+  boutonPdf.onclick = () => action(boutonPdf, () => outils.imprimerFiches(affiches.map((j) => j.id)));
 }
 
 function exporterCsv(joueurs) {
@@ -1096,6 +1151,7 @@ async function vueFicheJoueur(id) {
     <section class="carte">
       <h2>Fiche de personnage ${badgeStatut(perso?.statut)} ${perso?.vivant === false ? '<span class="badge badge-mort">☠ Mort</span>' : ''}</h2>
       ${perso?.importe_de ? '<p class="aide">Personnage repris du GN précédent.</p>' : ''}
+      ${perso ? '<p class="boutons-pdf"><button type="button" class="bouton bouton-secondaire bouton-petit" data-pdf="">📄 Fiche en PDF</button> <button type="button" class="bouton bouton-secondaire bouton-petit" data-pdf="secrets">📄 PDF avec la fiche secrète ORGA</button></p>' : ''}
       ${perso && perso.statut !== 'brouillon' ? `<div class="bandeau-validation">${etatValidations(perso)}
         <span>${boutonsValidationHtml(perso, jeSuisReferent, 'data-valider-perso')}
         ${verrouillee(perso) ? '<button type="button" class="lien" id="deverrouiller">🔓 Déverrouiller (retire les deux validations)</button>' : ''}</span></div>
@@ -1233,6 +1289,9 @@ async function vueFicheJoueur(id) {
     };
   }
 
+  vue.querySelectorAll('[data-pdf]').forEach((b) => {
+    b.onclick = () => action(b, () => outils.imprimerFiches([id], { secrets: b.dataset.pdf === 'secrets' }));
+  });
   const formSecret = document.getElementById('form-secret');
   if (formSecret) {
     formSecret.onsubmit = (e) => {
@@ -1793,9 +1852,10 @@ const versCle = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300
 
 async function vueConfigFiche(type = 'perso') {
   const pnj = type === 'pnj';
-  const colonne = pnj ? 'champs_pnj' : 'champs_fiche';
-  const defaut = pnj ? CHAMPS_PNJ_DEFAUT : CHAMPS_DEFAUT;
-  let champs = (pnj ? champsFichePnj(gnCourant) : champsFiche(gnCourant)).map((c) => ({ ...c }));
+  const retour = type === 'retour';
+  const colonne = pnj ? 'champs_pnj' : retour ? 'champs_retour' : 'champs_fiche';
+  const defaut = pnj ? CHAMPS_PNJ_DEFAUT : retour ? CHAMPS_RETOUR_DEFAUT : CHAMPS_DEFAUT;
+  let champs = (pnj ? champsFichePnj(gnCourant) : retour ? champsRetour(gnCourant) : champsFiche(gnCourant)).map((c) => ({ ...c }));
   const ligne = (c, i) => `
     <div class="ligne-champ carte" data-i="${i}">
       <div class="formulaire grille">
@@ -1822,13 +1882,16 @@ async function vueConfigFiche(type = 'perso') {
   const dessiner = () => {
     vue.innerHTML = `
       <h1>Modèles de fiches</h1>
-      ${mod('pnj') ? `<div class="onglets onglets-liens"><a href="#fiches/perso"${pnj ? '' : ' class="actif" aria-current="page"'}>Fiche perso</a><a href="#fiches/pnj"${pnj ? ' class="actif" aria-current="page"' : ''}>Fiche PNJ</a></div>` : ''}
-      <p class="aide">${pnj
+      ${mod('pnj') || mod('retours') ? `<div class="onglets onglets-liens">${[['perso', 'Fiche perso', true], ['pnj', 'Fiche PNJ', mod('pnj')], ['retour', 'Questionnaire de retour', mod('retours')]]
+    .filter(([, , ok]) => ok).map(([k, l]) => `<a href="#fiches/${k}"${k === type ? ' class="actif" aria-current="page"' : ''}>${l}</a>`).join('')}</div>` : ''}
+      <p class="aide">${retour
+    ? 'Les questions posées aux joueurs et PNJ après le jeu. La note globale sur 5 est toujours demandée ; chacun peut répondre anonymement. Les réponses en « texte long » peuvent être citées sur la page souvenir (avec l\'accord de leur auteur).'
+    : pnj
     ? 'Choisissez ce que les PNJ remplissent en s\'inscrivant (disponibilités, envies de rôles, matériel…). Les ORGA peuvent compléter leur fiche.'
     : 'Choisissez les champs que les joueurs remplissent. Le nom et l\'âge du personnage sont toujours demandés ; l\'archétype et les compétences se règlent dans « Compétences ».'}
         Retirer un champ le cache seulement : ce qui a déjà été écrit est gardé.</p>
       <form id="form-fiche">
-        ${champs.map(ligne).join('') || `<p class="vide">${pnj ? 'Aucun champ.' : 'Aucun champ en plus du nom et de l\'âge.'}</p>`}
+        ${champs.map(ligne).join('') || `<p class="vide">${pnj || retour ? 'Aucun champ.' : 'Aucun champ en plus du nom et de l\'âge.'}</p>`}
         <div class="actions"><button type="button" class="bouton bouton-secondaire" id="ajouter-champ">+ Ajouter un champ</button>
           <button type="button" class="bouton bouton-secondaire" id="defaut-champs">Revenir aux champs par défaut</button>
           <button class="bouton" type="submit">Enregistrer la fiche</button></div>
@@ -1867,7 +1930,7 @@ async function vueConfigFiche(type = 'perso') {
         gnCourant = { ...gnCourant, [colonne]: final };
         champs = final.map((c) => ({ ...c }));
         dessiner();
-      }, pnj ? 'Fiche PNJ enregistrée.' : 'Fiche perso enregistrée.');
+      }, pnj ? 'Fiche PNJ enregistrée.' : retour ? 'Questionnaire enregistré.' : 'Fiche perso enregistrée.');
     };
   };
   dessiner();
@@ -2266,7 +2329,9 @@ async function vueInscription() {
       ${tarifsHtml(gnCourant)}
       <p>Vos ORGA référents : ${nomsReferents(refs)}</p>
       <p class="aide">Vos infos personnelles (contacts, urgence, santé…) sont dans votre <a href="#profil">profil global</a> (ForgeRôle), commun à tous vos GN.</p>
+      ${mod('logistique') ? '<p>Repas, couchage, covoiturage : remplissez la page <a href="#logistique">Venir au GN</a>.</p>' : ''}
     </section>
+    ${await outils.monPaiementHtml()}
     <form id="form-inscription" class="formulaire carte">
       <h2>Remarques pour l'orga de ce GN</h2>
       <div class="champ"><label for="i-rem">Covoiturage, contraintes, envies de jeu, personnes avec qui vous venez…</label>

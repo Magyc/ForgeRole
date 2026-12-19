@@ -417,6 +417,9 @@ begin
   if new.liste_attente is distinct from old.liste_attente and not public.a_droit(new.gn_id, 'inscriptions') then
     raise exception 'Seul un ORGA+ sort un joueur de la liste d''attente';
   end if;
+  if new.trombi_accord is distinct from old.trombi_accord and new.user_id <> auth.uid() then
+    raise exception 'Seule la personne elle-même accepte ou refuse d''apparaître dans le trombinoscope';
+  end if;
   if new.remarques_gn is distinct from old.remarques_gn and new.user_id <> auth.uid() then
     raise exception 'Seule la personne inscrite écrit ses remarques';
   end if;
@@ -1125,7 +1128,7 @@ begin
       when 'ecrire' then public.is_staff(d1)
       when 'supprimer' then public.a_droit(d1, 'suppression') end
     when 'photos' then case op
-      when 'lire' then public.voit_profil(d1)
+      when 'lire' then public.voit_profil(d1) or public.photo_trombi(d1)
       when 'ecrire' then public.voit_coordonnees(d1)
       when 'supprimer' then public.voit_coordonnees(d1) end
   end, false);
@@ -2643,6 +2646,296 @@ as $$
 $$;
 revoke execute on function public.nb_destinataires_lettre(uuid, text) from public, anon;
 grant execute on function public.nb_destinataires_lettre(uuid, text) to authenticated;
+
+-- =====================================================================
+--  Lot J : outils des orgas (modules activables par GN, désactivés par défaut)
+--  liens entre persos, paiements, logistique, trombinoscope, retours
+--  après le jeu, page souvenir. L'export PDF et la recherche se font
+--  dans le navigateur, sans table.
+-- =====================================================================
+-- Module activé ? Les modules du lot J sont désactivés tant que l'ORGA+ ne les coche pas.
+create or replace function public.module_actif(g uuid, m text, defaut boolean default false)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select coalesce((select (modules ->> m)::boolean from public.gns where id = g), defaut);
+$$;
+
+-- Réglages du GN pour ces modules
+--   repas     : repas proposés (« Vendredi soir », « Samedi midi »…), cochés par chacun
+--   couchages : façons de dormir proposées (« Tente », « Dortoir »…)
+--   champs_retour : questions du formulaire de retour (même format que champs_fiche ; vide = questions par défaut)
+--   souvenir  : { texte, publie, photos: [{ chemin, legende }], citations: [{ texte, auteur }] }
+alter table public.gns add column if not exists repas text[];
+alter table public.gns add column if not exists couchages text[];
+alter table public.gns add column if not exists champs_retour jsonb;
+alter table public.gns add column if not exists souvenir jsonb;
+-- accord pour apparaître dans le trombinoscope du GN (donné par la personne elle-même)
+alter table public.participations add column if not exists trombi_accord boolean not null default false;
+
+-- ---------- Liens entre personnages ----------
+-- de / vers : les joueurs dont ce sont les persos. connu : le joueur « de » voit ce lien sur sa fiche
+-- (et le joueur « vers » aussi si le lien est réciproque).
+create table if not exists public.liens_persos (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  de uuid not null references public.profiles(id) on delete cascade,
+  vers uuid not null references public.profiles(id) on delete cascade,
+  type text not null default 'autre' check (type in ('allie', 'rival', 'famille', 'amour', 'dette', 'secret', 'autre')),
+  description text,
+  reciproque boolean not null default true,
+  connu boolean not null default true,
+  created_at timestamptz not null default now(),
+  check (de <> vers)
+);
+create index if not exists liens_persos_gn on public.liens_persos(gn_id);
+alter table public.liens_persos enable row level security;
+drop policy if exists "liens: lecture orgas" on public.liens_persos;
+drop policy if exists "liens: gestion orgas" on public.liens_persos;
+create policy "liens: lecture orgas" on public.liens_persos for select using (public.is_staff(gn_id));
+create policy "liens: gestion orgas" on public.liens_persos for all
+  using (public.is_staff(gn_id))
+  with check (public.is_staff(gn_id) and public.participe(gn_id, de) and public.participe(gn_id, vers));
+
+-- Les liens connus du joueur connecté, avec le nom du perso d'en face
+create or replace function public.mes_liens(g uuid)
+returns table (id uuid, type text, description text, autre_perso text, autre_joueur text)
+language sql stable security definer set search_path = public
+as $$
+  select l.id, l.type, l.description,
+         coalesce(pe.nom, 'Personnage sans nom'), trim(coalesce(pr.prenom, '') || ' ' || coalesce(pr.nom, ''))
+  from public.liens_persos l
+  join lateral (select case when l.de = auth.uid() then l.vers else l.de end as autre) a on true
+  left join public.personnages pe on pe.gn_id = l.gn_id and pe.joueur_id = a.autre
+  left join public.profiles pr on pr.id = a.autre
+  where l.gn_id = g and l.connu and public.module_actif(g, 'liens') and public.role_dans(g) is not null
+    and (l.de = auth.uid() or (l.reciproque and l.vers = auth.uid()))
+  order by 4;
+$$;
+revoke execute on function public.mes_liens(uuid) from public, anon;
+grant execute on function public.mes_liens(uuid) to authenticated;
+
+-- Tous les persos du GN pour la carte des liens (orgas) : un ORGA référent voit
+-- d'habitude seulement ses joueurs, mais la carte a besoin de tout le monde
+create or replace function public.persos_carte(g uuid)
+returns table (joueur_id uuid, joueur text, perso text, vivant boolean)
+language sql stable security definer set search_path = public
+as $$
+  select pa.user_id, trim(coalesce(pr.prenom, '') || ' ' || coalesce(pr.nom, '')), pe.nom, coalesce(pe.vivant, true)
+  from public.participations pa
+  join public.profiles pr on pr.id = pa.user_id
+  left join public.personnages pe on pe.gn_id = pa.gn_id and pe.joueur_id = pa.user_id
+  where pa.gn_id = g and pa.role = 'joueur' and public.is_staff(g)
+  order by coalesce(pe.nom, pr.prenom);
+$$;
+revoke execute on function public.persos_carte(uuid) from public, anon;
+grant execute on function public.persos_carte(uuid) to authenticated;
+
+-- ---------- Paiements (suivi à la main ou importé de la billetterie) ----------
+create table if not exists public.paiements (
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  montant_du numeric(8, 2) check (montant_du >= 0),
+  montant_paye numeric(8, 2) not null default 0 check (montant_paye >= 0),
+  moyen text,
+  reference text,
+  note text,
+  maj_le timestamptz not null default now(),
+  maj_par uuid references public.profiles(id) on delete set null,
+  primary key (gn_id, user_id)
+);
+alter table public.paiements enable row level security;
+drop policy if exists "paiements: lecture" on public.paiements;
+drop policy if exists "paiements: gestion" on public.paiements;
+create policy "paiements: lecture" on public.paiements for select
+  using ((user_id = auth.uid() and public.module_actif(gn_id, 'paiements')) or public.a_droit(gn_id, 'paiements'));
+create policy "paiements: gestion" on public.paiements for all
+  using (public.a_droit(gn_id, 'paiements'))
+  with check (public.a_droit(gn_id, 'paiements') and public.participe(gn_id, user_id));
+
+create or replace function public.maj_paiement()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.maj_le := now();
+  new.maj_par := auth.uid();
+  return new;
+end;
+$$;
+drop trigger if exists maj_paiement on public.paiements;
+create trigger maj_paiement before insert or update on public.paiements for each row execute function public.maj_paiement();
+
+-- Tous les inscrits avec leur paiement (orgas chargés des paiements) ; l'e-mail sert à
+-- rapprocher l'export de la billetterie
+create or replace function public.paiements_gn(g uuid)
+returns table (user_id uuid, prenom text, nom text, email text, role text, liste_attente boolean,
+               montant_du numeric, montant_paye numeric, moyen text, reference text, note text, maj_le timestamptz)
+language sql stable security definer set search_path = public
+as $$
+  select pa.user_id, pr.prenom, pr.nom, coalesce(c.email, u.email), pa.role, pa.liste_attente,
+         p.montant_du, coalesce(p.montant_paye, 0), p.moyen, p.reference, p.note, p.maj_le
+  from public.participations pa
+  join public.profiles pr on pr.id = pa.user_id
+  left join public.coordonnees c on c.id = pa.user_id
+  left join auth.users u on u.id = pa.user_id
+  left join public.paiements p on p.gn_id = pa.gn_id and p.user_id = pa.user_id
+  where pa.gn_id = g and pa.role in ('joueur', 'pnj') and public.a_droit(g, 'paiements')
+  order by pr.nom, pr.prenom;
+$$;
+revoke execute on function public.paiements_gn(uuid) from public, anon;
+grant execute on function public.paiements_gn(uuid) to authenticated;
+
+-- ---------- Logistique : arrivée, repas, couchage, covoiturage ----------
+create table if not exists public.logistique (
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  arrivee text,
+  depart text,
+  repas text[] not null default '{}',
+  couchage text,
+  covoit text check (covoit in ('propose', 'cherche')),
+  covoit_ville text,
+  covoit_places int check (covoit_places between 0 and 20),
+  covoit_contact text,
+  -- l'annonce de covoiturage est montrée aux autres inscrits du GN
+  covoit_visible boolean not null default false,
+  remarques text,
+  updated_at timestamptz not null default now(),
+  primary key (gn_id, user_id)
+);
+alter table public.logistique enable row level security;
+drop policy if exists "logistique: lecture" on public.logistique;
+drop policy if exists "logistique: ajout" on public.logistique;
+drop policy if exists "logistique: modification" on public.logistique;
+drop policy if exists "logistique: suppression" on public.logistique;
+create policy "logistique: lecture" on public.logistique for select using (user_id = auth.uid() or public.is_staff(gn_id));
+create policy "logistique: ajout" on public.logistique for insert
+  with check ((user_id = auth.uid() and public.role_dans(gn_id) is not null) or (public.is_staff(gn_id) and public.participe(gn_id, user_id)));
+create policy "logistique: modification" on public.logistique for update using (user_id = auth.uid() or public.is_staff(gn_id));
+create policy "logistique: suppression" on public.logistique for delete using (user_id = auth.uid() or public.is_mjplus(gn_id));
+
+-- Tableau logistique de tous les inscrits (orgas). Le régime n'est donné qu'aux orgas chargés des inscriptions.
+create or replace function public.logistique_gn(g uuid)
+returns table (user_id uuid, prenom text, nom text, role text, liste_attente boolean, arrivee text, depart text, repas text[],
+               couchage text, covoit text, covoit_ville text, covoit_places int, covoit_contact text, remarques text, regime text, rempli boolean)
+language sql stable security definer set search_path = public
+as $$
+  select pa.user_id, pr.prenom, pr.nom, pa.role, pa.liste_attente, l.arrivee, l.depart, coalesce(l.repas, '{}'), l.couchage,
+         l.covoit, l.covoit_ville, l.covoit_places, l.covoit_contact, l.remarques,
+         case when public.a_droit(g, 'inscriptions') then c.regime end, l.user_id is not null
+  from public.participations pa
+  join public.profiles pr on pr.id = pa.user_id
+  left join public.logistique l on l.gn_id = pa.gn_id and l.user_id = pa.user_id
+  left join public.coordonnees c on c.id = pa.user_id
+  where pa.gn_id = g and public.is_staff(g)
+  order by pr.nom, pr.prenom;
+$$;
+revoke execute on function public.logistique_gn(uuid) from public, anon;
+grant execute on function public.logistique_gn(uuid) to authenticated;
+
+-- Annonces de covoiturage visibles des inscrits (seulement celles que leurs auteurs ont rendues visibles)
+create or replace function public.covoiturages(g uuid)
+returns table (user_id uuid, prenom text, nom text, covoit text, covoit_ville text, covoit_places int, covoit_contact text, arrivee text)
+language sql stable security definer set search_path = public
+as $$
+  select l.user_id, pr.prenom, left(coalesce(pr.nom, ''), 1) || '.', l.covoit, l.covoit_ville, l.covoit_places, l.covoit_contact, l.arrivee
+  from public.logistique l join public.profiles pr on pr.id = l.user_id
+  where l.gn_id = g and l.covoit is not null and l.covoit_visible and public.participe(g, l.user_id)
+    and public.module_actif(g, 'logistique') and public.is_membre(g)
+  order by l.covoit_ville;
+$$;
+revoke execute on function public.covoiturages(uuid) from public, anon;
+grant execute on function public.covoiturages(uuid) to authenticated;
+
+-- ---------- Trombinoscope (avec l'accord de chacun) ----------
+create or replace function public.trombinoscope(g uuid)
+returns table (user_id uuid, prenom text, nom text, role text, photo_chemin text, perso text)
+language sql stable security definer set search_path = public
+as $$
+  select pa.user_id, pr.prenom, pr.nom, pa.role, pr.photo_chemin, pe.nom
+  from public.participations pa
+  join public.profiles pr on pr.id = pa.user_id
+  left join public.personnages pe on pe.gn_id = pa.gn_id and pe.joueur_id = pa.user_id
+  where pa.gn_id = g and pa.trombi_accord and not pa.liste_attente
+    and public.module_actif(g, 'trombi') and public.is_membre(g)
+  order by pr.prenom, pr.nom;
+$$;
+revoke execute on function public.trombinoscope(uuid) from public, anon;
+grant execute on function public.trombinoscope(uuid) to authenticated;
+
+-- La photo de cible est visible de la personne connectée par le trombinoscope d'un GN commun
+create or replace function public.photo_trombi(cible uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.participations pa
+    where pa.user_id = cible and pa.trombi_accord and not pa.liste_attente
+      and public.module_actif(pa.gn_id, 'trombi') and public.is_membre(pa.gn_id)
+  );
+$$;
+
+-- ---------- Retours après le jeu ----------
+-- Un retour par personne et par GN, une fois le jeu passé. anonyme : les orgas ne voient pas qui l'a écrit.
+-- citation_ok : la personne accepte qu'un extrait soit cité sur la page souvenir.
+create table if not exists public.retours (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  note int check (note between 1 and 5),
+  reponses jsonb not null default '{}'::jsonb,
+  anonyme boolean not null default false,
+  citation_ok boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (gn_id, user_id)
+);
+alter table public.retours enable row level security;
+drop policy if exists "retours: lecture" on public.retours;
+drop policy if exists "retours: écriture" on public.retours;
+drop policy if exists "retours: modification" on public.retours;
+drop policy if exists "retours: suppression" on public.retours;
+create or replace function public.retour_ouvert(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select public.module_actif(g, 'retours') and public.role_dans(g) is not null and exists (
+    select 1 from public.gns where id = g and (statut = 'archive' or coalesce(date_fin, date_debut) < current_date));
+$$;
+-- chacun ne lit que son propre retour ; les orgas passent par retours_gn (qui cache les auteurs anonymes)
+create policy "retours: lecture" on public.retours for select using (user_id = auth.uid());
+create policy "retours: écriture" on public.retours for insert with check (user_id = auth.uid() and public.retour_ouvert(gn_id));
+create policy "retours: modification" on public.retours for update using (user_id = auth.uid() and public.retour_ouvert(gn_id));
+create policy "retours: suppression" on public.retours for delete using (user_id = auth.uid() or public.is_mjplus(gn_id));
+
+create or replace function public.retours_gn(g uuid)
+returns table (id uuid, auteur text, role text, note int, reponses jsonb, anonyme boolean, citation_ok boolean, created_at timestamptz)
+language sql stable security definer set search_path = public
+as $$
+  select r.id, case when r.anonyme then null else trim(coalesce(pr.prenom, '') || ' ' || coalesce(pr.nom, '')) end,
+         case when r.anonyme then null else pa.role end, r.note, r.reponses, r.anonyme, r.citation_ok, r.created_at
+  from public.retours r
+  join public.profiles pr on pr.id = r.user_id
+  left join public.participations pa on pa.gn_id = r.gn_id and pa.user_id = r.user_id
+  where r.gn_id = g and public.is_mjplus(g)
+  order by r.created_at desc;
+$$;
+revoke execute on function public.retours_gn(uuid) from public, anon;
+grant execute on function public.retours_gn(uuid) to authenticated;
+
+-- Lecture seule des GN terminés et journal des orgas pour les nouvelles tables
+-- (les retours restent ouverts après la clôture : c'est justement le moment de les écrire)
+do $$
+declare t text;
+begin
+  foreach t in array array['liens_persos', 'paiements', 'logistique'] loop
+    execute format('drop trigger if exists lecture_seule on public.%I', t);
+    execute format('create trigger lecture_seule before insert or update or delete on public.%I for each row execute function public.bloquer_si_clos()', t);
+    execute format('drop trigger if exists journal on public.%I', t);
+    execute format('create trigger journal after insert or update or delete on public.%I for each row execute function public.journaliser()', t);
+  end loop;
+end $$;
 
 -- =====================================================================
 --  Pour devenir super admin : inscrivez-vous sur le site, puis lancez

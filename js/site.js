@@ -1,9 +1,9 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=51';
+import { getApi } from './api.js?v=52';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
-  niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts,
-} from './ui.js?v=51';
+  niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine,
+} from './ui.js?v=52';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -41,6 +41,18 @@ try {
   document.getElementById('hero-compte').textContent = compte === 'Événement passé' ? 'GN passé' : compte;
   document.getElementById('presentation-texte').innerHTML = texteEnParagraphes(ev.presentation) || '<p class="vide">Présentation à venir.</p>';
   document.getElementById('infos-texte').innerHTML = texteEnParagraphes(ev.infos_pratiques) || '<p class="vide">Les infos pratiques arrivent bientôt.</p>';
+
+  // Page souvenir (module) : une fois le GN terminé, mot de l'orga, photos et citations en haut de page
+  const souvenir = ev.souvenir;
+  if (mods.souvenir && souvenir?.publie && gnTermine(ev)) {
+    document.getElementById('souvenir').hidden = false;
+    document.getElementById('souvenir-texte').innerHTML = texteEnParagraphes(souvenir.texte || '');
+    document.getElementById('souvenir-photos').innerHTML = (souvenir.photos || []).filter((p) => p.url).map((p) => `
+      <figure><a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="${esc(p.url)}" alt="${esc(p.legende || 'Photo du GN')}" loading="lazy"></a>${p.legende ? `<figcaption>${esc(p.legende)}</figcaption>` : ''}</figure>`).join('');
+    document.getElementById('souvenir-citations').innerHTML = (souvenir.citations || []).map((c) => `
+      <blockquote><p>« ${esc(c.texte)} »</p>${c.auteur ? `<footer>${esc(c.auteur)}</footer>` : ''}</blockquote>`).join('');
+    document.getElementById('hero-compte').textContent = 'GN terminé · merci à toutes et à tous !';
+  }
 
   afficherEncarts(api, document.getElementById('encarts'));
   const [session, equipe, docs, nb, nbPnj, discord] = await Promise.all([

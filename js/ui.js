@@ -454,9 +454,17 @@ export const MODULES = [
   ['documents', 'Documents publics', 'Règles et documents à lire sur la page du GN.'],
   ['pnj', 'PNJ', 'Inscriptions comme PNJ, page PNJ et fiche PNJ pour les ORGA.'],
   ['attente', 'Liste d\'attente', 'Quand le GN est complet, les nouvelles inscriptions passent en liste d\'attente. Désactivée : un GN complet refuse les inscriptions.'],
+  // outils des orgas (lot J) : désactivés tant que l'ORGA+ ne les coche pas
+  ['liens', 'Liens entre persos', 'Alliés, rivaux, familles… et carte des relations. Chaque joueur voit les liens connus sur sa fiche.', false],
+  ['paiements', 'Suivi des paiements', 'Qui a payé quoi, à la main ou en important l\'export de la billetterie. Chacun voit son statut.', false],
+  ['logistique', 'Logistique', 'Arrivée, repas, couchage et covoiturage : chacun remplit, les orgas ont le tableau et les totaux.', false],
+  ['trombi', 'Trombinoscope', 'Photos et noms de persos des inscrits qui l\'acceptent, visibles des membres du GN.', false],
+  ['retours', 'Retours après le jeu', 'Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).', false],
+  ['souvenir', 'Page souvenir', 'Une fois le GN terminé, page publique avec texte, photos et citations de joueurs.', false],
 ];
 export const avecListeAttente = (g) => modulesActifs(g).attente;
-export const modulesActifs = (g) => Object.fromEntries(MODULES.map(([m]) => [m, g?.modules?.[m] !== false]));
+// un module sans réglage prend sa valeur par défaut (activé, sauf indication contraire)
+export const modulesActifs = (g) => Object.fromEntries(MODULES.map(([m, , , defaut = true]) => [m, g?.modules?.[m] ?? defaut]));
 
 function rgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -569,6 +577,27 @@ export const CHAMPS_PNJ_DEFAUT = [
 export const champsFichePnj = (g) => (Array.isArray(g?.champs_pnj) ? g.champs_pnj : CHAMPS_PNJ_DEFAUT);
 // Le GN recrute-t-il des PNJ (module activé et places ouvertes) ?
 export const recrutePnj = (g) => !!g?.places_pnj && modulesActifs(g).pnj;
+
+// Questionnaire de retour après le jeu (la note sur 5 est toujours demandée à part)
+export const CHAMPS_RETOUR_DEFAUT = [
+  { cle: 'aime', libelle: 'Ce que vous avez le plus aimé', type: 'long' },
+  { cle: 'ameliorer', libelle: 'Ce que l\'orga pourrait améliorer', type: 'long' },
+  { cle: 'logistique', libelle: 'Accueil, repas, couchage : un mot ?', type: 'long' },
+  { cle: 'revenir', libelle: 'Reviendriez-vous à une suite ?', type: 'choix', options: 'Oui sans hésiter, Peut-être, Non' },
+];
+export const champsRetour = (g) => (Array.isArray(g?.champs_retour) ? g.champs_retour : CHAMPS_RETOUR_DEFAUT);
+// Le jeu est-il passé (dernier jour dépassé, ou GN clôturé) ?
+export const gnTermine = (g) => g?.statut === 'archive' || (!!(g?.date_fin || g?.date_debut) && (g.date_fin || g.date_debut) < new Date().toISOString().slice(0, 10));
+// Types de liens entre personnages, avec leur couleur sur la carte
+export const TYPES_LIEN = {
+  allie: { nom: 'Allié', couleur: '#4caf7a' },
+  rival: { nom: 'Rival', couleur: '#e0604f' },
+  famille: { nom: 'Famille', couleur: '#d9a441' },
+  amour: { nom: 'Amour', couleur: '#d66bb0' },
+  dette: { nom: 'Dette, service', couleur: '#5f9bd6' },
+  secret: { nom: 'Secret partagé', couleur: '#9a7ad6' },
+  autre: { nom: 'Autre', couleur: '#9aa0a6' },
+};
 
 // Champs réglables (fiche perso ou fiche PNJ) : valeurs dans un objet { cle: valeur }
 export function champsHtml(config, valeurs, { lectureSeule = false, orga = false, prefixe = 'ch' } = {}) {

@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=51';
+import { erreurMotDePasse } from './motdepasse.js?v=52';
 
 const CLE_DB = 'forge-demo-db-v13';
 const CLE_GN = 'forge-gn';
@@ -274,6 +274,48 @@ function autresGn(db) {
   db.equipe.push({ id: 'eq-veille', gn_id: VEILLE, ordre: 1, nom: 'Léa Dumas', role_orga: 'Scénario', bio: 'A écrit le testament… et le poison.', photo_url: null });
 }
 
+// Outils des orgas (lot J) : modules activés et données d'exemple sur Chronophages et La Veille
+function lotJ(db) {
+  db.lotj = true;
+  const chrono = db.gns.find((g) => g.id === CHRONO);
+  if (chrono) {
+    chrono.modules = { ...(chrono.modules || {}), liens: true, paiements: true, logistique: true, trombi: true };
+    chrono.repas = ['Vendredi soir', 'Samedi midi', 'Samedi soir', 'Dimanche midi'];
+  }
+  const veille = db.gns.find((g) => g.id === 'gn-veille');
+  if (veille) {
+    veille.modules = { ...(veille.modules || {}), retours: true, souvenir: true, trombi: true };
+    veille.souvenir = {
+      publie: true, photos: [],
+      texte: 'Une nuit, un manoir, un testament et beaucoup de mensonges. Merci aux invités de Kerlann pour leur jeu, leurs costumes et leurs alibis douteux. On se retrouve pour la suite !',
+      citations: [{ texte: 'Le meilleur dîner empoisonné de ma vie. Les révélations du deuxième acte m\'ont scotchée.', auteur: 'Alice' }],
+    };
+  }
+  const joueurs = (db.participations || []).filter((x) => x.gn_id === CHRONO && x.role === 'joueur' && !x.liste_attente)
+    .map((x) => x.user_id).filter((u) => db.personnages.some((p) => p.gn_id === CHRONO && p.joueur_id === u)).slice(0, 10);
+  const r = aleatoire(7);
+  const types = ['allie', 'rival', 'famille', 'amour', 'dette', 'secret', 'allie', 'rival'];
+  const descriptions = ['Ont survécu ensemble à l\'effondrement de 2041.', 'Se disputent la même ancre temporelle.', 'Frère et sœur, séparés par une faille.',
+    'Se sont aimés dans une autre époque.', 'L\'un a sauvé la vie de l\'autre et ne l\'oublie pas.', 'Savent tous deux qui a ouvert la première brèche.', 'Font équipe pour les fouilles.', 'Rancune tenace depuis le camp de Vire.'];
+  db.liens_persos = [];
+  for (let i = 0; i < joueurs.length - 1 && i < 9; i++) {
+    const de = joueurs[i], vers = joueurs[(i + 1 + Math.floor(r() * 3)) % joueurs.length];
+    if (de === vers) continue;
+    db.liens_persos.push({ id: id(), gn_id: CHRONO, de, vers, type: types[i % types.length], description: descriptions[i % descriptions.length], reciproque: i % 4 !== 3, connu: i % 5 !== 4, created_at: maintenant() });
+  }
+  db.paiements = joueurs.slice(0, 7).map((u, i) => ({ gn_id: CHRONO, user_id: u, montant_du: 60, montant_paye: [60, 60, 30, 60, 0, 60, 20][i], moyen: ['Billetterie', 'Billetterie', 'Virement', 'Chèque', null, 'Billetterie', 'Espèces'][i], reference: i < 2 ? `HA-${1042 + i}` : null, note: i === 2 ? 'Le reste à régler sur place.' : null, maj_le: maintenant() }));
+  const villes = ['Nantes', 'Rennes', 'Angers', 'Nantes', 'Paris'];
+  db.logistique = joueurs.slice(0, 6).map((u, i) => ({
+    gn_id: CHRONO, user_id: u, arrivee: i % 2 ? 'Samedi 9 h' : 'Vendredi 19 h', depart: 'Dimanche 17 h', repas: chrono?.repas.slice(i % 2) || [],
+    couchage: ['Tente (j\'apporte la mienne)', 'Couchage en dur sur place', 'Tente (j\'apporte la mienne)', 'Véhicule aménagé', 'Couchage en dur sur place', 'Je dors ailleurs'][i],
+    covoit: i < 4 ? (i % 2 ? 'cherche' : 'propose') : null, covoit_ville: i < 4 ? villes[i] : null, covoit_places: i % 2 ? null : 3 - i, covoit_contact: i < 4 ? 'Discord : voir mon profil' : null, covoit_visible: i < 4, remarques: i === 1 ? 'J\'arrive en train à 8 h 40.' : null, updated_at: maintenant(),
+  }));
+  (db.participations || []).forEach((x) => { if (x.gn_id === CHRONO && joueurs.slice(0, 8).includes(x.user_id)) x.trombi_accord = true; });
+  (db.participations || []).forEach((x) => { if (x.gn_id === 'gn-veille' && x.user_id === 'demo-alice') x.trombi_accord = true; });
+  db.retours = [{ id: id(), gn_id: 'gn-veille', user_id: 'demo-alice', note: 5, anonyme: false, citation_ok: true, created_at: maintenant(), updated_at: maintenant(),
+    reponses: { aime: 'Le meilleur dîner empoisonné de ma vie. Les révélations du deuxième acte m\'ont scotchée.', ameliorer: 'Un peu plus de lumière dans le grand salon.', revenir: 'Oui sans hésiter' } }];
+}
+
 function donneesDeDepart() {
   const db = donneesDeBase();
   const orgas = ['demo-mj', 'demo-mjplus', 'demo-mj2', 'demo-mj3'];
@@ -293,6 +335,7 @@ function donneesDeDepart() {
   db.lettres = [];
   // un compte sur trois a demandé la lettre d'infos de ForgeRôle
   db.profiles.forEach((p, i) => { if (i % 3 === 0) p.lettres_forge = true; });
+  lotJ(db);
   return db;
 }
 
@@ -301,7 +344,8 @@ function effacerCompte(db, uid) {
   const garder = (x) => x.joueur_id !== uid && x.user_id !== uid;
   db.users = db.users.filter((u) => u.id !== uid);
   db.profiles = db.profiles.filter((x) => x.id !== uid);
-  ['participations', 'personnages', 'bg_fichiers', 'secrets_mj', 'taches_faites', 'fiches_pnj', 'relances'].forEach((t) => { db[t] = (db[t] || []).filter(garder); });
+  ['participations', 'personnages', 'bg_fichiers', 'secrets_mj', 'taches_faites', 'fiches_pnj', 'relances', 'paiements', 'logistique', 'retours'].forEach((t) => { db[t] = (db[t] || []).filter(garder); });
+  db.liens_persos = (db.liens_persos || []).filter((x) => x.de !== uid && x.vers !== uid);
   db.referents = (db.referents || []).filter((x) => x.joueur_id !== uid && x.mj_id !== uid);
 }
 
@@ -525,6 +569,11 @@ function lireDb() {
     if (brut) {
       const db = JSON.parse(brut);
       // démo commencée avant l'annuaire des partenaires : on l'ajoute sans rien effacer
+      // démo commencée avant les outils des orgas (lot J)
+      if (!db.lotj) {
+        lotJ(db);
+        localStorage.setItem(CLE_DB, JSON.stringify(db));
+      }
       if (!db.partenaires) {
         db.partenaires = partenairesDeDepart();
         db.gn_discord = [{ gn_id: db.gns?.[0]?.id, url: 'https://discord.gg/exemple', public: true }];
@@ -632,7 +681,7 @@ export function create() {
     const part = participation(db, p.id);
     return {
       ...p, role: roleDe(db, p), inscription_valide_le: part?.inscription_valide_le || null, inscription_valide_par: part?.inscription_valide_par || null,
-      liste_attente: !!part?.liste_attente, remarques_gn: part?.remarques_gn || '', inscrit_le: part?.created_at || null, droits: part?.droits || {},
+      liste_attente: !!part?.liste_attente, remarques_gn: part?.remarques_gn || '', inscrit_le: part?.created_at || null, droits: part?.droits || {}, trombi_accord: !!part?.trombi_accord,
     };
   };
   const moi = () => {
@@ -713,6 +762,8 @@ export function create() {
     return courant || db.gns.filter((g) => g.statut === 'publie' && !g.desactive_le).sort((a, b) => (a.date_debut || '').localeCompare(b.date_debut || ''))[0] || null;
   };
   const liste = (table) => (lireDb()[table] || []).filter(duGn);
+  // Les modules du lot J sont désactivés tant que l'ORGA+ ne les coche pas
+  const moduleActif = (db, m) => db.gns.find((x) => x.id === gn)?.modules?.[m] === true;
 
   const api = {
     mode: 'demo',
@@ -1498,7 +1549,7 @@ export function create() {
       if (pid === moi()?.id && naissance && ageA(naissance, new Date().toISOString().slice(0, 10)) < 15 && !parental) {
         throw new Error('Moins de 15 ans : l\'accord d\'un parent ou tuteur légal est obligatoire.');
       }
-      ['role', 'super_admin', 'inscription_valide_le', 'inscription_valide_par', 'liste_attente', 'remarques_gn', 'inscrit_le', 'email'].forEach((k) => delete champs[k]);
+      ['role', 'super_admin', 'inscription_valide_le', 'inscription_valide_par', 'liste_attente', 'remarques_gn', 'inscrit_le', 'email', 'trombi_accord'].forEach((k) => delete champs[k]);
       const modifiePerso = PERSONNEL.some((k) => k in champs && champs[k] !== p[k]);
       Object.assign(p, champs);
       if (modifiePerso) p.coordonnees_maj_le = maintenant().slice(0, 10);
@@ -1821,6 +1872,161 @@ export function create() {
       db.equipe = db.equipe.filter((m) => !(m.id === item.id && duGn(m)));
       ecrireDb(db);
     },
+
+    // ----- Lot J : outils des orgas (comme dans la vraie base) -----
+    // Liens entre persos
+    async listLiens() {
+      exigerMj();
+      return copie(liste('liens_persos'));
+    },
+    async saveLien(d) {
+      exigerMj();
+      const db = lireDb();
+      if (!participe(d.de) || !participe(d.vers)) throw new Error('Ces personnes ne participent pas à ce GN.');
+      if (d.de === d.vers) throw new Error('Un lien relie deux personnages différents.');
+      db.liens_persos ||= [];
+      const existant = d.id && db.liens_persos.find((x) => x.id === d.id && duGn(x));
+      if (existant) Object.assign(existant, d);
+      else db.liens_persos.push({ reciproque: true, connu: true, ...d, id: id(), gn_id: G(), created_at: maintenant() });
+      ecrireDb(db);
+    },
+    async deleteLien(lid) {
+      exigerMj();
+      const db = lireDb();
+      db.liens_persos = (db.liens_persos || []).filter((x) => !(x.id === lid && duGn(x)));
+      ecrireDb(db);
+    },
+    async mesLiens() {
+      const db = lireDb();
+      const moiId = moi()?.id;
+      if (!moduleActif(db, 'liens') || !participe(moiId)) return [];
+      return (db.liens_persos || []).filter((l) => duGn(l) && l.connu && (l.de === moiId || (l.reciproque && l.vers === moiId))).map((l) => {
+        const autre = l.de === moiId ? l.vers : l.de;
+        const pr = db.profiles.find((x) => x.id === autre);
+        return { id: l.id, type: l.type, description: l.description, autre_perso: db.personnages.find((x) => duGn(x) && x.joueur_id === autre)?.nom || 'Personnage sans nom', autre_joueur: `${pr?.prenom || ''} ${pr?.nom || ''}`.trim() };
+      });
+    },
+    async persosCarte() {
+      exigerMj();
+      const db = lireDb();
+      return db.participations.filter((x) => duGn(x) && x.role === 'joueur').map((x) => {
+        const pr = db.profiles.find((y) => y.id === x.user_id);
+        const pe = db.personnages.find((y) => duGn(y) && y.joueur_id === x.user_id);
+        return { joueur_id: x.user_id, joueur: `${pr?.prenom || ''} ${pr?.nom || ''}`.trim(), perso: pe?.nom || null, vivant: pe?.vivant !== false };
+      });
+    },
+    // Paiements
+    async listPaiements() {
+      exigerDroit('paiements');
+      const db = lireDb();
+      return db.participations.filter((x) => duGn(x) && ['joueur', 'pnj'].includes(x.role)).map((x) => {
+        const pr = db.profiles.find((y) => y.id === x.user_id) || {};
+        const pa = (db.paiements || []).find((y) => duGn(y) && y.user_id === x.user_id) || {};
+        return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, email: pr.email, role: x.role, liste_attente: !!x.liste_attente,
+          montant_du: pa.montant_du ?? null, montant_paye: pa.montant_paye ?? 0, moyen: pa.moyen || null, reference: pa.reference || null, note: pa.note || null, maj_le: pa.maj_le || null };
+      }).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
+    },
+    async savePaiement(userId, d) {
+      exigerDroit('paiements');
+      if (!participe(userId)) throw new Error('Cette personne ne participe pas à ce GN.');
+      const db = lireDb();
+      db.paiements ||= [];
+      let pa = db.paiements.find((y) => duGn(y) && y.user_id === userId);
+      if (!pa) { pa = { gn_id: G(), user_id: userId, montant_paye: 0 }; db.paiements.push(pa); }
+      ['montant_du', 'montant_paye', 'moyen', 'reference', 'note'].forEach((k) => { if (k in d) pa[k] = d[k]; });
+      if (pa.montant_du != null && pa.montant_du < 0) throw new Error('Montant invalide.');
+      Object.assign(pa, { maj_le: maintenant(), maj_par: moi().id });
+      ecrireDb(db);
+    },
+    async monPaiement() {
+      const db = lireDb();
+      if (!moduleActif(db, 'paiements')) return null;
+      return copie((db.paiements || []).find((y) => duGn(y) && y.user_id === moi()?.id) || null);
+    },
+    // Logistique
+    async getMaLogistique() {
+      return copie((lireDb().logistique || []).find((y) => duGn(y) && y.user_id === moi()?.id) || null);
+    },
+    async saveMaLogistique(d) {
+      exigerMembre();
+      const db = lireDb();
+      db.logistique ||= [];
+      let l = db.logistique.find((y) => duGn(y) && y.user_id === moi().id);
+      if (!l) { l = { gn_id: G(), user_id: moi().id }; db.logistique.push(l); }
+      ['arrivee', 'depart', 'repas', 'couchage', 'covoit', 'covoit_ville', 'covoit_places', 'covoit_contact', 'covoit_visible', 'remarques'].forEach((k) => { if (k in d) l[k] = d[k]; });
+      l.updated_at = maintenant();
+      ecrireDb(db);
+    },
+    async listLogistique() {
+      exigerMj();
+      const db = lireDb();
+      return db.participations.filter(duGn).map((x) => {
+        const pr = db.profiles.find((y) => y.id === x.user_id) || {};
+        const l = (db.logistique || []).find((y) => duGn(y) && y.user_id === x.user_id);
+        return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, role: x.role, liste_attente: !!x.liste_attente, ...(l || {}), repas: l?.repas || [],
+          regime: aDroit('inscriptions') ? pr.regime || null : null, rempli: !!l };
+      }).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
+    },
+    async listCovoiturages() {
+      exigerMembre();
+      const db = lireDb();
+      if (!moduleActif(db, 'logistique')) return [];
+      return (db.logistique || []).filter((l) => duGn(l) && l.covoit && l.covoit_visible && participe(l.user_id)).map((l) => {
+        const pr = db.profiles.find((y) => y.id === l.user_id) || {};
+        return { user_id: l.user_id, prenom: pr.prenom, nom: `${(pr.nom || '').slice(0, 1)}.`, covoit: l.covoit, covoit_ville: l.covoit_ville, covoit_places: l.covoit_places, covoit_contact: l.covoit_contact, arrivee: l.arrivee };
+      }).sort((a, b) => (a.covoit_ville || '').localeCompare(b.covoit_ville || ''));
+    },
+    // Trombinoscope
+    async setTrombiAccord(oui) {
+      const db = lireDb();
+      const part = participation(db, moiBrut()?.id);
+      if (!part) throw new Error('Vous ne participez pas à ce GN.');
+      part.trombi_accord = !!oui;
+      ecrireDb(db);
+    },
+    async trombinoscope() {
+      exigerMembre();
+      const db = lireDb();
+      if (!moduleActif(db, 'trombi')) return [];
+      return db.participations.filter((x) => duGn(x) && x.trombi_accord && !x.liste_attente).map((x) => {
+        const pr = db.profiles.find((y) => y.id === x.user_id) || {};
+        return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, role: x.role, photo_url: pr.photo_url || null, perso: db.personnages.find((y) => duGn(y) && y.joueur_id === x.user_id)?.nom || null };
+      }).sort((a, b) => (a.prenom || '').localeCompare(b.prenom || ''));
+    },
+    // Retours après le jeu
+    async getMonRetour() {
+      return copie((lireDb().retours || []).find((y) => duGn(y) && y.user_id === moi()?.id) || null);
+    },
+    async saveMonRetour(d) {
+      exigerMembre();
+      const db = lireDb();
+      const g = db.gns.find((x) => x.id === G());
+      const fini = g.statut === 'archive' || (g.date_fin || g.date_debut || '9') < maintenant().slice(0, 10);
+      if (!moduleActif(db, 'retours') || !fini) throw new Error('Les retours s\'ouvrent une fois le jeu passé.');
+      if (d.note != null && (d.note < 1 || d.note > 5)) throw new Error('La note va de 1 à 5.');
+      db.retours ||= [];
+      let r = db.retours.find((y) => duGn(y) && y.user_id === moi().id);
+      if (!r) { r = { id: id(), gn_id: G(), user_id: moi().id, created_at: maintenant() }; db.retours.push(r); }
+      ['note', 'reponses', 'anonyme', 'citation_ok'].forEach((k) => { if (k in d) r[k] = d[k]; });
+      r.updated_at = maintenant();
+      ecrireDb(db);
+    },
+    async listRetours() {
+      exigerMjPlus();
+      const db = lireDb();
+      return (db.retours || []).filter(duGn).map((r) => {
+        const pr = db.profiles.find((y) => y.id === r.user_id) || {};
+        return { id: r.id, auteur: r.anonyme ? null : `${pr.prenom || ''} ${pr.nom || ''}`.trim(), role: r.anonyme ? null : participation(db, r.user_id)?.role || null,
+          note: r.note ?? null, reponses: r.reponses || {}, anonyme: !!r.anonyme, citation_ok: !!r.citation_ok, created_at: r.created_at };
+      }).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    // Page souvenir : en démo, la photo est gardée dans le navigateur
+    async uploadSouvenirPhoto(blob) {
+      exigerMj();
+      const url = await lireFichier(blob);
+      return { chemin: `demo-${id()}`, url };
+    },
+    async deleteSouvenirPhoto() {},
 
     // ----- Documents publics (du GN affiché) -----
     async listDocuments() {

@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=51';
-import { VERSION_TEST } from './config.js?v=51';
+import { erreurMotDePasse } from './motdepasse.js?v=52';
+import { VERSION_TEST } from './config.js?v=52';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -64,6 +64,7 @@ function fusion(profil, coord, part) {
     remarques_gn: part?.remarques_gn || '',
     inscrit_le: part?.created_at || null,
     droits: part?.droits || {},
+    trombi_accord: !!part?.trombi_accord,
     infos_visibles: !!coord,
   };
 }
@@ -124,7 +125,11 @@ export async function create(url, key, { r2 = '' } = {}) {
   let gn = localStorage.getItem(CLE_GN);
   // adresses publiques du logo et de la bannière d'un GN
   const urlPublique = (chemin) => (chemin ? stockage.from('documents').getPublicUrl(chemin).data.publicUrl : null);
-  const avecImages = (g) => (g ? { ...g, logo_url: urlPublique(g.logo_chemin), banniere_url: urlPublique(g.banniere_chemin) } : g);
+  // les photos de la page souvenir reçoivent aussi leur adresse publique
+  const avecImages = (g) => (g ? {
+    ...g, logo_url: urlPublique(g.logo_chemin), banniere_url: urlPublique(g.banniere_chemin),
+    souvenir: g.souvenir ? { ...g.souvenir, photos: (g.souvenir.photos || []).map((p) => ({ ...p, url: urlPublique(p.chemin) })) } : g.souvenir,
+  } : g);
   const G = () => {
     if (!gn) throw new Error('Aucun GN choisi.');
     return gn;
@@ -304,6 +309,7 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     async saveEvent(d) {
       const { logo_url, banniere_url, ...champs } = d;
+      if (champs.souvenir) champs.souvenir = { ...champs.souvenir, photos: (champs.souvenir.photos || []).map(({ chemin, legende }) => ({ chemin, legende })) };
       oublierEvent();
       check(await sb.from('gns').update(champs).eq('id', G()));
     },
@@ -773,6 +779,78 @@ export async function create(url, key, { r2 = '' } = {}) {
     async deleteEquipe(item) {
       if (item.photo_chemin) await stockage.from('documents').remove([item.photo_chemin]);
       check(await sb.from('equipe').delete().eq('id', item.id));
+    },
+
+    // ----- Lot J : outils des orgas -----
+    // Liens entre persos (orgas) et liens connus du joueur
+    async listLiens() {
+      return check(await sb.from('liens_persos').select('*').eq('gn_id', G()).order('created_at'));
+    },
+    async saveLien(d) {
+      const { id, ...champs } = d;
+      if (id) check(await sb.from('liens_persos').update(champs).eq('id', id));
+      else check(await sb.from('liens_persos').insert({ ...champs, gn_id: G() }));
+    },
+    async deleteLien(id) {
+      check(await sb.from('liens_persos').delete().eq('id', id));
+    },
+    async mesLiens() {
+      return check(await sb.rpc('mes_liens', { g: G() }));
+    },
+    async persosCarte() {
+      return check(await sb.rpc('persos_carte', { g: G() }));
+    },
+    // Paiements
+    async listPaiements() {
+      return check(await sb.rpc('paiements_gn', { g: G() }));
+    },
+    async savePaiement(userId, d) {
+      const champs = choisir(d, ['montant_du', 'montant_paye', 'moyen', 'reference', 'note']);
+      check(await sb.from('paiements').upsert({ ...champs, gn_id: G(), user_id: userId }, { onConflict: 'gn_id,user_id' }));
+    },
+    async monPaiement() {
+      return check(await sb.from('paiements').select('*').eq('gn_id', G()).eq('user_id', await uid()).maybeSingle());
+    },
+    // Logistique
+    async getMaLogistique() {
+      return check(await sb.from('logistique').select('*').eq('gn_id', G()).eq('user_id', await uid()).maybeSingle());
+    },
+    async saveMaLogistique(d) {
+      const champs = choisir(d, ['arrivee', 'depart', 'repas', 'couchage', 'covoit', 'covoit_ville', 'covoit_places', 'covoit_contact', 'covoit_visible', 'remarques']);
+      check(await sb.from('logistique').upsert({ ...champs, gn_id: G(), user_id: await uid(), updated_at: new Date().toISOString() }, { onConflict: 'gn_id,user_id' }));
+    },
+    async listLogistique() {
+      return check(await sb.rpc('logistique_gn', { g: G() }));
+    },
+    async listCovoiturages() {
+      return check(await sb.rpc('covoiturages', { g: G() }));
+    },
+    // Trombinoscope
+    async setTrombiAccord(oui) {
+      check(await sb.from('participations').update({ trombi_accord: !!oui }).eq('gn_id', G()).eq('user_id', await uid()));
+    },
+    async trombinoscope() {
+      return check(await sb.rpc('trombinoscope', { g: G() }));
+    },
+    // Retours après le jeu
+    async getMonRetour() {
+      return check(await sb.from('retours').select('*').eq('gn_id', G()).eq('user_id', await uid()).maybeSingle());
+    },
+    async saveMonRetour(d) {
+      const champs = choisir(d, ['note', 'reponses', 'anonyme', 'citation_ok']);
+      check(await sb.from('retours').upsert({ ...champs, gn_id: G(), user_id: await uid(), updated_at: new Date().toISOString() }, { onConflict: 'gn_id,user_id' }));
+    },
+    async listRetours() {
+      return check(await sb.rpc('retours_gn', { g: G() }));
+    },
+    // Page souvenir : photos rangées dans le bucket public documents, sous <GN>/souvenir/
+    async uploadSouvenirPhoto(blob) {
+      const chemin = `${G()}/souvenir/${Date.now()}.jpg`;
+      check(await stockage.from('documents').upload(chemin, blob, { contentType: 'image/jpeg' }));
+      return { chemin, url: urlPublique(chemin) };
+    },
+    async deleteSouvenirPhoto(chemin) {
+      if (chemin) await stockage.from('documents').remove([chemin]);
     },
 
     // ----- Documents publics -----
