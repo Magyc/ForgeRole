@@ -1,9 +1,9 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=49';
+import { getApi } from './api.js?v=50';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml,
-} from './ui.js?v=49';
+} from './ui.js?v=50';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -97,10 +97,13 @@ try {
       statut.textContent = equipeOrga ? 'Vous faites partie de l\'équipe.' : 'Vous êtes inscrit à ce GN.';
       document.getElementById('cta-texte').textContent = equipeOrga ? 'Votre espace orga vous attend.' : 'Votre personnage vous attend.';
     } else {
-      const libelle = complet && !recrutePnj(ev) ? 'Rejoindre la liste d\'attente' : 'S\'inscrire';
+      const attente = modulesActifs(ev).attente;
+      const libelle = complet && !recrutePnj(ev) ? (attente ? 'Rejoindre la liste d\'attente' : 'Complet') : 'S\'inscrire';
       statut.textContent = complet
-        ? (recrutePnj(ev) ? 'Complet côté joueurs : liste d\'attente, ou venez comme PNJ.' : 'Complet : les inscriptions passent en liste d\'attente.')
+        ? (recrutePnj(ev) ? `Complet côté joueurs : ${attente ? 'liste d\'attente, ou ' : ''}venez comme PNJ.` : (attente ? 'Complet : les inscriptions passent en liste d\'attente.' : 'Complet : les inscriptions sont fermées.'))
         : (ev.inscription_mode === 'invitation' ? 'Inscription sur invitation.' : '');
+      // complet, sans liste d'attente ni place PNJ : plus d'inscription possible
+      if (complet && !attente && !recrutePnj(ev)) boutons.forEach((b) => { b.disabled = true; });
       boutons.forEach((b) => {
         b.textContent = libelle;
         b.onclick = async () => {

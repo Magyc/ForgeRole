@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=49';
+import { getApi } from './api.js?v=50';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -7,9 +7,9 @@ import {
   AMBIANCES, MODULES, modulesActifs, appliquerApparence, marqueHtml, estOrgaRole, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES,
-} from './ui.js?v=49';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=49';
-import { creerZip } from './zip.js?v=49';
+} from './ui.js?v=50';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=50';
+import { creerZip } from './zip.js?v=50';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -117,7 +117,7 @@ const VUES = {
   'questions-orga': (id) => vueDemandes(id, { gn: gnCourant.id }),
 };
 // Vues qui dépendent d'un module du GN (désactivable dans « Infos du GN », onglet Apparence et modules)
-const MODULE_VUE = { competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj' };
+const MODULE_VUE = { attente: 'attente', competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj' };
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
 const DROIT_VUE = { attente: 'inscriptions', 'questions-orga': 'questions' };
@@ -2942,7 +2942,7 @@ async function ecranChoixGn(gns) {
   const ouverts = gns.filter((g) => !g.mon_role && g.statut === 'publie');
   const inscrits = Object.fromEntries(await Promise.all(ouverts.map(async (g) => [g.id, await api.nbJoueurs(g.id)])));
   const complet = (g) => g.places_max && inscrits[g.id] >= g.places_max && !recrutePnj(g);
-  const places = (g) => `${g.places_max ? `<p class="aide">Joueurs : ${esc(textePlaces(g.places_max, inscrits[g.id]))}</p>` : ''}
+  const places = (g) => `${g.places_max ? `<p class="aide">Joueurs : ${esc(textePlaces(g.places_max, inscrits[g.id], modulesActifs(g).attente))}</p>` : ''}
     ${recrutePnj(g) ? '<p class="aide">Recrute aussi des PNJ</p>' : ''}
     ${g.inscription_mode === 'invitation' ? '<p class="aide">🔑 Sur invitation (code de l\'orga)</p>' : ''}${tarifsHtml(g)}`;
   const carte = (g, bouton) => `
@@ -2961,7 +2961,7 @@ async function ecranChoixGn(gns) {
       : '<p class="encart">Vous ne participez encore à aucun GN. Inscrivez-vous à l\'un des jeux ci-dessous.</p>'}
     ${ouverts.length ? `
       <h2>Autres GN ouverts aux inscriptions</h2>
-      <div class="grille-gn">${ouverts.map((g) => carte(g, `<button type="button" class="bouton bouton-secondaire" data-rejoindre="${esc(g.id)}">${complet(g) ? 'Rejoindre la liste d\'attente' : 'S\'inscrire'}</button>`)).join('')}</div>` : ''}
+      <div class="grille-gn">${ouverts.map((g) => carte(g, `<button type="button" class="bouton bouton-secondaire" data-rejoindre="${esc(g.id)}"${complet(g) && !modulesActifs(g).attente ? ' disabled' : ''}>${complet(g) ? (modulesActifs(g).attente ? 'Rejoindre la liste d\'attente' : 'Complet') : 'S\'inscrire'}</button>`)).join('')}</div>` : ''}
     ${passes.length ? `
       <h2>Mes GN passés</h2>
       <div class="grille-gn">${passes.map((g) => {

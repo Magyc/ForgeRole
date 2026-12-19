@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=49';
+import { erreurMotDePasse } from './motdepasse.js?v=50';
 
 const CLE_DB = 'forge-demo-db-v13';
 const CLE_GN = 'forge-gn';
@@ -798,6 +798,7 @@ export function create() {
       let part = participation(db, p.id, gid);
       if (!part) {
         const places = role === 'pnj' ? g.places_pnj : g.places_max;
+        if (places && nbJoueurs(db, gid, role) >= places && g.modules?.attente === false) throw new Error(`Ce GN est complet côté ${role === 'pnj' ? 'PNJ' : 'joueurs'} : les inscriptions sont fermées.`);
         part = { gn_id: gid, user_id: p.id, role, created_at: maintenant(), liste_attente: !!places && nbJoueurs(db, gid, role) >= places };
         db.participations.push(part);
       }

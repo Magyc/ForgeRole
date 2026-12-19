@@ -398,6 +398,10 @@ begin
     -- plus de place : liste d'attente (joueurs et PNJ comptés séparément)
     places := case new.role when 'pnj' then g.places_pnj else g.places_max end;
     new.liste_attente := places is not null and public.nb_joueurs(new.gn_id, new.role) >= places;
+    -- module « liste d'attente » désactivé : un GN complet refuse les inscriptions
+    if new.liste_attente and g.modules ->> 'attente' = 'false' then
+      raise exception 'Ce GN est complet : les inscriptions sont fermées';
+    end if;
     return new;
   end if;
   if new.droits is distinct from old.droits and not (public.is_mjplus(new.gn_id) and new.user_id <> auth.uid()) then

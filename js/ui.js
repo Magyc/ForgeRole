@@ -453,7 +453,9 @@ export const MODULES = [
   ['equipe', 'Page équipe', 'Présentation publique de l\'équipe orga.'],
   ['documents', 'Documents publics', 'Règles et documents à lire sur la page du GN.'],
   ['pnj', 'PNJ', 'Inscriptions comme PNJ, page PNJ et fiche PNJ pour les ORGA.'],
+  ['attente', 'Liste d\'attente', 'Quand le GN est complet, les nouvelles inscriptions passent en liste d\'attente. Désactivée : un GN complet refuse les inscriptions.'],
 ];
+export const avecListeAttente = (g) => modulesActifs(g).attente;
 export const modulesActifs = (g) => Object.fromEntries(MODULES.map(([m]) => [m, g?.modules?.[m] !== false]));
 
 function rgb(hex) {
@@ -495,9 +497,9 @@ export function marqueHtml(g) {
 //  Inscription à un GN : joueur ou PNJ, code si le GN est sur invitation
 // ---------------------------------------------------------------------
 // Texte des places restantes pour un rôle (places : nombre max, nb : déjà inscrits)
-export function textePlaces(places, nb) {
+export function textePlaces(places, nb, attente = true) {
   if (!places) return '';
-  return nb >= places ? `complet (${places} places) : liste d'attente` : `${places - nb} place(s) sur ${places}`;
+  return nb >= places ? `complet (${places} places)${attente ? ' : liste d\'attente' : ''}` : `${places - nb} place(s) sur ${places}`;
 }
 
 export function tarifsHtml(g) {
@@ -514,7 +516,7 @@ export async function demanderInscription(api, g) {
   const [nbJ, nbP] = await Promise.all([api.nbJoueurs(g.id, 'joueur'), pnj ? api.nbJoueurs(g.id, 'pnj') : 0]);
   const choix = (role, libelle, places, nb, prix) => `
     <label class="choix-role-inscription"><input type="radio" name="role" value="${role}"${role === 'joueur' ? ' checked' : ''}>
-      <span><strong>${libelle}</strong>${prix ? ` · ${esc(prix)}` : ''}<br><small>${esc(textePlaces(places, nb) || 'places non limitées')}</small></span></label>`;
+      <span><strong>${libelle}</strong>${prix ? ` · ${esc(prix)}` : ''}<br><small>${esc(textePlaces(places, nb, avecListeAttente(g)) || 'places non limitées')}</small></span></label>`;
   const d = document.createElement('dialog');
   d.className = 'dialogue';
   d.innerHTML = `
@@ -523,7 +525,7 @@ export async function demanderInscription(api, g) {
       ${pnj ? `<fieldset class="champ"><legend>Vous venez comme…</legend>
         ${choix('joueur', 'Joueur', g.places_max, nbJ, g.prix_joueur)}
         ${choix('pnj', 'PNJ', g.places_pnj, nbP, g.prix_pnj)}</fieldset>`
-      : `<p>Inscription comme joueur${g.prix_joueur ? ` · ${esc(g.prix_joueur)}` : ''}. <small class="aide">${esc(textePlaces(g.places_max, nbJ))}</small></p>`}
+      : `<p>Inscription comme joueur${g.prix_joueur ? ` · ${esc(g.prix_joueur)}` : ''}. <small class="aide">${esc(textePlaces(g.places_max, nbJ, avecListeAttente(g)))}</small></p>`}
       ${g.inscription_mode === 'invitation' ? `<div class="champ"><label for="ins-code">Code d'invitation <span class="requis">*</span></label>
         <input id="ins-code" name="code" required autocomplete="off"><small>Les inscriptions à ce GN se font sur invitation : demandez le code à l'orga.</small></div>` : ''}
       ${g.age_min ? `<p class="aide">Âge minimum : <strong>${g.age_min} ans</strong> le premier jour du jeu (votre date de naissance doit être dans votre profil).</p>` : ''}
