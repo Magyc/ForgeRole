@@ -5,15 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ForgeRôle · jeux de rôle grandeur nature</title>
   <meta name="description" content="ForgeRôle réunit les GN, leurs joueurs et leurs organisateurs : inscriptions, fiches de personnage, BG et suivi, de l'inscription au jour du jeu.">
-  <link rel="stylesheet" href="css/style.css?v=50">
+  <link rel="stylesheet" href="css/style.css?v=51">
 </head>
 <body class="forge">
   <header class="entete">
     <a class="marque" href="index.html">ForgeRôle</a>
     <nav>
       <a href="#gns">Les GN</a>
+      <a href="calendrier.html">Calendrier</a>
       <a href="#comment">Comment ça marche</a>
       <a href="#orgas">Pour les orgas</a>
+      <a href="partenaires.html">Partenaires</a>
       <a href="contact.html">Contact</a>
       <a class="bouton bouton-petit" href="connexion.html" id="lien-espace">Se connecter</a>
     </nav>
@@ -43,6 +45,7 @@
         <summary>GN passés</summary>
         <div id="liste-passes" class="grille-gn"></div>
       </details>
+      <p><a href="calendrier.html">Voir le calendrier des GN →</a></p>
     </section>
 
     <section id="comment" class="bloc">
@@ -86,10 +89,19 @@
         <span id="don-bouton"></span>
       </div>
     </section>
+
+    <section id="communaute" class="bloc" hidden>
+      <div class="soutien">
+        <div><h2>Rejoindre la communauté</h2><p>Discutez avec les joueurs, les orgas et l'équipe de ForgeRôle sur notre Discord.</p></div>
+        <a class="bouton bouton-secondaire" id="discord-forge" target="_blank" rel="noopener">Rejoindre le Discord ↗</a>
+      </div>
+    </section>
+
+    <aside class="encarts" id="encarts" hidden></aside>
   </main>
 
-  <footer class="pied">ForgeRôle · <a href="#gns">Les GN</a> · <a href="contact.html">Contact</a> · <a href="espace.html">Mon espace</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
+  <footer class="pied">ForgeRôle · <a href="#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="contact.html">Contact</a> · <a href="espace.html">Mon espace</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/accueil.js?v=50"></script>
+  <script type="module" src="js/accueil.js?v=51"></script>
 </body>
 </html>

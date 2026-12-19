@@ -616,3 +616,42 @@ a.stat-tuile:hover { border-color: var(--accent); }
 .stat-titre { font-size: .85rem; color: var(--texte-doux); }
 .stat-valeur { font-size: 1.8rem; line-height: 1.1; }
 .stat-detail { font-size: .82rem; color: var(--texte-doux); }
+
+/* ----- Partenaires : encarts discrets et annuaire ----- */
+.encarts { margin: 2rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--bordure); }
+.encarts-titre { margin: 0 0 .6rem; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--texte-doux); }
+.encarts-titre a { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--texte-doux); }
+.encarts-liste { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .8rem; }
+.encart-partenaire { display: flex; gap: .8rem; align-items: flex-start; padding: .8rem 1rem; border: 1px solid var(--bordure); border-radius: var(--rayon); background: rgba(255,255,255,.02); font-size: .9rem; }
+.encart-partenaire img, .encart-initiale { width: 48px; height: 48px; flex: none; border-radius: 8px; object-fit: contain; background: rgba(255,255,255,.05); }
+.encart-initiale { display: grid; place-items: center; font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+.encart-partenaire strong { display: block; }
+.encart-partenaire small { color: var(--texte-doux); }
+.encart-partenaire p { margin: .3rem 0; color: var(--texte-doux); }
+.filtres-partenaires { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1.2rem; }
+.filtres-partenaires button { font: inherit; font-size: .88rem; padding: .3rem .8rem; border-radius: 999px; border: 1px solid var(--bordure); background: transparent; color: var(--texte); cursor: pointer; }
+.filtres-partenaires button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-clair); color: var(--accent); }
+.grille-partenaires { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.partenaire { display: flex; flex-direction: column; gap: .5rem; margin: 0; }
+.partenaire-tete { display: flex; gap: .8rem; align-items: center; }
+.partenaire-tete img, .partenaire-tete .encart-initiale { width: 56px; height: 56px; }
+.partenaire h3 { margin: 0; font-size: 1.15rem; }
+.partenaire p { margin: 0; color: var(--texte-doux); line-height: 1.5; }
+.partenaire .lien-site { margin-top: auto; }
+.partenaire-une { border-color: var(--accent); }
+
+/* ----- Calendrier des GN ----- */
+.calendrier-mois { margin: 0 0 2rem; }
+.calendrier-mois h2 { font-size: 1.1rem; text-transform: capitalize; color: var(--accent); border-bottom: 1px solid var(--bordure); padding-bottom: .3rem; }
+.calendrier-gn { display: flex; gap: 1rem; align-items: center; padding: .8rem 0; border-bottom: 1px solid var(--bordure); flex-wrap: wrap; }
+.calendrier-date { flex: none; width: 4.2rem; text-align: center; border: 1px solid var(--bordure); border-top: 3px solid var(--accent); border-radius: 8px; padding: .3rem 0; }
+.calendrier-date strong { display: block; font-size: 1.5rem; line-height: 1.1; }
+.calendrier-date small { color: var(--texte-doux); text-transform: uppercase; font-size: .7rem; letter-spacing: .08em; }
+.calendrier-infos { flex: 1 1 260px; }
+.calendrier-infos h3 { margin: 0; font-size: 1.15rem; }
+.calendrier-infos p { margin: .15rem 0; color: var(--texte-doux); }
+.calendrier-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+
+/* ----- Discord ----- */
+.carte-discord { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.carte-discord p { margin: 0; color: var(--texte-doux); }

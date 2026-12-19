@@ -1,6 +1,6 @@
 // Page d'accueil de ForgeRôle : présentation de l'outil et liste des GN.
-import { getApi } from './api.js?v=50';
-import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml } from './ui.js?v=50';
+import { getApi } from './api.js?v=51';
+import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, afficherEncarts } from './ui.js?v=51';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -50,6 +50,11 @@ try {
     document.getElementById('don-bouton').innerHTML = don;
     document.getElementById('don-texte').textContent = reglages.don_texte || 'ForgeRôle est gratuit et sans publicité. S\'il vous rend service, vous pouvez aider à le faire vivre.';
   }
+  if (/^https:\/\//.test(reglages.discord_url || '')) {
+    document.getElementById('communaute').hidden = false;
+    document.getElementById('discord-forge').href = reglages.discord_url;
+  }
+  afficherEncarts(api, document.getElementById('encarts'));
   if (session) {
     for (const id of ['lien-espace', 'hero-connexion']) {
       const a = document.getElementById(id);

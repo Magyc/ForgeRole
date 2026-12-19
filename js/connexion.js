@@ -1,7 +1,7 @@
 // Page de connexion / inscription.
-import { getApi } from './api.js?v=50';
-import { esc, action, toast, bandeauDemo } from './ui.js?v=50';
-import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=50';
+import { getApi } from './api.js?v=51';
+import { esc, action, toast, bandeauDemo } from './ui.js?v=51';
+import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=51';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -59,7 +59,7 @@ formI.onsubmit = (e) => {
     return;
   }
   action(formI.querySelector('[type=submit]'), async () => {
-    const r = await api.signUp(formI.email.value, formI.password.value);
+    const r = await api.signUp(formI.email.value, formI.password.value, { lettresForge: formI.lettres_forge.checked });
     if (r.needsConfirmation) {
       formI.innerHTML = '<p class="encart">Compte créé ! Un email de confirmation vient de vous être envoyé. Cliquez sur le lien qu\'il contient, puis revenez vous connecter.</p>';
     } else {

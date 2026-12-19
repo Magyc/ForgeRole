@@ -1,9 +1,9 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=50';
+import { getApi } from './api.js?v=51';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
-  niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml,
-} from './ui.js?v=50';
+  niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts,
+} from './ui.js?v=51';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -42,13 +42,20 @@ try {
   document.getElementById('presentation-texte').innerHTML = texteEnParagraphes(ev.presentation) || '<p class="vide">Présentation à venir.</p>';
   document.getElementById('infos-texte').innerHTML = texteEnParagraphes(ev.infos_pratiques) || '<p class="vide">Les infos pratiques arrivent bientôt.</p>';
 
-  const [session, equipe, docs, nb, nbPnj] = await Promise.all([
+  afficherEncarts(api, document.getElementById('encarts'));
+  const [session, equipe, docs, nb, nbPnj, discord] = await Promise.all([
     api.getSession(),
     mods.equipe ? api.listEquipe() : [],
     mods.documents ? api.listDocuments() : [],
     ev.id ? api.nbJoueurs(ev.id) : 0,
     ev.id && recrutePnj(ev) ? api.nbJoueurs(ev.id, 'pnj') : 0,
+    ev.id ? api.getDiscord(ev.id).catch(() => null) : null,
   ]);
+  // Discord : montré à tous s'il est public, sinon seulement aux membres du GN (la base ne le donne qu'à eux)
+  if (/^https:\/\//.test(discord?.url || '')) {
+    document.getElementById('discord').hidden = false;
+    document.getElementById('discord-lien').href = discord.url;
+  }
   if (session) document.getElementById('lien-espace').textContent = niveauRole(session.profile.role) >= 1 ? 'Espace orga' : 'Mon espace';
   else document.getElementById('lien-espace').href = 'connexion.html';
 

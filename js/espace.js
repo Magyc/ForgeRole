@@ -1,15 +1,15 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=50';
+import { getApi } from './api.js?v=51';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
   badgeStatut, STATUTS_PERSO, age, boutonsFichierHtml, brancherBoutonsFichier, ROLES, ROLES_GN, STATUTS_GN, niveauRole, badgeRole, carteMembreHtml, redimensionnerImage, avatarHtml,
   AMBIANCES, MODULES, modulesActifs, appliquerApparence, marqueHtml, estOrgaRole, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
-  demanderMotDePasse, SEXES,
-} from './ui.js?v=50';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=50';
-import { creerZip } from './zip.js?v=50';
+  demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif,
+} from './ui.js?v=51';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=51';
+import { creerZip } from './zip.js?v=51';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -137,9 +137,13 @@ const MENU_FORGE = [
     ['demandes', 'Demandes reçues', true],
     ['site', 'Réglages du site', true],
   ]],
+  ['Vitrine', [
+    ['partenaires', 'Partenaires', true],
+    ['lettres', 'Lettre d\'infos', true],
+  ]],
 ];
 const PAGES_FORGE = MENU_FORGE.flatMap(([, liens]) => liens);
-const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: vueProfil, 'mes-demandes': (id) => vueMesDemandes(id), tableau: vueTableau, gns: vueGns, site: vueSite, demandes: (id) => vueDemandes(id), comptes: vueAdmin };
+const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: vueProfil, 'mes-demandes': (id) => vueMesDemandes(id), tableau: vueTableau, gns: vueGns, site: vueSite, demandes: (id) => vueDemandes(id), comptes: vueAdmin, partenaires: (id) => vuePartenaires(id), lettres: vueLettres };
 let nbDemandesNouvelles = 0; // affiché à côté de « Demandes » dans le menu du super admin
 let nbQuestionsNouvelles = 0; // à côté de « Questions des joueurs » dans le menu d'un GN
 
@@ -291,9 +295,9 @@ function echeanceHtml(date, fait) {
 }
 
 async function vueAccueilJoueur() {
-  const [ev, annonces, perso, bgs, refs, taches, faites] = await Promise.all([
+  const [ev, annonces, perso, bgs, refs, taches, faites, discord] = await Promise.all([
     api.getEvent(), api.listAnnonces(), api.getPersonnage(moi().id), api.listBg(moi().id), mesReferents(),
-    api.listTaches(), api.listTachesFaites(),
+    api.listTaches(), api.listTachesFaites(), api.getDiscord().catch(() => null),
   ]);
   const ctx = {
     profil: moi(), perso, nbBg: bgs.length,
@@ -310,6 +314,7 @@ async function vueAccueilJoueur() {
       ${ev.lieu ? `<p>📍 ${esc(ev.lieu)}</p>` : ''}
     </section>
     <p>Vos ORGA référents : ${nomsReferents(refs)}</p>
+    ${carteDiscordHtml(discord)}
     <section class="carte"${mod('taches') ? '' : ' hidden'}>
       <h2>À faire ${reste ? `<span class="compteur">${reste}</span>` : '<span class="badge badge-valide">Tout est fait ✔</span>'}</h2>
       <ul class="taches">${liste.map((t) => {
@@ -334,6 +339,15 @@ async function vueAccueilJoueur() {
       await vueAccueilJoueur();
     }, c.checked ? 'Bravo, une tâche de moins !' : 'Tâche décochée.');
   });
+}
+
+// Lien vers le Discord du GN (réglé par l'ORGA+ dans « Infos du GN »)
+function carteDiscordHtml(discord) {
+  if (!/^https:\/\//.test(discord?.url || '')) return '';
+  return `<section class="carte carte-discord">
+      <div><h2>Le Discord du GN</h2><p>Retrouvez les autres participants et l'équipe orga avant le jeu.</p></div>
+      <a class="bouton bouton-secondaire" href="${esc(discord.url)}" target="_blank" rel="noopener">Rejoindre le Discord ↗</a>
+    </section>`;
 }
 
 // Boutons « Supprimer » d'une liste : demande confirmation, supprime, puis recharge la vue.
@@ -390,6 +404,17 @@ async function vueProfil() {
       </div>
       <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
+    <section class="carte" id="lettres-infos">
+      <h2>Lettres d'infos</h2>
+      <form id="form-lettres" class="formulaire">
+        <label class="case"><input type="checkbox" name="lettres_gn"${p.lettres_gn !== false ? ' checked' : ''}>
+          Recevoir par e-mail les lettres des GN où je suis inscrit(e) (infos pratiques, nouvelles du jeu)</label>
+        <label class="case"><input type="checkbox" name="lettres_forge"${p.lettres_forge ? ' checked' : ''}>
+          Recevoir la lettre d'infos de ForgeRôle (nouveaux GN, nouveautés du site), quelques fois par an</label>
+        <small class="aide">Les e-mails liés à vos inscriptions (validation, réponses des orgas, rappels de tâches) et les informations importantes sur le service sont toujours envoyés.</small>
+        <div class="actions"><button class="bouton bouton-secondaire" type="submit">Enregistrer mes choix</button></div>
+      </form>
+    </section>
     <section class="carte">
       <h2>Changer de mot de passe</h2>
       <form id="form-mdp" class="formulaire">
@@ -413,6 +438,11 @@ async function vueProfil() {
       <p class="aide">Si vous êtes le seul ORGA+ d'un GN en cours, demandez d'abord au super admin de nommer un autre ORGA+.</p>
       <button type="button" class="bouton bouton-danger" id="suppr-compte">Supprimer mon compte</button>
     </section>`;
+  const fl = document.getElementById('form-lettres');
+  fl.onsubmit = (e) => {
+    e.preventDefault();
+    action(e.submitter, () => api.saveProfile(p.id, { lettres_gn: fl.lettres_gn.checked, lettres_forge: fl.lettres_forge.checked }), 'Choix enregistrés.');
+  };
   const fm = document.getElementById('form-mdp');
   brancherIndicateurMdp(fm.password);
   fm.onsubmit = (e) => {
@@ -1236,22 +1266,47 @@ async function vueFicheJoueur(id) {
   }
 }
 
+const CIBLES_LETTRE_GN = { tous: 'tous les inscrits (joueurs, PNJ, liste d\'attente, orgas)', joueurs: 'les joueurs', pnj: 'les PNJ', attente: 'la liste d\'attente', orgas: 'l\'équipe orga' };
 async function vueAnnonces() {
-  const annonces = await api.listAnnonces();
+  const [annonces, lettres] = await Promise.all([api.listAnnonces(), aDroit('annonces') ? api.listLettres({ gn: gnCourant.id }).catch(() => []) : []]);
   vue.innerHTML = `
     <h1>Annonces aux joueurs</h1>
     ${aDroit('annonces') ? '' : '<p class="aide">Seuls les ORGA+ (et les ORGA à qui ils l\'ont confié) peuvent publier ou supprimer une annonce.</p>'}
     <form id="form-annonce" class="formulaire carte"${aDroit('annonces') ? '' : ' hidden'}>
       <div class="champ"><label for="a-titre">Titre</label><input id="a-titre" name="titre" required></div>
       <div class="champ"><label for="a-contenu">Message</label><textarea id="a-contenu" name="contenu" rows="5" required></textarea></div>
+      <div class="champ"><label for="a-mail">Envoyer aussi par e-mail</label>
+        <select id="a-mail" name="cible">
+          <option value="">Non, seulement dans l'espace du GN</option>
+          ${Object.entries(CIBLES_LETTRE_GN).map(([k, l]) => `<option value="${k}">Oui : ${esc(l)}</option>`).join('')}
+        </select>
+        <small class="aide" id="a-mail-nb">Les personnes qui ont refusé les lettres des GN dans leur profil ne reçoivent pas l'e-mail.</small></div>
       <div class="actions"><button class="bouton" type="submit">Publier</button></div>
     </form>
+    ${lettres.length ? `<details class="carte"><summary><strong>Annonces envoyées par e-mail</strong> <span class="aide">(${lettres.length})</span></summary>
+      <ul class="liste-simple">${lettres.map((l) => `<li>${esc(fmtDateCourte(l.created_at))} · <strong>${esc(l.sujet)}</strong> · ${esc(CIBLES_LETTRE_GN[l.cible] || l.cible)} · ${l.nb} e-mail(s)</li>`).join('')}</ul></details>` : ''}
     <h2>Annonces publiées</h2>
     ${listeAnnoncesHtml(annonces, aDroit('annonces'))}`;
   const form = document.getElementById('form-annonce');
+  const nbMail = document.getElementById('a-mail-nb');
+  const aideMail = nbMail.textContent;
+  form.cible.onchange = async () => {
+    if (!form.cible.value) { nbMail.textContent = aideMail; return; }
+    const n = await api.nbDestinatairesLettre({ gn: gnCourant.id, cible: form.cible.value }).catch(() => null);
+    nbMail.textContent = n == null ? aideMail : `${n} personne(s) recevront l'e-mail. ${aideMail}`;
+  };
   form.onsubmit = (e) => {
     e.preventDefault();
-    action(e.submitter, async () => { await api.createAnnonce(lireFormulaire(form)); await vueAnnonces(); }, 'Annonce publiée.');
+    const { titre, contenu, cible } = lireFormulaire(form);
+    if (cible && !confirm('Publier cette annonce et l\'envoyer aussi par e-mail ? Un e-mail envoyé ne peut pas être rattrapé.')) return;
+    action(e.submitter, async () => {
+      await api.createAnnonce({ titre, contenu });
+      if (cible) {
+        const n = await api.envoyerLettre({ gn: gnCourant.id, cible, sujet: titre, corps: contenu });
+        toast(`Annonce publiée et envoyée à ${n} personne(s).`);
+      } else toast('Annonce publiée.');
+      await vueAnnonces();
+    });
   };
   brancherSuppressions(vue, '[data-suppr]', {
     trouver: (id) => id, question: () => 'Supprimer cette annonce ?',
@@ -1355,7 +1410,7 @@ function brancherOnglets(racine = vue) {
 }
 
 async function vueEvenement() {
-  const [ev, code] = await Promise.all([api.getEvent(), api.getCodeInvitation().catch(() => '')]);
+  const [ev, code, discord] = await Promise.all([api.getEvent(), api.getCodeInvitation().catch(() => ''), api.getDiscord().catch(() => null)]);
   vue.innerHTML = `
     <h1>Infos du GN</h1>
     <p class="aide">Ces informations s'affichent sur la page publique du GN et dans l'espace des joueurs.</p>
@@ -1393,6 +1448,14 @@ async function vueEvenement() {
       <div class="actions pleine"><a class="bouton bouton-secondaire" href="gn.html?g=${encodeURIComponent(gnCourant.slug)}" target="_blank">Voir la page du GN</a><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
 
+    <form id="form-discord" class="formulaire grille carte" data-panneau="presentation">
+      <h2 class="pleine">Discord du GN</h2>
+      <div class="champ"><label for="d-url">Lien d'invitation</label><input id="d-url" name="url" type="url" value="${esc(discord?.url || '')}" placeholder="https://discord.gg/…"><small>Vide : pas de lien Discord. Choisissez une invitation sans date d'expiration.</small></div>
+      <div class="champ"><label class="case"><input type="checkbox" name="public"${discord?.public ? ' checked' : ''}> Afficher aussi sur la page publique du GN</label>
+        <small>Sinon, seuls les inscrits (joueurs, PNJ, orgas) voient le lien, dans leur espace et sur la page du GN.</small></div>
+      <div class="actions pleine"><button class="bouton bouton-secondaire" type="submit">Enregistrer le lien Discord</button></div>
+    </form>
+
     <form id="form-apparence" class="formulaire grille carte" data-panneau="apparence">
       <div class="champ"><label for="a-accent">Couleur principale</label>
         <div class="en-ligne"><input id="a-accent" name="accent" type="color" value="${esc(ev.accent || '#d9a441')}">
@@ -1421,6 +1484,13 @@ async function vueEvenement() {
       <button type="button" class="bouton bouton-danger" id="desactiver-gn">Désactiver ce GN</button>
     </section>`;
   brancherOnglets();
+  const fd = document.getElementById('form-discord');
+  fd.onsubmit = (e) => {
+    e.preventDefault();
+    const url = fd.url.value.trim();
+    if (url && !/^https:\/\//.test(url)) { toast('Le lien Discord doit commencer par https://', 'erreur'); return; }
+    action(e.submitter, () => api.saveDiscord({ url, public: fd.public.checked }), url ? 'Lien Discord enregistré.' : 'Lien Discord retiré.');
+  };
   document.getElementById('desactiver-gn').onclick = (e) => {
     if (!confirm(`Désactiver « ${ev.nom} » ? Il ne sera plus visible de personne, vous compris. Seul le super admin pourra le réactiver.`)) return;
     action(e.target, async () => {
@@ -2267,6 +2337,7 @@ async function vueTableau() {
     s.courriels.en_echec && `<a href="#site">${nb(s.courriels.en_echec)} e-mail(s) en échec</a>`,
     tauxStockage >= st.alerte && `<a href="#site">stockage à ${Math.round(tauxStockage * 100)}\u00a0% de la limite gratuite</a>`,
     s.comptes.relances_inactivite && `<a href="#comptes">${nb(s.comptes.relances_inactivite)} compte(s) inactif(s) relancé(s)</a>`,
+    s.partenaires?.encarts_bientot_finis && `<a href="#partenaires">${nb(s.partenaires.encarts_bientot_finis)} encart(s) partenaire se termine(nt) dans moins d'un mois</a>`,
   ].filter(Boolean);
   const remplissage = (n, max) => (max ? `${nb(n)} / ${nb(max)}` : nb(n));
   vue.innerHTML = `
@@ -2290,6 +2361,8 @@ async function vueTableau() {
       ${tuile('Demandes à traiter', s.demandes.nouvelles + s.demandes.en_cours, `${nb(s.demandes.nouvelles)} nouvelle(s), ${nb(s.demandes.en_cours)} en cours`, '#demandes')}
       ${tuile('Questions aux orgas', s.demandes.questions_gn, 'ouvertes, tous GN confondus')}
       ${tuile('E-mails envoyés', s.courriels.envoyes_30j, `ces 30 derniers jours ; ${nb(s.courriels.en_attente)} en attente`, '#site')}
+      ${tuile('Partenaires', s.partenaires?.actifs, `dont ${nb(s.partenaires?.encarts)} avec un encart en cours`, '#partenaires')}
+      ${tuile('Abonnés à la lettre', s.lettres_abonnes, 'lettre d\'infos de ForgeRôle', '#lettres')}
       <a href="#site" class="stat-tuile"><span class="stat-titre">Stockage des fichiers</span>
         <strong class="stat-valeur">${Math.round(tauxStockage * 100)}\u00a0%</strong>
         <span class="stat-detail">de la limite gratuite ; détail dans Réglages du site</span></a>
@@ -2319,10 +2392,12 @@ async function vueSite() {
       <form id="form-reglages" class="formulaire grille">
         <div class="champ"><label for="r-don">Lien de dons</label><input id="r-don" name="don_url" type="url" value="${esc(reglages.don_url || '')}" placeholder="https://www.helloasso.com/…"><small class="aide">Vide : pas de bouton « Soutenir ForgeRôle ». Affiché sur l'accueil et en pied de page du contact.</small></div>
         <div class="champ"><label for="r-don-texte">Texte d'appel aux dons</label><input id="r-don-texte" name="don_texte" value="${esc(reglages.don_texte || '')}" placeholder="ForgeRôle est gratuit et sans publicité…"></div>
+        ${champReglage('discord_url', 'Discord de ForgeRôle ou de l\'association', 'type="url" placeholder="https://discord.gg/…"', 'Vide : pas de bloc « Rejoindre la communauté » sur l\'accueil.')}
         <h3 class="pleine">E-mails automatiques</h3>
         ${champReglage('site_url', 'Adresse du site', 'type="url" placeholder="https://forgerole.fr"', 'Sert aux liens « Répondre sur ForgeRôle » des e-mails.')}
         ${champReglage('email_expediteur', 'Adresse d\'envoi', 'type="email" placeholder="ne-pas-repondre@forgerole.fr"', 'Doit être validée dans Brevo. Vide : aucun e-mail ne part.')}
         ${champReglage('nom_expediteur', 'Nom affiché', 'placeholder="ForgeRôle"')}
+        <div class="champ"><label for="r-quota">E-mails par 24 heures, au maximum</label><input id="r-quota" name="courriels_par_jour" type="number" min="1" value="${esc(reglages.courriels_par_jour ?? 280)}" required><small class="aide">Offre gratuite de Brevo : 300 par jour. Au-delà, les e-mails attendent et partent le lendemain ; les lettres d'infos passent après les autres.</small></div>
         <h3 class="pleine">Association éditrice <small class="aide">(mentions légales, confidentialité, CGU)</small></h3>
         ${champReglage('asso_nom', 'Nom de l\'association', 'placeholder="Association ForgeRôle"')}
         ${champReglage('asso_rna', 'N° RNA ou SIREN', 'placeholder="W123456789"')}
@@ -2359,6 +2434,147 @@ async function vueSite() {
   fr.onsubmit = (e) => {
     e.preventDefault();
     action(e.submitter, () => api.saveReglages(lireFormulaire(fr)), 'Réglages enregistrés.');
+  };
+}
+
+// ---------------------------------------------------------------------
+//  Partenaires (super admin) : annuaire public et encarts sur les pages publiques
+// ---------------------------------------------------------------------
+const dansUnAn = () => {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 1);
+  return d.toISOString().slice(0, 10);
+};
+function etatEncart(p) {
+  if (!p.encart_jusqu_au) return '<span class="aide">—</span>';
+  if (!encartActif(p)) return `<span class="badge badge-vide">Terminé le ${esc(fmtDateCourte(p.encart_jusqu_au))}</span>`;
+  const j = joursAvant(p.encart_jusqu_au);
+  return `<span class="badge ${j <= 30 ? 'badge-attente' : 'badge-valide'}">Jusqu'au ${esc(fmtDateCourte(p.encart_jusqu_au))}</span>`;
+}
+
+async function vuePartenaires(ouvert) {
+  const liste = await api.listPartenaires();
+  let prerempli = null;
+  try { prerempli = JSON.parse(sessionStorage.getItem('forge-partenaire-demande') || 'null'); } catch (e) { prerempli = null; }
+  sessionStorage.removeItem('forge-partenaire-demande');
+  const choisi = ouvert === 'nouveau' ? { ...(prerempli || {}), actif: true, categorie: 'autre' } : liste.find((p) => p.id === ouvert) || null;
+  const options = (sel) => Object.entries(CATEGORIES_PARTENAIRE).map(([k, l]) => `<option value="${k}"${sel === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  vue.innerHTML = `
+    <h1>Partenaires</h1>
+    <p class="aide">Artisans, costumiers, lieux, boutiques, associations, affiliés : ils apparaissent dans l'<a href="partenaires.html" target="_blank">annuaire public</a>. Avec un <strong>encart</strong> (forfait annuel), ils sont aussi mis en avant, à tour de rôle, en bas des pages publiques (accueil, calendrier, pages des GN). Jamais dans les espaces joueurs ou orgas, et sans aucun cookie ni suivi des clics.</p>
+    ${choisi ? '' : '<p><a class="bouton" href="#partenaires/nouveau">Ajouter un partenaire</a></p>'}
+    ${choisi ? `
+    <form id="form-partenaire" class="formulaire grille carte">
+      <h2 class="pleine">${choisi.id ? `Modifier « ${esc(choisi.nom)} »` : 'Nouveau partenaire'}</h2>
+      <div class="champ"><label for="p-nom">Nom <span class="requis">*</span></label><input id="p-nom" name="nom" value="${esc(choisi.nom || '')}" maxlength="120" required></div>
+      <div class="champ"><label for="p-cat">Catégorie</label><select id="p-cat" name="categorie">${options(choisi.categorie || 'autre')}</select></div>
+      <div class="champ"><label for="p-ville">Ville ou région</label><input id="p-ville" name="ville" value="${esc(choisi.ville || '')}" maxlength="120"></div>
+      <div class="champ"><label for="p-site">Site web</label><input id="p-site" name="site_url" type="url" value="${esc(choisi.site_url || '')}" placeholder="https://…"></div>
+      <div class="champ pleine"><label for="p-accroche">Accroche</label><input id="p-accroche" name="accroche" value="${esc(choisi.accroche || '')}" maxlength="160" placeholder="Une phrase : ce qu'ils font"><small>Affichée dans l'encart (160 caractères maximum).</small></div>
+      <div class="champ pleine"><label for="p-desc">Présentation</label><textarea id="p-desc" name="description" rows="4" maxlength="2000">${esc(choisi.description || '')}</textarea></div>
+      <div class="champ"><label for="p-logo">Logo</label>
+        ${choisi.logo_url ? `<p class="apercu-image"><img src="${esc(choisi.logo_url)}" alt="Logo actuel" class="apercu-logo"> <label><input type="checkbox" name="retirer_logo"> Retirer</label></p>` : ''}
+        <input id="p-logo" name="logo" type="file" accept="image/*"><small>Carré de préférence, réduit automatiquement.</small></div>
+      <div class="champ"><label for="p-encart">Encart sur les pages publiques jusqu'au</label>
+        <div class="en-ligne"><input id="p-encart" name="encart_jusqu_au" type="date" value="${esc(choisi.encart_jusqu_au || '')}">
+        <button type="button" class="lien" id="p-un-an">Forfait d'un an à partir d'aujourd'hui</button></div>
+        <small>Vide : présent dans l'annuaire seulement.</small></div>
+      <div class="champ pleine"><label class="case"><input type="checkbox" name="actif"${choisi.actif !== false ? ' checked' : ''}> Visible dans l'annuaire</label></div>
+      <div class="actions pleine"><a class="bouton bouton-secondaire" href="#partenaires">Annuler</a><button class="bouton" type="submit">Enregistrer</button>
+        ${choisi.id ? '<button type="button" class="lien lien-danger" id="p-suppr">Supprimer ce partenaire</button>' : ''}</div>
+    </form>` : ''}
+    <div class="tableau-conteneur"><table class="tableau">
+      <thead><tr><th>Partenaire</th><th>Catégorie</th><th>Ville</th><th>Encart</th><th>Annuaire</th><th></th></tr></thead>
+      <tbody>${liste.map((p) => `<tr${choisi?.id === p.id ? ' class="ligne-active"' : ''}>
+        <td><strong>${esc(p.nom)}</strong>${p.site_url ? ` <a href="${esc(p.site_url)}" target="_blank" rel="noopener" class="aide">site ↗</a>` : ''}</td>
+        <td>${esc(CATEGORIES_PARTENAIRE[p.categorie] || p.categorie)}</td>
+        <td>${esc(p.ville || '')}</td>
+        <td>${etatEncart(p)}</td>
+        <td>${p.actif !== false ? '<span class="badge badge-valide">Visible</span>' : '<span class="badge badge-vide">Masqué</span>'}</td>
+        <td><a href="#partenaires/${esc(p.id)}">Modifier</a></td></tr>`).join('') || '<tr><td colspan="6" class="vide">Aucun partenaire pour l\'instant.</td></tr>'}</tbody>
+    </table></div>`;
+  const form = document.getElementById('form-partenaire');
+  if (!form) return;
+  if (prerempli) form.insertAdjacentHTML('afterbegin', '<p class="encart pleine">Fiche préremplie à partir de la demande de partenariat : relisez-la avant d\'enregistrer.</p>');
+  document.getElementById('p-un-an').onclick = () => { form.encart_jusqu_au.value = dansUnAn(); };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const d = lireFormulaire(form);
+    const site = (d.site_url || '').trim();
+    if (site && !/^https?:\/\//.test(site)) { toast('Le site doit commencer par https://', 'erreur'); return; }
+    const champs = {
+      ...(choisi.id ? { id: choisi.id } : {}),
+      nom: d.nom.trim(), categorie: d.categorie, ville: d.ville || null, site_url: site || null, accroche: d.accroche || null,
+      description: d.description || null, encart_jusqu_au: d.encart_jusqu_au || null, actif: form.actif.checked,
+    };
+    action(e.submitter, async () => {
+      let logo;
+      if (form.retirer_logo?.checked) logo = null;
+      if (form.logo.files[0]) logo = await redimensionnerImage(form.logo.files[0], 300, 'image/png');
+      await api.savePartenaire(champs, logo);
+      location.hash = '#partenaires';
+    }, 'Partenaire enregistré.');
+  };
+  const suppr = document.getElementById('p-suppr');
+  if (suppr) {
+    suppr.onclick = () => {
+      if (!confirm(`Supprimer « ${choisi.nom} » de l'annuaire ? Pour le cacher seulement, décochez plutôt « Visible dans l'annuaire ».`)) return;
+      action(suppr, async () => { await api.deletePartenaire(choisi.id); location.hash = '#partenaires'; }, 'Partenaire supprimé.');
+    };
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Lettre d'infos de ForgeRôle (super admin)
+// ---------------------------------------------------------------------
+const CIBLES_LETTRE_FORGE = { abonnes: 'Abonnés à la lettre d\'infos', tous: 'Tous les comptes (information importante sur le service)' };
+async function vueLettres() {
+  const [lettres, reglages] = await Promise.all([api.listLettres(), api.getReglages()]);
+  const quota = reglages.courriels_par_jour || 280;
+  vue.innerHTML = `
+    <h1>Lettre d'infos</h1>
+    <p class="aide">Un e-mail aux comptes de ForgeRôle. Pour écrire aux inscrits d'un seul GN, ses orgas passent par « Annonces » dans l'espace du GN.</p>
+    <form id="form-lettre" class="formulaire carte">
+      <div class="champ"><label for="l-cible">Destinataires</label>
+        <select id="l-cible" name="cible">${Object.entries(CIBLES_LETTRE_FORGE).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
+        <small class="aide" id="l-nb"></small></div>
+      <div class="champ"><label for="l-sujet">Sujet</label><input id="l-sujet" name="sujet" maxlength="200" required></div>
+      <div class="champ"><label for="l-corps">Message</label><textarea id="l-corps" name="corps" rows="10" required></textarea><small>Laissez une ligne vide entre deux paragraphes. Une phrase pour se désabonner est ajoutée à la fin.</small></div>
+      <div class="actions"><button class="bouton" type="submit">Envoyer la lettre</button></div>
+    </form>
+    <section class="carte">
+      <h2>À savoir</h2>
+      <ul class="aide">
+        <li><strong>Abonnés</strong> : les personnes qui ont coché « lettre d'infos de ForgeRôle » à la création de leur compte ou dans leur profil. C'est la seule cible possible pour parler des nouveaux GN ou des nouveautés (règle de la CNIL : il faut leur accord).</li>
+        <li><strong>Tous les comptes</strong> : réservé aux informations importantes sur le service (changement des CGU, sécurité, fermeture…), pas à la promotion.</li>
+        <li>Au plus ${esc(quota)} e-mails partent par 24 heures (réglable dans <a href="#site">Réglages du site</a>) : au-delà, la suite part les jours suivants, après les e-mails du service. 5 lettres par jour au maximum.</li>
+      </ul>
+    </section>
+    <h2>Lettres envoyées</h2>
+    <div class="tableau-conteneur"><table class="tableau">
+      <thead><tr><th>Date</th><th>Sujet</th><th>Destinataires</th><th>E-mails</th></tr></thead>
+      <tbody>${lettres.map((l) => `<tr><td>${esc(dateHeure(l.created_at))}</td><td>${esc(l.sujet)}</td><td>${esc(CIBLES_LETTRE_FORGE[l.cible] || l.cible)}</td><td>${l.nb}</td></tr>`).join('') || '<tr><td colspan="4" class="vide">Aucune lettre envoyée pour l\'instant.</td></tr>'}</tbody>
+    </table></div>`;
+  const form = document.getElementById('form-lettre');
+  const nb = document.getElementById('l-nb');
+  let combien = 0;
+  const compter = async () => {
+    combien = await api.nbDestinatairesLettre({ cible: form.cible.value }).catch(() => 0);
+    const jours = Math.ceil(combien / quota);
+    nb.textContent = `${combien} personne(s) recevront cette lettre${jours > 1 ? ` (envoi étalé sur environ ${jours} jours)` : ''}.`;
+  };
+  form.cible.onchange = compter;
+  await compter();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const d = lireFormulaire(form);
+    if (!combien) { toast('Personne ne recevrait cette lettre pour l\'instant.', 'erreur'); return; }
+    if (!confirm(`Envoyer « ${d.sujet} » à ${combien} personne(s) ? Un e-mail envoyé ne peut pas être rattrapé.`)) return;
+    action(e.submitter, async () => {
+      const n = await api.envoyerLettre({ cible: d.cible, sujet: d.sujet, corps: d.corps });
+      toast(`Lettre mise en file pour ${n} personne(s).`);
+      await vueLettres();
+    });
   };
 }
 
@@ -2643,6 +2859,7 @@ async function vueDemandes(ouverte, { gn: g = null } = {}) {
       ${!g && d.motif === 'creer_gn' ? (d.gn_cree
         ? `<p class="encart">GN créé à partir de cette demande : <a href="#gns/${esc(d.gn_cree)}">voir dans la gestion des GN</a>.</p>`
         : '<p><button type="button" class="bouton" id="dm-creer-gn">Créer ce GN</button> <small class="aide">Ouvre le formulaire de création prérempli (en brouillon).</small></p>') : ''}
+      ${!g && d.motif === 'partenariat' ? '<p><button type="button" class="bouton bouton-secondaire" id="dm-partenaire">Ajouter à l\'annuaire des partenaires</button> <small class="aide">Ouvre la fiche partenaire préremplie.</small></p>' : ''}
       <ol class="fil">
         <li class="fil-msg demandeur"><small>${esc(d.nom)} · ${esc(quand(d.created_at))}</small>${texteEnParagraphes(d.message)}</li>
         ${messages.map((m) => `<li class="fil-msg ${m.de_la_forge ? 'forge' : 'demandeur'}"><small>${esc(m.de_la_forge ? equipe : d.nom)} · ${esc(quand(m.created_at))}</small>${texteEnParagraphes(m.texte)}</li>`).join('')}
@@ -2681,6 +2898,14 @@ async function vueDemandes(ouverte, { gn: g = null } = {}) {
       if (!confirm(`Supprimer définitivement la demande de ${d.nom} et ses échanges ?`)) return;
       action(e.target, async () => { await api.supprimerDemande(d.id); await recharger(); }, 'Demande supprimée.');
     };
+    const versPartenaire = document.getElementById('dm-partenaire');
+    if (versPartenaire) {
+      versPartenaire.onclick = () => {
+        const det = d.details || {};
+        sessionStorage.setItem('forge-partenaire-demande', JSON.stringify({ nom: det.structure || d.nom, site_url: det.site || '', description: det.activite || '' }));
+        location.hash = '#partenaires/nouveau';
+      };
+    }
     const creer = document.getElementById('dm-creer-gn');
     if (creer) {
       creer.onclick = () => {

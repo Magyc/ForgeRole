@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=50';
-import { VERSION_TEST } from './config.js?v=50';
+import { erreurMotDePasse } from './motdepasse.js?v=51';
+import { VERSION_TEST } from './config.js?v=51';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -21,6 +21,8 @@ function traduire(message) {
   if (/lecture seule/.test(message)) return 'Ce GN est terminé : il est en lecture seule.';
   if (/rate limit/i.test(message)) return 'Trop de tentatives, réessayez dans quelques minutes.';
   if (/gns_slug_key/.test(message)) return 'Cette adresse est déjà prise par un autre GN.';
+  if (/discord_url_check|gn_discord_url_check/.test(message)) return 'Le lien Discord doit commencer par https://';
+  if (/partenaires_site_url_check/.test(message)) return 'Le site du partenaire doit commencer par https://';
   if (/billetterie_url_check/.test(message)) return 'Le lien de billetterie doit commencer par https://';
   if (/gn_codes_code_check/.test(message)) return 'Le code d\'invitation doit faire au moins 4 caractères.';
   if (/gns_slug_check/.test(message)) return 'Adresse invalide : lettres minuscules, chiffres et tirets seulement.';
@@ -38,9 +40,9 @@ function nomDeFichierSur(nom) {
 
 const CHAMPS_PUBLICS = ['prenom', 'nom'];
 const CLE_GN = 'forge-gn';
-const CHAMPS_PERSO = ['date_naissance', 'telephone', 'discord', 'urgence_nom', 'urgence_telephone', 'regime', 'sante', 'remarques', 'consentement_sante_le', 'accord_parental_le'];
+const CHAMPS_PERSO = ['lettres_gn', 'lettres_forge', 'date_naissance', 'telephone', 'discord', 'urgence_nom', 'urgence_telephone', 'regime', 'sante', 'remarques', 'consentement_sante_le', 'accord_parental_le'];
 // Réglages de ForgeRôle modifiables par le super admin
-const CHAMPS_REGLAGES = ['don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication'];
+const CHAMPS_REGLAGES = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication'];
 
 function choisir(d, cles) {
   const r = {};
@@ -166,11 +168,11 @@ export async function create(url, key, { r2 = '' } = {}) {
     async signIn(email, password) {
       check(await sb.auth.signInWithPassword({ email, password }));
     },
-    async signUp(email, password) {
+    async signUp(email, password, { lettresForge = false } = {}) {
       const faible = erreurMotDePasse(password);
       if (faible) throw new Error(faible);
       const data = check(await sb.auth.signUp({
-        email, password, options: { emailRedirectTo: pageDuSite('connexion.html'), data: { cgu_acceptees_le: new Date().toISOString() } },
+        email, password, options: { emailRedirectTo: pageDuSite('connexion.html'), data: { cgu_acceptees_le: new Date().toISOString(), lettres_forge: !!lettresForge } },
       }));
       return { needsConfirmation: !data.session };
     },
@@ -481,6 +483,7 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     async saveReglages(d) {
       const maj = Object.fromEntries(CHAMPS_REGLAGES.filter((k) => k in d).map((k) => [k, d[k] || null]));
+      if ('courriels_par_jour' in maj) maj.courriels_par_jour = Math.max(1, Number(maj.courriels_par_jour) || 280);
       check(await sb.from('forge_reglages').update({ ...maj, updated_at: new Date().toISOString() }).eq('id', 1));
     },
 
@@ -511,6 +514,51 @@ export async function create(url, key, { r2 = '' } = {}) {
     async etatStockage() {
       return check(await sb.rpc('etat_stockage'));
     },
+    // ----- Partenaires (annuaire public, géré par le super admin) -----
+    async listPartenaires() {
+      const liste = check(await sb.from('partenaires').select('*').order('nom'));
+      return liste.map((x) => ({ ...x, logo_url: urlPublique(x.logo_chemin) }));
+    },
+    // logo : Blob (nouveau logo), null (le retirer) ou absent (inchangé)
+    async savePartenaire(d, logo) {
+      const { id, logo_url, created_at, ...champs } = d;
+      champs.updated_at = new Date().toISOString();
+      if (logo === null) champs.logo_chemin = null;
+      const enregistrer = async () => {
+        if (id) check(await sb.from('partenaires').update(champs).eq('id', id));
+        else check(await sb.from('partenaires').insert(champs));
+      };
+      if (!logo) return enregistrer();
+      champs.logo_chemin = `forge/partenaires/${Date.now()}.${logo.type === 'image/png' ? 'png' : 'jpg'}`;
+      await deposer('documents', champs.logo_chemin, logo, enregistrer, { contentType: logo.type || 'image/jpeg' });
+    },
+    async deletePartenaire(id) {
+      check(await sb.from('partenaires').delete().eq('id', id));
+    },
+
+    // ----- Discord d'un GN (lisible des membres, ou de tous s'il est public) -----
+    async getDiscord(g = gn) {
+      if (!g) return null;
+      return check(await sb.from('gn_discord').select('*').eq('gn_id', g).maybeSingle());
+    },
+    async saveDiscord({ url, public: pub }) {
+      if (url) check(await sb.from('gn_discord').upsert({ gn_id: G(), url, public: !!pub, updated_at: new Date().toISOString() }, { onConflict: 'gn_id' }));
+      else check(await sb.from('gn_discord').delete().eq('gn_id', G()));
+    },
+
+    // ----- Lettres d'infos par e-mail -----
+    async nbDestinatairesLettre({ gn: g = null, cible }) {
+      return check(await sb.rpc('nb_destinataires_lettre', { g, cible }));
+    },
+    async envoyerLettre({ gn: g = null, cible, sujet, corps }) {
+      return check(await sb.rpc('envoyer_lettre', { g, cible, sujet, corps }));
+    },
+    async listLettres({ gn: g = null } = {}) {
+      let q = sb.from('lettres').select('*').order('created_at', { ascending: false }).limit(50);
+      q = g ? q.eq('gn_id', g) : q.is('gn_id', null);
+      return check(await q);
+    },
+
     // Derniers e-mails automatiques (super admin)
     async listCourriels() {
       return check(await sb.from('courriels').select('id, destinataire, sujet, motif, created_at, envoye_le, essais, erreur').order('created_at', { ascending: false }).limit(50));

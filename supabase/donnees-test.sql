@@ -116,3 +116,24 @@ begin
   raise notice 'Données de test créées : % comptes, GN « Les Ombres de Valmont » et « Les Cendres du Nord ».', array_length(ids, 1);
 end;
 $$;
+
+-- 6. Partenaires fictifs (annuaire et encarts), ajoutés une seule fois
+do $$
+begin
+  if exists (select 1 from public.partenaires) then
+    return;
+  end if;
+  insert into public.partenaires (nom, categorie, ville, accroche, description, site_url, encart_jusqu_au) values
+    ('Atelier Fer & Cuir', 'artisan', 'Lyon', 'Armures et accessoires en cuir, sur mesure',
+     'Ceintures, bracelets, sacoches et pièces d''armure façonnées à la main.', 'https://fer-et-cuir.example', current_date + 200),
+    ('Les Fils de Brume', 'costumier', 'Nantes', 'Costumes de GN et location',
+     'Création et location de costumes pour joueurs et PNJ.', 'https://fils-de-brume.example', current_date + 20),
+    ('Domaine des Trois Chênes', 'lieu', 'Ardèche', 'Château et forêt pour GN jusqu''à 120 joueurs',
+     'Bâtiments médiévaux, 40 hectares de bois, couchage en dur.', 'https://trois-chenes.example', null),
+    ('La Taverne du Rôliste', 'boutique', 'Lille', 'Boutique de jeux, latex et accessoires',
+     'Armes en mousse, maquillage et matériel de GN.', 'https://taverne-roliste.example', null);
+  insert into public.gn_discord (gn_id, url, public)
+    select id, 'https://discord.gg/exemple-test', false from public.gns where slug = 'ombres-de-valmont'
+    on conflict do nothing;
+end;
+$$;

@@ -664,3 +664,81 @@ export function lienDonHtml(reglages, discret = false) {
     ? `· <a href="${esc(url)}" target="_blank" rel="noopener">Soutenir ForgeRôle ♥</a>`
     : `<a class="bouton bouton-secondaire" href="${esc(url)}" target="_blank" rel="noopener">Soutenir ForgeRôle ♥</a>`;
 }
+
+// ---------------------------------------------------------------------
+//  Partenaires (annuaire public et encarts)
+// ---------------------------------------------------------------------
+export const CATEGORIES_PARTENAIRE = {
+  artisan: 'Artisan',
+  costumier: 'Costumier',
+  lieu: 'Lieu de jeu',
+  boutique: 'Boutique',
+  association: 'Association',
+  affilie: 'Affilié',
+  autre: 'Autre',
+};
+const aujourdhui = () => new Date().toISOString().slice(0, 10);
+// Encart payé (forfait annuel) encore en cours
+export const encartActif = (p) => !!(p?.actif !== false && p?.encart_jusqu_au && p.encart_jusqu_au >= aujourdhui());
+
+// Lien vers le site d'un partenaire : « sponsored » pour un encart payé, jamais de suivi
+export function lienPartenaire(p, texte, classe = '') {
+  if (!/^https?:\/\//.test(p.site_url || '')) return '';
+  return `<a${classe ? ` class="${classe}"` : ''} href="${esc(p.site_url)}" target="_blank" rel="noopener${encartActif(p) ? ' sponsored' : ''}">${texte}</a>`;
+}
+
+// Encarts discrets « Partenaires » pour les pages publiques : n partenaires tirés au hasard
+// parmi ceux dont l'encart est en cours (rien n'est mesuré ni enregistré)
+export function encartsPartenairesHtml(partenaires, n = 2) {
+  const liste = partenaires.filter(encartActif).sort(() => Math.random() - 0.5).slice(0, n);
+  if (!liste.length) return '';
+  return `<p class="encarts-titre">Partenaires <a href="partenaires.html">· tous les partenaires</a></p>
+    <div class="encarts-liste">${liste.map((p) => `
+      <article class="encart-partenaire">
+        ${p.logo_url ? `<img src="${esc(p.logo_url)}" alt="" loading="lazy">` : `<span class="encart-initiale" aria-hidden="true">${esc(p.nom.slice(0, 1))}</span>`}
+        <div>
+          <strong>${esc(p.nom)}</strong>
+          <small>${esc(CATEGORIES_PARTENAIRE[p.categorie] || '')}${p.ville ? ` · ${esc(p.ville)}` : ''}</small>
+          ${p.accroche ? `<p>${esc(p.accroche)}</p>` : ''}
+          ${lienPartenaire(p, 'Découvrir ↗')}
+        </div>
+      </article>`).join('')}</div>`;
+}
+
+// Remplit un emplacement d'encarts (élément caché tant qu'il n'y a rien à montrer)
+export async function afficherEncarts(api, el, n = 2) {
+  if (!el) return;
+  try {
+    const html = encartsPartenairesHtml(await api.listPartenaires(), n);
+    el.innerHTML = html;
+    el.hidden = !html;
+  } catch (e) {
+    el.hidden = true; // l'annuaire n'est pas indispensable à la page
+  }
+}
+
+// Fichier agenda (.ics) d'un GN, fabriqué dans le navigateur
+export function telechargerIcs(g) {
+  if (!g.date_debut) return;
+  const jour = (d) => d.replaceAll('-', '');
+  const lendemain = (d) => {
+    const x = new Date(`${d}T12:00:00Z`);
+    x.setUTCDate(x.getUTCDate() + 1);
+    return x.toISOString().slice(0, 10);
+  };
+  const echapper = (t) => String(t || '').replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+  const page = new URL(`gn.html?g=${encodeURIComponent(g.slug)}`, location.href).href;
+  const ics = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ForgeRole//Calendrier//FR', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+    `UID:${g.id}@forgerole`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+    `DTSTART;VALUE=DATE:${jour(g.date_debut)}`, `DTEND;VALUE=DATE:${jour(lendemain(g.date_fin || g.date_debut))}`,
+    `SUMMARY:${echapper(`GN ${g.nom}`)}`, g.lieu ? `LOCATION:${echapper(g.lieu)}` : null,
+    `DESCRIPTION:${echapper(`${g.sous_titre ? `${g.sous_titre}\n` : ''}${page}`)}`, `URL:${page}`,
+    'END:VEVENT', 'END:VCALENDAR',
+  ].filter(Boolean).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+  a.download = `${g.slug}.ics`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}

@@ -110,6 +110,10 @@ create table if not exists public.coordonnees (
 alter table public.coordonnees add column if not exists cgu_acceptees_le timestamptz;
 alter table public.coordonnees add column if not exists consentement_sante_le timestamptz;
 alter table public.coordonnees add column if not exists accord_parental_le timestamptz;
+-- Lettres d'infos par e-mail : celles des GN où l'on est inscrit (oui par défaut, c'est l'info du jeu)
+-- et celle de ForgeRôle (nouveaux GN, nouveautés : seulement si la personne l'a demandée)
+alter table public.coordonnees add column if not exists lettres_gn boolean not null default true;
+alter table public.coordonnees add column if not exists lettres_forge boolean not null default false;
 
 -- ---------- Participation d'une personne à un GN, avec son rôle dans ce GN ----------
 create table if not exists public.participations (
@@ -287,8 +291,9 @@ language plpgsql security definer set search_path = public
 as $$
 begin
   insert into public.profiles (id) values (new.id);
-  insert into public.coordonnees (id, email, cgu_acceptees_le)
-    values (new.id, new.email, case when new.raw_user_meta_data ? 'cgu_acceptees_le' then now() end);
+  insert into public.coordonnees (id, email, cgu_acceptees_le, lettres_forge)
+    values (new.id, new.email, case when new.raw_user_meta_data ? 'cgu_acceptees_le' then now() end,
+            coalesce((new.raw_user_meta_data ->> 'lettres_forge')::boolean, false));
   return new;
 end;
 $$;
@@ -336,6 +341,8 @@ begin
       new.cgu_acceptees_le := old.cgu_acceptees_le;
       new.consentement_sante_le := old.consentement_sante_le;
       new.accord_parental_le := old.accord_parental_le;
+      new.lettres_gn := old.lettres_gn;
+      new.lettres_forge := old.lettres_forge;
     end if;
     -- accord retiré : les infos de santé et le régime sont effacés
     if new.consentement_sante_le is null and old.consentement_sante_le is not null then
@@ -1089,6 +1096,7 @@ $$;
 -- les adresses des fichiers rangés sur Cloudflare R2 : une seule source de vérité.
 --   bg        <GN>/<joueur>/fichier : ORGA qui gère le joueur ; le joueur une fois validé
 --   documents <GN>/fichier          : lecture publique ; dépôt par les orgas
+--             forge/partenaires/...   : lecture publique ; dépôt par le super admin
 --   mj        <GN>/<catégorie>/...  : orgas du GN
 --   photos    <personne>/photo.jpg  : ceux qui voient son profil
 create or replace function public.droit_fichier(b text, chemin text, op text)
@@ -1107,10 +1115,11 @@ begin
       when 'lire' then public.peut_gerer(d1, d2) or public.bg_visible(chemin)
       when 'ecrire' then public.peut_gerer(d1, d2)
       when 'supprimer' then public.a_droit(d1, 'suppression') end
+    -- forge/… : images de ForgeRôle elle-même (logos des partenaires), gérées par le super admin
     when 'documents' then case op
       when 'lire' then true
-      when 'ecrire' then public.is_staff(d1)
-      when 'supprimer' then public.a_droit(d1, 'suppression') end
+      when 'ecrire' then public.is_staff(d1) or (split_part(chemin, '/', 1) = 'forge' and public.is_super_admin())
+      when 'supprimer' then public.a_droit(d1, 'suppression') or (split_part(chemin, '/', 1) = 'forge' and public.is_super_admin()) end
     when 'mj' then case op
       when 'lire' then public.is_staff(d1)
       when 'ecrire' then public.is_staff(d1)
@@ -1838,6 +1847,11 @@ alter table public.courriels add column if not exists bouton text;    -- texte d
 alter table public.courriels add column if not exists essais int not null default 0;
 alter table public.courriels add column if not exists reserve_le timestamptz;
 alter table public.courriels add column if not exists erreur text;
+-- 0 : e-mails du service (inscription, réponses…) ; 1 : lettres d'infos, envoyées après les autres
+alter table public.courriels add column if not exists priorite int not null default 0;
+-- Plafond d'e-mails envoyés en 24 heures (offre gratuite de Brevo : 300 par jour) ;
+-- au-delà, les e-mails attendent dans la file et partent le lendemain
+alter table public.forge_reglages add column if not exists courriels_par_jour int not null default 280 check (courriels_par_jour between 1 and 100000);
 
 -- Ajoute un e-mail à la file (envoyé dans la minute par la fonction serveur forge-envoi)
 create or replace function public.ajouter_courriel(u uuid, dest text, sujet text, corps text, motif text, lien text default null, bouton text default null)
@@ -1888,18 +1902,32 @@ $$;
 drop trigger if exists courriel_ajoute on public.courriels;
 create trigger courriel_ajoute after insert on public.courriels for each statement execute function public.courriel_ajoute();
 
--- La fonction serveur réserve les e-mails à envoyer (sans doublon si deux envois se croisent)
+-- La fonction serveur réserve les e-mails à envoyer (sans doublon si deux envois se croisent),
+-- sans dépasser le plafond sur 24 heures ; les e-mails du service passent avant les lettres d'infos
 create or replace function public.reserver_courriels(n int default 50)
 returns setof public.courriels
-language sql security definer set search_path = public
+language plpgsql security definer set search_path = public
 as $$
+declare
+  reste int;
+begin
+  perform pg_advisory_xact_lock(hashtext('forge-courriels'));
+  reste := coalesce((select courriels_par_jour from public.forge_reglages where id = 1), 280)
+    - (select count(*) from public.courriels
+       where envoye_le > now() - interval '24 hours'
+          or (envoye_le is null and reserve_le > now() - interval '10 minutes'));
+  if reste <= 0 then
+    return;
+  end if;
+  return query
   update public.courriels set essais = essais + 1, reserve_le = now()
   where id in (
     select id from public.courriels
     where envoye_le is null and essais < 5 and (reserve_le is null or reserve_le < now() - interval '10 minutes')
-    order by created_at limit n for update skip locked
+    order by priorite, created_at limit least(n, reste) for update skip locked
   )
   returning *;
+end;
 $$;
 revoke execute on function public.reserver_courriels(int) from public, anon, authenticated;
 
@@ -2395,6 +2423,12 @@ begin
       from public.gns g
       where g.statut = 'publie' and g.desactive_le is null and coalesce(g.date_fin, g.date_debut) >= current_date
       order by g.date_debut limit 5) t), '[]'::jsonb),
+    'partenaires', jsonb_build_object(
+      'actifs', (select count(*) from public.partenaires where actif),
+      'encarts', (select count(*) from public.partenaires where actif and encart_jusqu_au >= current_date),
+      'encarts_bientot_finis', (select count(*) from public.partenaires
+                                where actif and encart_jusqu_au between current_date and current_date + 30)),
+    'lettres_abonnes', (select count(*) from public.coordonnees where lettres_forge),
     'stockage', public.stockage_utilise() || public.stockage_limites());
 end;
 $$;
@@ -2432,6 +2466,183 @@ exception when others then
   raise notice 'Tâches planifiées non installées : %', sqlerrm;
 end;
 $$;
+
+-- =====================================================================
+--  Vitrine : annuaire des partenaires (et leurs encarts), lien Discord des GN,
+--  lettres d'infos par e-mail
+-- =====================================================================
+
+-- ---------- Partenaires : artisans, costumiers, lieux, boutiques, associations… ----------
+-- Gérés par le super admin. Un encart (forfait annuel) les met en avant sur les pages
+-- publiques jusqu'à encart_jusqu_au ; jamais dans les espaces joueurs ou orgas, sans cookie ni suivi.
+create table if not exists public.partenaires (
+  id uuid primary key default gen_random_uuid(),
+  nom text not null check (length(nom) between 1 and 120),
+  categorie text not null default 'autre'
+    check (categorie in ('artisan', 'costumier', 'lieu', 'boutique', 'association', 'affilie', 'autre')),
+  accroche text check (length(accroche) <= 160),
+  description text check (length(description) <= 2000),
+  ville text check (length(ville) <= 120),
+  site_url text check (site_url ~ '^https?://'),
+  logo_chemin text,
+  encart_jusqu_au date,
+  actif boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists partenaires_categorie on public.partenaires(categorie, nom);
+alter table public.partenaires enable row level security;
+drop policy if exists "partenaires: lecture" on public.partenaires;
+create policy "partenaires: lecture" on public.partenaires for select using (actif or public.is_super_admin());
+drop policy if exists "partenaires: super admin" on public.partenaires;
+create policy "partenaires: super admin" on public.partenaires
+  for all using (public.is_super_admin()) with check (public.is_super_admin());
+-- logo remplacé ou partenaire supprimé : l'ancien fichier est effacé du stockage
+drop trigger if exists fichier_partenaire on public.partenaires;
+create trigger fichier_partenaire after delete or update of logo_chemin on public.partenaires
+  for each row execute function public.noter_fichier_supprime('documents', 'logo_chemin');
+
+-- ---------- Discord de chaque GN ----------
+-- Visible des membres du GN ; public seulement si l'ORGA+ le choisit (évite les invitations indésirables)
+create table if not exists public.gn_discord (
+  gn_id uuid primary key references public.gns(id) on delete cascade,
+  url text not null check (url ~ '^https://'),
+  public boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+alter table public.gn_discord enable row level security;
+drop policy if exists "discord: lecture" on public.gn_discord;
+create policy "discord: lecture" on public.gn_discord for select
+  using ((public and public.gn_visible(gn_id)) or public.is_membre(gn_id));
+drop policy if exists "discord: ORGA+" on public.gn_discord;
+create policy "discord: ORGA+" on public.gn_discord
+  for all using (public.is_mjplus(gn_id)) with check (public.is_mjplus(gn_id));
+
+-- Discord de ForgeRôle ou de l'association (affiché sur l'accueil)
+alter table public.forge_reglages add column if not exists discord_url text check (discord_url ~ '^https://');
+
+-- ---------- Lettres d'infos ----------
+-- gn_id vide : lettre de ForgeRôle (super admin) ; sinon lettre d'un GN (orgas chargés des annonces)
+create table if not exists public.lettres (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid references public.gns(id) on delete cascade,
+  cible text not null,
+  sujet text not null check (length(sujet) between 1 and 200),
+  corps text not null check (length(corps) between 1 and 20000),
+  nb int not null default 0,
+  auteur uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists lettres_gn on public.lettres(gn_id, created_at desc);
+alter table public.lettres enable row level security;
+drop policy if exists "lettres: lecture" on public.lettres;
+create policy "lettres: lecture" on public.lettres for select
+  using (case when gn_id is null then public.is_super_admin() else public.a_droit(gn_id, 'annonces') end);
+-- pas d'écriture directe : tout passe par envoyer_lettre()
+revoke insert, update, delete on public.lettres from anon, authenticated;
+
+-- Envoie une lettre : la met dans la file d'e-mails (priorité basse) et renvoie le nombre de destinataires.
+--  ForgeRôle : abonnes (ont coché « lettre d'infos de ForgeRôle ») ou tous (info importante sur le service)
+--  GN        : tous, joueurs, pnj, attente (liste d'attente), orgas ; seulement ceux qui acceptent les lettres des GN
+create or replace function public.envoyer_lettre(g uuid, cible text, sujet text, corps text)
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  lid uuid;
+  n int;
+  nom_gn text := (select nom from public.gns where id = g);
+  pied text;
+  lien text;
+  bouton text;
+begin
+  sujet := trim(coalesce(sujet, ''));
+  corps := trim(coalesce(corps, ''));
+  if sujet = '' or corps = '' then
+    raise exception 'Le sujet et le message sont obligatoires';
+  end if;
+  if g is null then
+    if not public.is_super_admin() then
+      raise exception 'Réservé au super admin';
+    end if;
+    if cible not in ('abonnes', 'tous') then
+      raise exception 'Destinataires inconnus';
+    end if;
+  else
+    if not public.a_droit(g, 'annonces') then
+      raise exception 'Réservé aux orgas chargés des annonces';
+    end if;
+    if cible not in ('tous', 'joueurs', 'pnj', 'attente', 'orgas') then
+      raise exception 'Destinataires inconnus';
+    end if;
+  end if;
+  if (select count(*) from public.lettres where gn_id is not distinct from g and created_at > now() - interval '1 day') >= 5 then
+    raise exception 'Pas plus de 5 lettres par jour : réessayez demain';
+  end if;
+
+  if g is null and cible = 'tous' then
+    pied := 'Message d''information sur le service ForgeRôle, envoyé à tous les comptes.';
+    lien := 'index.html'; bouton := 'Aller sur ForgeRôle';
+  elsif g is null then
+    pied := 'Vous recevez la lettre d''infos de ForgeRôle parce que vous l''avez demandée. Pour ne plus la recevoir : Mon profil, rubrique « Lettres d''infos ».';
+    lien := 'espace.html#profil'; bouton := 'Gérer mes lettres d''infos';
+  else
+    pied := 'Vous recevez ce message parce que vous êtes inscrit(e) à ' || nom_gn || ' sur ForgeRôle. Pour ne plus recevoir les lettres des GN : Mon profil, rubrique « Lettres d''infos ».';
+    lien := public.lien_gn(g, 'accueil'); bouton := 'Ouvrir mon espace';
+  end if;
+
+  insert into public.lettres (gn_id, cible, sujet, corps, auteur)
+    values (g, cible, sujet, corps, auth.uid()) returning id into lid;
+
+  insert into public.courriels (user_id, destinataire, sujet, corps, motif, lien, bouton, priorite)
+  select u.id, lower(u.email),
+         left(case when g is null then sujet else '[' || nom_gn || '] ' || sujet end, 200),
+         corps || E'\n\n—\n' || pied, 'lettre', lien, bouton, 1
+  from auth.users u join public.coordonnees c on c.id = u.id
+  where u.email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and lower(u.email) not like '%.invalid'
+    and case
+      when g is null then cible = 'tous' or c.lettres_forge
+      else c.lettres_gn and exists (
+        select 1 from public.participations p
+        where p.gn_id = g and p.user_id = u.id and case cible
+          when 'tous' then true
+          when 'joueurs' then p.role = 'joueur' and not p.liste_attente
+          when 'pnj' then p.role = 'pnj' and not p.liste_attente
+          when 'attente' then p.liste_attente
+          when 'orgas' then p.role in ('mj', 'mjplus')
+        end)
+    end;
+  get diagnostics n = row_count;
+  update public.lettres set nb = n where id = lid;
+  return n;
+end;
+$$;
+revoke execute on function public.envoyer_lettre(uuid, text, text, text) from public, anon;
+grant execute on function public.envoyer_lettre(uuid, text, text, text) to authenticated;
+
+-- Combien de personnes recevraient une lettre (pour l'afficher avant l'envoi)
+create or replace function public.nb_destinataires_lettre(g uuid, cible text)
+returns int
+language sql stable security definer set search_path = public
+as $$
+  select case when (g is null and not public.is_super_admin()) or (g is not null and not public.a_droit(g, 'annonces')) then 0 else (
+    select count(*)::int from auth.users u join public.coordonnees c on c.id = u.id
+    where lower(u.email) not like '%.invalid'
+      and case
+        when g is null then cible = 'tous' or c.lettres_forge
+        else c.lettres_gn and exists (
+          select 1 from public.participations p
+          where p.gn_id = g and p.user_id = u.id and case cible
+            when 'tous' then true
+            when 'joueurs' then p.role = 'joueur' and not p.liste_attente
+            when 'pnj' then p.role = 'pnj' and not p.liste_attente
+            when 'attente' then p.liste_attente
+            when 'orgas' then p.role in ('mj', 'mjplus')
+          end)
+      end) end;
+$$;
+revoke execute on function public.nb_destinataires_lettre(uuid, text) from public, anon;
+grant execute on function public.nb_destinataires_lettre(uuid, text) to authenticated;
 
 -- =====================================================================
 --  Pour devenir super admin : inscrivez-vous sur le site, puis lancez

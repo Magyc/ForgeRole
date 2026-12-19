@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=50';
+import { erreurMotDePasse } from './motdepasse.js?v=51';
 
 const CLE_DB = 'forge-demo-db-v13';
 const CLE_GN = 'forge-gn';
@@ -288,6 +288,11 @@ function donneesDeDepart() {
   autresGn(db);
   demandesDeDepart(db);
   comptesInactifs(db);
+  db.partenaires = partenairesDeDepart();
+  db.gn_discord = [{ gn_id: db.gns?.[0]?.id, url: 'https://discord.gg/exemple', public: true }];
+  db.lettres = [];
+  // un compte sur trois a demandé la lettre d'infos de ForgeRôle
+  db.profiles.forEach((p, i) => { if (i % 3 === 0) p.lettres_forge = true; });
   return db;
 }
 
@@ -499,10 +504,34 @@ function donneesDeBase() {
   };
 }
 
+// Annuaire des partenaires d'exemple (fictifs) ; deux ont un encart payé
+function partenairesDeDepart() {
+  const dans = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const p = (nom, categorie, ville, accroche, description, site_url, encart = null) => ({
+    id: id(), nom, categorie, ville, accroche, description, site_url, logo_url: null, encart_jusqu_au: encart, actif: true, created_at: maintenant(),
+  });
+  return [
+    p('Atelier Fer & Cuir', 'artisan', 'Lyon', 'Armures et accessoires en cuir, sur mesure', 'Ceintures, bracelets, sacoches et pièces d\'armure façonnées à la main pour vos personnages, du médiéval au post-apo.', 'https://fer-et-cuir.exemple', dans(200)),
+    p('Les Fils de Brume', 'costumier', 'Nantes', 'Costumes de GN et location', 'Création et location de costumes pour joueurs et PNJ, retouches et conseils avant le jeu.', 'https://fils-de-brume.exemple', dans(20)),
+    p('Domaine des Trois Chênes', 'lieu', 'Ardèche', 'Château et forêt pour GN jusqu\'à 120 joueurs', 'Bâtiments médiévaux, 40 hectares de bois, couchage en dur et cuisine collective.', 'https://trois-chenes.exemple'),
+    p('La Taverne du Rôliste', 'boutique', 'Lille', 'Boutique de jeux, latex et accessoires', 'Armes en mousse, maquillage, dés et matériel de GN, avec un coin conseils.', 'https://taverne-roliste.exemple'),
+    p('Fédération des GN de l\'Ouest', 'association', 'Rennes', 'Réseau d\'associations de GN', 'Mutualisation de matériel, formations à la sécurité et agenda partagé des GN de la région.', null),
+  ];
+}
+
 function lireDb() {
   try {
     const brut = localStorage.getItem(CLE_DB);
-    if (brut) return JSON.parse(brut);
+    if (brut) {
+      const db = JSON.parse(brut);
+      // démo commencée avant l'annuaire des partenaires : on l'ajoute sans rien effacer
+      if (!db.partenaires) {
+        db.partenaires = partenairesDeDepart();
+        db.gn_discord = [{ gn_id: db.gns?.[0]?.id, url: 'https://discord.gg/exemple', public: true }];
+        localStorage.setItem(CLE_DB, JSON.stringify(db));
+      }
+      return db;
+    }
   } catch (e) { /* données abîmées : on repart de zéro */ }
   const db = donneesDeDepart();
   ecrireDb(db);
@@ -569,6 +598,18 @@ function ageA(naissance, date) {
 }
 
 const copie = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
+
+// Qui reçoit une lettre d'infos (comme envoyer_lettre dans la vraie base)
+function destinatairesLettre(db, g, cible) {
+  return db.profiles.filter((p) => {
+    if (!p.email || p.email.endsWith('.invalid')) return false;
+    if (!g) return cible === 'tous' || !!p.lettres_forge;
+    if (p.lettres_gn === false) return false;
+    const x = (db.participations || []).find((y) => y.gn_id === g && y.user_id === p.id);
+    if (!x) return false;
+    return { tous: true, joueurs: x.role === 'joueur' && !x.liste_attente, pnj: x.role === 'pnj' && !x.liste_attente, attente: !!x.liste_attente, orgas: ['mj', 'mjplus'].includes(x.role) }[cible] || false;
+  });
+}
 
 export function create() {
   // GN courant : choisi après la connexion, gardé dans le navigateur
@@ -705,7 +746,7 @@ export function create() {
       db.users.find((x) => x.id === u.id).last_sign_in_at = maintenant();
       ecrireDb(db);
     },
-    async signUp(email, password) {
+    async signUp(email, password, { lettresForge = false } = {}) {
       const db = lireDb();
       email = email.trim().toLowerCase();
       if (db.users.some((x) => x.email === email)) throw new Error('Un compte existe déjà avec cet email.');
@@ -713,7 +754,7 @@ export function create() {
       if (faible) throw new Error(faible);
       const uid = id();
       db.users.push({ id: uid, email, password });
-      db.profiles.push({ id: uid, email, created_at: maintenant(), cgu_acceptees_le: maintenant() });
+      db.profiles.push({ id: uid, email, created_at: maintenant(), cgu_acceptees_le: maintenant(), lettres_forge: !!lettresForge });
       ecrireDb(db);
       localStorage.setItem(CLE_SESSION, uid);
       return { needsConfirmation: false };
@@ -1153,7 +1194,9 @@ export function create() {
       const db = lireDb();
       if (d.site_url && !/^https?:\/\//.test(d.site_url)) throw new Error('L\'adresse du site doit commencer par https://');
       ['email_expediteur', 'asso_email'].forEach((k) => { if (d[k] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d[k])) throw new Error('Adresse e-mail invalide.'); });
-      const CHAMPS = ['don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication'];
+      if (d.discord_url && !/^https:\/\//.test(d.discord_url)) throw new Error('Le lien Discord doit commencer par https://');
+      if ('courriels_par_jour' in d) d = { ...d, courriels_par_jour: Math.max(1, Number(d.courriels_par_jour) || 280) };
+      const CHAMPS = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication'];
       db.reglages = { ...(db.reglages || {}), ...Object.fromEntries(CHAMPS.filter((k) => k in d).map((k) => [k, d[k] || null])) };
       ecrireDb(db);
     },
@@ -1320,6 +1363,13 @@ export function create() {
             joueurs: parts.filter((p) => p.gn_id === g.id && p.role === 'joueur' && !p.liste_attente).length,
             pnj: parts.filter((p) => p.gn_id === g.id && p.role === 'pnj').length,
           })),
+        partenaires: {
+          actifs: n('partenaires', (x) => x.actif),
+          encarts: n('partenaires', (x) => x.actif && (x.encart_jusqu_au || '') >= aujourdhui),
+          encarts_bientot_finis: n('partenaires', (x) => x.actif && (x.encart_jusqu_au || '') >= aujourdhui
+            && x.encart_jusqu_au <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)),
+        },
+        lettres_abonnes: n('profiles', (p) => p.lettres_forge),
         stockage: await this.etatStockage(),
       };
     },
@@ -1334,6 +1384,82 @@ export function create() {
         quota: 10000000000, plafond: 9000000000, alerte: 0.8, ops_a_max: 800000, ops_b_max: 8000000,
       };
     },
+    // ----- Partenaires (annuaire public, géré par le super admin) -----
+    async listPartenaires() {
+      const sa = !!moiBrut()?.super_admin;
+      return copie((lireDb().partenaires || []).filter((x) => x.actif || sa)).sort((a, b) => a.nom.localeCompare(b.nom));
+    },
+    async savePartenaire(d, logo) {
+      exigerSuperAdmin();
+      if (!d.nom?.trim()) throw new Error('Le nom est obligatoire.');
+      if (d.site_url && !/^https?:\/\//.test(d.site_url)) throw new Error('Le site doit commencer par https://');
+      const champs = { ...d };
+      if (logo) champs.logo_url = await lireFichier(logo);
+      else if (logo === null) champs.logo_url = null;
+      const db = lireDb();
+      db.partenaires ||= [];
+      const existant = champs.id && db.partenaires.find((x) => x.id === champs.id);
+      if (existant) Object.assign(existant, champs);
+      else db.partenaires.push({ ...champs, id: id(), created_at: maintenant() });
+      ecrireDb(db);
+    },
+    async deletePartenaire(pid) {
+      exigerSuperAdmin();
+      const db = lireDb();
+      db.partenaires = (db.partenaires || []).filter((x) => x.id !== pid);
+      ecrireDb(db);
+    },
+
+    // ----- Discord d'un GN (public seulement si l'ORGA+ le veut) -----
+    async getDiscord(g = gn) {
+      const db = lireDb();
+      const d = (db.gn_discord || []).find((x) => x.gn_id === g);
+      if (!d) return null;
+      const p = moiBrut();
+      const membre = p && (p.super_admin || (db.participations || []).some((x) => x.gn_id === g && x.user_id === p.id));
+      return d.public || membre ? copie(d) : null;
+    },
+    async saveDiscord({ url, public: pub }) {
+      exigerMjPlus();
+      if (url && !/^https:\/\//.test(url)) throw new Error('Le lien Discord doit commencer par https://');
+      const db = lireDb();
+      db.gn_discord = (db.gn_discord || []).filter((x) => x.gn_id !== G());
+      if (url) db.gn_discord.push({ gn_id: G(), url, public: !!pub });
+      ecrireDb(db);
+    },
+
+    // ----- Lettres d'infos par e-mail -----
+    async nbDestinatairesLettre({ gn: g = null, cible }) {
+      return destinatairesLettre(lireDb(), g, cible).length;
+    },
+    async envoyerLettre({ gn: g = null, cible, sujet, corps }) {
+      if (g) { if (g !== gn) throw new Error('Ouvrez d\'abord ce GN.'); exigerDroit('annonces'); } else exigerSuperAdmin();
+      sujet = (sujet || '').trim();
+      corps = (corps || '').trim();
+      if (!sujet || !corps) throw new Error('Le sujet et le message sont obligatoires.');
+      const db = lireDb();
+      db.lettres ||= [];
+      if (db.lettres.filter((l) => (l.gn_id || null) === g && Date.now() - new Date(l.created_at).getTime() < 864e5).length >= 5) {
+        throw new Error('Pas plus de 5 lettres par jour : réessayez demain.');
+      }
+      const nomGn = g ? db.gns.find((x) => x.id === g)?.nom : null;
+      const pied = !g && cible === 'tous' ? 'Message d\'information sur le service ForgeRôle, envoyé à tous les comptes.'
+        : !g ? 'Vous recevez la lettre d\'infos de ForgeRôle parce que vous l\'avez demandée. Pour ne plus la recevoir : Mon profil, rubrique « Lettres d\'infos ».'
+          : `Vous recevez ce message parce que vous êtes inscrit(e) à ${nomGn} sur ForgeRôle. Pour ne plus recevoir les lettres des GN : Mon profil, rubrique « Lettres d'infos ».`;
+      const dest = destinatairesLettre(db, g, cible);
+      dest.forEach((p) => ajouterCourriel(db, {
+        userId: p.id, a: p.email, sujet: g ? `[${nomGn}] ${sujet}` : sujet, corps: `${corps}\n\n—\n${pied}`, motif: 'lettre',
+        lien: g ? `espace.html?gn=${db.gns.find((x) => x.id === g)?.slug}#accueil` : 'espace.html#profil', bouton: g ? 'Ouvrir mon espace' : 'Gérer mes lettres d\'infos',
+      }));
+      db.lettres.push({ id: id(), gn_id: g, cible, sujet, corps, nb: dest.length, auteur: moiBrut().id, created_at: maintenant() });
+      ecrireDb(db);
+      return dest.length;
+    },
+    async listLettres({ gn: g = null } = {}) {
+      if (g) exigerDroit('annonces'); else exigerSuperAdmin();
+      return copie((lireDb().lettres || []).filter((l) => (l.gn_id || null) === g)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+
     async listCourriels() {
       exigerSuperAdmin();
       return copie(lireDb().courriels || []).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 50);
