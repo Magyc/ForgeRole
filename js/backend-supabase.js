@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=48';
-import { VERSION_TEST } from './config.js?v=48';
+import { erreurMotDePasse } from './motdepasse.js?v=49';
+import { VERSION_TEST } from './config.js?v=49';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -413,7 +413,12 @@ export async function create(url, key, { r2 = '' } = {}) {
     // role : 'joueur', 'mj', 'mjplus', ou null pour retirer la personne du GN (le GN courant par défaut)
     async setRoleGn(userId, role, g = G()) {
       if (!role) check(await sb.from('participations').delete().eq('gn_id', g).eq('user_id', userId));
-      else check(await sb.from('participations').upsert({ gn_id: g, user_id: userId, role }, { onConflict: 'gn_id,user_id' }));
+      else {
+        // déjà inscrit : simple changement de rôle (permis à un ORGA+ par la règle de modification).
+        // Un upsert passerait par la règle d'insertion, réservée au super admin, et serait refusé.
+        const maj = check(await sb.from('participations').update({ role }).eq('gn_id', g).eq('user_id', userId).select('user_id'));
+        if (!maj.length) check(await sb.from('participations').insert({ gn_id: g, user_id: userId, role }));
+      }
     },
     async setDroits(userId, droits) {
       check(await sb.from('participations').update({ droits }).eq('gn_id', G()).eq('user_id', userId));
