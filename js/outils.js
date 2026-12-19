@@ -5,7 +5,7 @@ import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine,
-} from './ui.js?v=53';
+} from './ui.js?v=54';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -741,9 +741,8 @@ export function creerOutils(ctx) {
         if (!confirm('Retirer cette photo ?')) return;
         const i = Number(b.dataset.retirerPhoto);
         action(b, async () => {
-          const chemin = s.photos[i].chemin;
+          // la photo retirée est effacée du stockage par le serveur
           await enregistrer({ photos: s.photos.filter((_, j) => j !== i) });
-          await api.deleteSouvenirPhoto(chemin).catch(() => {});
           await vueSouvenir();
         }, 'Photo retirée.');
       };

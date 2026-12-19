@@ -388,10 +388,20 @@ begin
   if tg_op = 'UPDATE' and new.inscription_valide_le is not null and old.inscription_valide_le is null then
     new.liste_attente := false;
   end if;
+  -- un ORGA qui redevient joueur (ou passe ORGA+) perd les responsabilités qu'on lui avait confiées
+  if tg_op = 'UPDATE' and old.role = 'mj' and new.role <> 'mj' then
+    new.droits := '{}'::jsonb;
+  end if;
   if auth.uid() is null or public.is_super_admin() then
     return new;
   end if;
   if tg_op = 'INSERT' then
+    -- inscription seulement par rejoindre_gn (qui vérifie GN ouvert, âge minimum et code d'invitation)
+    if coalesce(current_setting('forge.rejoindre', true), '') <> new.user_id::text then
+      raise exception 'Inscrivez-vous avec le bouton « S''inscrire » de la page du GN';
+    end if;
+    new.droits := '{}'::jsonb;
+    new.trombi_accord := false;
     select * into g from public.gns where id = new.gn_id;
     if new.role = 'pnj' and (g.places_pnj is null or g.modules ->> 'pnj' = 'false') then
       raise exception 'Ce GN ne recrute pas de PNJ';
@@ -446,6 +456,34 @@ drop trigger if exists protect_participation on public.participations;
 create trigger protect_participation
   before insert or update on public.participations
   for each row execute function public.protect_participation();
+
+-- Une personne qui quitte l'équipe orga (ou le GN) perd ses responsabilités et n'est plus ORGA référent ;
+-- le dernier ORGA+ d'un GN ne peut pas le quitter lui-même (le super admin nomme d'abord un remplaçant)
+create or replace function public.apres_changement_role()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if tg_op = 'DELETE' then
+    if pg_trigger_depth() = 1 and auth.uid() = old.user_id and old.role = 'mjplus' and not public.is_super_admin()
+       and not exists (select 1 from public.participations o where o.gn_id = old.gn_id and o.role = 'mjplus' and o.user_id <> old.user_id) then
+      raise exception 'Vous êtes le seul ORGA+ de ce GN : demandez au super admin de nommer un autre ORGA+ avant de le quitter';
+    end if;
+    delete from public.referents where gn_id = old.gn_id and (mj_id = old.user_id or joueur_id = old.user_id);
+    return old;
+  end if;
+  if old.role in ('mj', 'mjplus') and new.role not in ('mj', 'mjplus') then
+    delete from public.referents where gn_id = new.gn_id and mj_id = new.user_id;
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists apres_changement_role on public.participations;
+create trigger apres_changement_role after update of role on public.participations
+  for each row execute function public.apres_changement_role();
+drop trigger if exists avant_retrait on public.participations;
+create trigger avant_retrait before delete on public.participations
+  for each row execute function public.apres_changement_role();
 
 alter table public.gns enable row level security;
 alter table public.profiles enable row level security;
@@ -1005,7 +1043,9 @@ create policy "fiche pnj: écriture" on public.fiches_pnj
     (user_id = auth.uid() or public.peut_gerer(gn_id, user_id))
     and exists (select 1 from public.participations where gn_id = fiches_pnj.gn_id and user_id = fiches_pnj.user_id and role = 'pnj'));
 create policy "fiche pnj: modification" on public.fiches_pnj
-  for update using (user_id = auth.uid() or public.peut_gerer(gn_id, user_id));
+  for update using (user_id = auth.uid() or public.peut_gerer(gn_id, user_id))
+  with check ((user_id = auth.uid() or public.peut_gerer(gn_id, user_id))
+    and exists (select 1 from public.participations where gn_id = fiches_pnj.gn_id and user_id = fiches_pnj.user_id and role = 'pnj'));
 
 -- ---------- Codes d'invitation (lisibles des seuls ORGA+ du GN) ----------
 create table if not exists public.gn_codes (
@@ -1052,8 +1092,10 @@ begin
     end if;
     perform set_config('forge.code_ok', g::text, true);
   end if;
+  perform set_config('forge.rejoindre', auth.uid()::text, true);
   insert into public.participations (gn_id, user_id, role) values (g, auth.uid(), r)
     on conflict (gn_id, user_id) do nothing;
+  perform set_config('forge.rejoindre', '', true);
   perform set_config('forge.code_ok', '', true);
   select liste_attente into attente from public.participations where gn_id = g and user_id = auth.uid();
   return attente;
@@ -2544,6 +2586,29 @@ create policy "lettres: lecture" on public.lettres for select
 -- pas d'écriture directe : tout passe par envoyer_lettre()
 revoke insert, update, delete on public.lettres from anon, authenticated;
 
+-- Destinataires d'une lettre (comptes avec une adresse valide, hors comptes fictifs .invalid)
+create or replace function public.destinataires_lettre(g uuid, cible text)
+returns table (id uuid, email text)
+language sql stable security definer set search_path = public
+as $$
+  select u.id, lower(u.email::text)
+  from auth.users u join public.coordonnees c on c.id = u.id
+  where u.email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and lower(u.email) not like '%.invalid'
+    and case
+      when g is null then cible = 'tous' or c.lettres_forge
+      else c.lettres_gn and exists (
+        select 1 from public.participations p
+        where p.gn_id = g and p.user_id = u.id and case cible
+          when 'tous' then true
+          when 'joueurs' then p.role = 'joueur' and not p.liste_attente
+          when 'pnj' then p.role = 'pnj' and not p.liste_attente
+          when 'attente' then p.liste_attente
+          when 'orgas' then p.role in ('mj', 'mjplus')
+        end)
+    end;
+$$;
+revoke execute on function public.destinataires_lettre(uuid, text) from public, anon, authenticated;
+
 -- Envoie une lettre : la met dans la file d'e-mails (priorité basse) et renvoie le nombre de destinataires.
 --  ForgeRôle : abonnes (ont coché « lettre d'infos de ForgeRôle ») ou tous (info importante sur le service)
 --  GN        : tous, joueurs, pnj, attente (liste d'attente), orgas ; seulement ceux qui acceptent les lettres des GN
@@ -2598,23 +2663,10 @@ begin
     values (g, cible, sujet, corps, auth.uid()) returning id into lid;
 
   insert into public.courriels (user_id, destinataire, sujet, corps, motif, lien, bouton, priorite)
-  select u.id, lower(u.email),
+  select d.id, d.email,
          left(case when g is null then sujet else '[' || nom_gn || '] ' || sujet end, 200),
          corps || E'\n\n—\n' || pied, 'lettre', lien, bouton, 1
-  from auth.users u join public.coordonnees c on c.id = u.id
-  where u.email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and lower(u.email) not like '%.invalid'
-    and case
-      when g is null then cible = 'tous' or c.lettres_forge
-      else c.lettres_gn and exists (
-        select 1 from public.participations p
-        where p.gn_id = g and p.user_id = u.id and case cible
-          when 'tous' then true
-          when 'joueurs' then p.role = 'joueur' and not p.liste_attente
-          when 'pnj' then p.role = 'pnj' and not p.liste_attente
-          when 'attente' then p.liste_attente
-          when 'orgas' then p.role in ('mj', 'mjplus')
-        end)
-    end;
+  from public.destinataires_lettre(g, cible) d;
   get diagnostics n = row_count;
   update public.lettres set nb = n where id = lid;
   return n;
@@ -2628,21 +2680,8 @@ create or replace function public.nb_destinataires_lettre(g uuid, cible text)
 returns int
 language sql stable security definer set search_path = public
 as $$
-  select case when (g is null and not public.is_super_admin()) or (g is not null and not public.a_droit(g, 'annonces')) then 0 else (
-    select count(*)::int from auth.users u join public.coordonnees c on c.id = u.id
-    where lower(u.email) not like '%.invalid'
-      and case
-        when g is null then cible = 'tous' or c.lettres_forge
-        else c.lettres_gn and exists (
-          select 1 from public.participations p
-          where p.gn_id = g and p.user_id = u.id and case cible
-            when 'tous' then true
-            when 'joueurs' then p.role = 'joueur' and not p.liste_attente
-            when 'pnj' then p.role = 'pnj' and not p.liste_attente
-            when 'attente' then p.liste_attente
-            when 'orgas' then p.role in ('mj', 'mjplus')
-          end)
-      end) end;
+  select case when (g is null and not public.is_super_admin()) or (g is not null and not public.a_droit(g, 'annonces')) then 0
+    else (select count(*)::int from public.destinataires_lettre(g, cible)) end;
 $$;
 revoke execute on function public.nb_destinataires_lettre(uuid, text) from public, anon;
 grant execute on function public.nb_destinataires_lettre(uuid, text) to authenticated;
@@ -2812,7 +2851,8 @@ drop policy if exists "logistique: suppression" on public.logistique;
 create policy "logistique: lecture" on public.logistique for select using (user_id = auth.uid() or public.is_staff(gn_id));
 create policy "logistique: ajout" on public.logistique for insert
   with check ((user_id = auth.uid() and public.is_membre(gn_id)) or (public.is_staff(gn_id) and public.participe(gn_id, user_id)));
-create policy "logistique: modification" on public.logistique for update using (user_id = auth.uid() or public.is_staff(gn_id));
+create policy "logistique: modification" on public.logistique for update using (user_id = auth.uid() or public.is_staff(gn_id))
+  with check ((user_id = auth.uid() and public.is_membre(gn_id)) or (public.is_staff(gn_id) and public.participe(gn_id, user_id)));
 create policy "logistique: suppression" on public.logistique for delete using (user_id = auth.uid() or public.is_mjplus(gn_id));
 
 -- Tableau logistique de tous les inscrits (orgas). Le régime n'est donné qu'aux orgas chargés des inscriptions.
@@ -2936,6 +2976,45 @@ begin
     execute format('create trigger journal after insert or update or delete on public.%I for each row execute function public.journaliser()', t);
   end loop;
 end $$;
+
+-- Photos de la page souvenir retirées (ou GN supprimé) : effacées du stockage par le serveur
+create or replace function public.noter_photos_souvenir()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  insert into public.fichiers_a_supprimer (bucket, chemin)
+    select 'documents', a.chemin
+    from jsonb_array_elements(coalesce(old.souvenir -> 'photos', '[]'::jsonb)) x, lateral (select x ->> 'chemin' as chemin) a
+    where a.chemin is not null
+      and (tg_op = 'DELETE' or not exists (
+        select 1 from jsonb_array_elements(coalesce(new.souvenir -> 'photos', '[]'::jsonb)) y where y ->> 'chemin' = a.chemin));
+  return null;
+end;
+$$;
+drop trigger if exists fichier_souvenir on public.gns;
+create trigger fichier_souvenir after delete or update of souvenir on public.gns
+  for each row execute function public.noter_photos_souvenir();
+
+-- Index pour la suppression d'un compte (les lignes de la personne dans chaque table)
+create index if not exists referents_joueur on public.referents(joueur_id);
+create index if not exists secrets_mj_joueur on public.secrets_mj(joueur_id);
+create index if not exists taches_faites_joueur on public.taches_faites(joueur_id);
+create index if not exists fiches_pnj_user on public.fiches_pnj(user_id);
+create index if not exists paiements_user on public.paiements(user_id);
+create index if not exists logistique_user on public.logistique(user_id);
+create index if not exists retours_user on public.retours(user_id);
+create index if not exists liens_persos_de on public.liens_persos(de);
+create index if not exists liens_persos_vers on public.liens_persos(vers);
+
+-- Fonctions internes (appelées seulement par d'autres fonctions de la base) : fermées au site.
+-- Sans cela, n'importe qui pouvait par exemple faire envoyer un e-mail aux orgas (prevenir_equipe).
+revoke execute on function public.prevenir_equipe(public.demandes, text, text) from public, anon, authenticated;
+revoke execute on function public.lien_demande(public.demandes, boolean) from public, anon, authenticated;
+revoke execute on function public.lien_gn(uuid, text) from public, anon, authenticated;
+revoke execute on function public.tache_faite(public.taches, uuid) from public, anon, authenticated;
+revoke execute on function public.compte_protege(uuid) from public, anon, authenticated;
+revoke execute on function public.controle_validations(uuid, uuid, timestamptz, timestamptz, timestamptz, timestamptz) from public, anon, authenticated;
 
 -- =====================================================================
 --  Pour devenir super admin : inscrivez-vous sur le site, puis lancez

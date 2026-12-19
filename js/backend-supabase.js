@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=53';
-import { VERSION_TEST } from './config.js?v=53';
+import { erreurMotDePasse } from './motdepasse.js?v=54';
+import { VERSION_TEST } from './config.js?v=54';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -196,11 +196,9 @@ export async function create(url, key, { r2 = '' } = {}) {
       if (error) throw new Error('Mot de passe incorrect.');
     },
     // Supprime son propre compte (refusé si l'on est le seul ORGA+ d'un GN en cours)
+    // (ses fichiers sont effacés par le serveur, comme pour toute ligne supprimée)
     async supprimerMonCompte() {
-      const { data: { session } } = await sb.auth.getSession();
-      const photo = check(await sb.from('profiles').select('photo_chemin').eq('id', session.user.id).maybeSingle())?.photo_chemin;
       check(await sb.rpc('supprimer_mon_compte'));
-      if (photo) await stockage.from('photos').remove([photo]);
       await sb.auth.signOut();
       this.choisirGn(null);
     },
@@ -316,12 +314,10 @@ export async function create(url, key, { r2 = '' } = {}) {
     // Apparence du GN courant ; images : { logo, banniere } (Blob) ou null pour les retirer
     async saveApparence({ accent, ambiance }, images = {}) {
       oublierEvent();
-      const ancien = check(await sb.from('gns').select('logo_chemin, banniere_chemin').eq('id', G()).single());
+      // l'ancienne image est effacée par le serveur dès que son chemin change
       const maj = { accent: accent || null, ambiance: ambiance || null };
-      const aRetirer = [];
       for (const cle of ['logo', 'banniere']) {
         if (!(cle in images)) continue;
-        if (ancien[`${cle}_chemin`]) aRetirer.push(ancien[`${cle}_chemin`]);
         maj[`${cle}_chemin`] = null;
         if (images[cle]) {
           const ext = images[cle].type === 'image/png' ? 'png' : 'jpg';
@@ -331,7 +327,6 @@ export async function create(url, key, { r2 = '' } = {}) {
         }
       }
       check(await sb.from('gns').update(maj).eq('id', G()));
-      if (aRetirer.length) await stockage.from('documents').remove(aRetirer);
     },
 
     // ----- Annonces -----
@@ -380,16 +375,13 @@ export async function create(url, key, { r2 = '' } = {}) {
       }).eq('gn_id', G()).eq('user_id', joueurId));
     },
     // ----- Photo de profil -----
+    // (l'ancienne photo est effacée par le serveur dès que le chemin change)
     async uploadPhoto(joueurId, blob) {
-      const ancien = check(await sb.from('profiles').select('photo_chemin').eq('id', joueurId).single()).photo_chemin;
       const chemin = `${joueurId}/${Date.now()}.jpg`;
       await deposer('photos', chemin, blob, async () => check(await sb.from('profiles').update({ photo_chemin: chemin }).eq('id', joueurId)), { contentType: 'image/jpeg' });
-      if (ancien) await stockage.from('photos').remove([ancien]);
     },
     async deletePhoto(joueurId) {
-      const ancien = check(await sb.from('profiles').select('photo_chemin').eq('id', joueurId).single()).photo_chemin;
       check(await sb.from('profiles').update({ photo_chemin: null }).eq('id', joueurId));
-      if (ancien) await stockage.from('photos').remove([ancien]);
     },
     // Renvoie { id du profil: adresse de la photo } pour une liste de profils
     async photoUrls(profils) {
@@ -444,12 +436,8 @@ export async function create(url, key, { r2 = '' } = {}) {
       oublierEvent();
       check(await sb.from('gns').update(d).eq('id', id));
     },
-    // Supprime un GN et tout son contenu, fichiers compris
+    // Supprime un GN et tout son contenu (ses fichiers sont effacés ensuite par le serveur)
     async supprimerGn(id) {
-      for (const [table, bucket, col] of [['bg_fichiers', 'bg', 'chemin'], ['documents', 'documents', 'chemin'], ['mj_fichiers', 'mj', 'chemin'], ['equipe', 'documents', 'photo_chemin']]) {
-        const chemins = check(await sb.from(table).select(col).eq('gn_id', id)).map((x) => x[col]).filter(Boolean);
-        if (chemins.length) check(await stockage.from(bucket).remove(chemins));
-      }
       check(await sb.from('gns').delete().eq('id', id));
       oublierEvent();
       if (gn === id) this.choisirGn(null);
@@ -461,12 +449,6 @@ export async function create(url, key, { r2 = '' } = {}) {
     async mesPersos() {
       const { data: { session } } = await sb.auth.getSession();
       return check(await sb.from('personnages').select('gn_id, nom, vivant, age, sexe, statut, archetype_id, competences, importe_de').eq('joueur_id', session.user.id));
-    },
-    async nettoyageRgpd() {
-      return check(await sb.rpc('nettoyage_rgpd'));
-    },
-    async nettoyageComptesInactifs() {
-      return check(await sb.rpc('nettoyage_comptes_inactifs'));
     },
     async entretienQuotidien() {
       return check(await sb.rpc('entretien_quotidien'));
@@ -663,7 +645,6 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.from('bg_fichiers').update(await validation(type, oui)).eq('id', item.id));
     },
     async deleteBg(item) {
-      check(await stockage.from('bg').remove([item.chemin]));
       check(await sb.from('bg_fichiers').delete().eq('id', item.id));
     },
     async bgUrl(item, telecharger = true) {
@@ -707,14 +688,6 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
 
     async deleteAccount(joueurId) {
-      const [bgs, profil] = await Promise.all([
-        sb.from('bg_fichiers').select('chemin').eq('joueur_id', joueurId),
-        sb.from('profiles').select('photo_chemin').eq('id', joueurId).maybeSingle(),
-      ]);
-      const chemins = check(bgs).map((b) => b.chemin);
-      if (chemins.length) check(await stockage.from('bg').remove(chemins));
-      const photo = check(profil)?.photo_chemin;
-      if (photo) await stockage.from('photos').remove([photo]);
       check(await sb.rpc('supprimer_compte', { cible: joueurId }));
     },
 
@@ -727,7 +700,6 @@ export async function create(url, key, { r2 = '' } = {}) {
       await deposer('mj', chemin, file, async () => check(await sb.from('mj_fichiers').insert({ gn_id: G(), categorie, titre, description, auteur, nom: file.name, chemin })));
     },
     async deleteMjFichier(item) {
-      check(await stockage.from('mj').remove([item.chemin]));
       check(await sb.from('mj_fichiers').delete().eq('id', item.id));
     },
     async mjFichierUrl(item, telecharger = true) {
@@ -751,7 +723,7 @@ export async function create(url, key, { r2 = '' } = {}) {
       return check(await sb.from('taches_faites').select('*').eq('gn_id', G()));
     },
     async cocherTache(tacheId, joueurId, oui) {
-      if (oui) check(await sb.from('taches_faites').upsert({ tache_id: tacheId, joueur_id: joueurId }, { onConflict: 'tache_id,joueur_id' }));
+      if (oui) check(await sb.from('taches_faites').upsert({ tache_id: tacheId, joueur_id: joueurId }, { onConflict: 'tache_id,joueur_id', ignoreDuplicates: true }));
       else check(await sb.from('taches_faites').delete().eq('tache_id', tacheId).eq('joueur_id', joueurId));
     },
 
@@ -766,7 +738,6 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     async saveEquipe(d, photo) {
       const { id, photo_url, ...champs } = d;
-      const ancienne = photo && id ? check(await sb.from('equipe').select('photo_chemin').eq('id', id).single()).photo_chemin : null;
       const enregistrer = async () => {
         if (id) check(await sb.from('equipe').update(champs).eq('id', id));
         else check(await sb.from('equipe').insert({ ...champs, gn_id: G() }));
@@ -774,10 +745,8 @@ export async function create(url, key, { r2 = '' } = {}) {
       if (!photo) return enregistrer();
       champs.photo_chemin = `${G()}/equipe/${Date.now()}-${nomDeFichierSur(photo.name)}`;
       await deposer('documents', champs.photo_chemin, photo, enregistrer);
-      if (ancienne) await stockage.from('documents').remove([ancienne]);
     },
     async deleteEquipe(item) {
-      if (item.photo_chemin) await stockage.from('documents').remove([item.photo_chemin]);
       check(await sb.from('equipe').delete().eq('id', item.id));
     },
 
@@ -849,9 +818,6 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await stockage.from('documents').upload(chemin, blob, { contentType: 'image/jpeg' }));
       return { chemin, url: urlPublique(chemin) };
     },
-    async deleteSouvenirPhoto(chemin) {
-      if (chemin) await stockage.from('documents').remove([chemin]);
-    },
 
     // ----- Documents publics -----
     async listDocuments() {
@@ -864,7 +830,6 @@ export async function create(url, key, { r2 = '' } = {}) {
       await deposer('documents', chemin, file, async () => check(await sb.from('documents').insert({ gn_id: G(), titre, description, nom: file.name, chemin })));
     },
     async deleteDocument(item) {
-      check(await stockage.from('documents').remove([item.chemin]));
       check(await sb.from('documents').delete().eq('id', item.id));
     },
     async documentUrl(item, telecharger = true) {

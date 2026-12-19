@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=53';
+import { erreurMotDePasse } from './motdepasse.js?v=54';
 
 const CLE_DB = 'forge-demo-db-v13';
 const CLE_GN = 'forge-gn';
@@ -900,7 +900,13 @@ export function create() {
     async quitterGn() {
       const db = lireDb();
       const uid = moiBrut()?.id;
-      db.participations = db.participations.filter((x) => !(x.gn_id === G() && x.user_id === uid));
+      const part = participation(db, uid);
+      // comme la base réelle : le dernier ORGA+ ne quitte pas son GN (le super admin nomme d'abord un remplaçant)
+      if (part?.role === 'mjplus' && !moiBrut()?.super_admin && !db.participations.some((x) => x.gn_id === G() && x.role === 'mjplus' && x.user_id !== uid)) {
+        throw new Error('Vous êtes le seul ORGA+ de ce GN : demandez au super admin de nommer un autre ORGA+ avant de le quitter');
+      }
+      db.participations = db.participations.filter((x) => x !== part);
+      db.referents = (db.referents || []).filter((r) => !(r.gn_id === G() && (r.mj_id === uid || r.joueur_id === uid)));
       ecrireDb(db);
       this.choisirGn(null);
     },
@@ -1075,6 +1081,9 @@ export function create() {
           throw new Error('Seul un super admin nomme les ORGA+ ; un ORGA+ choisit les ORGA parmi les inscrits.');
         }
       }
+      // quitter l'équipe orga : plus de responsabilités ni de joueurs suivis (comme la base réelle)
+      if (part && (!role || !['mj', 'mjplus'].includes(role))) db.referents = (db.referents || []).filter((r) => !(r.gn_id === g && r.mj_id === userId));
+      if (part && part.role === 'mj' && role !== 'mj') part.droits = {};
       if (!role) db.participations = db.participations.filter((x) => x !== part);
       else if (part) part.role = role;
       else db.participations.push({ gn_id: g, user_id: userId, role, created_at: maintenant() });
@@ -2026,8 +2035,6 @@ export function create() {
       const url = await lireFichier(blob);
       return { chemin: `demo-${id()}`, url };
     },
-    async deleteSouvenirPhoto() {},
-
     // ----- Documents publics (du GN affiché) -----
     async listDocuments() {
       const g = gnPublic();
