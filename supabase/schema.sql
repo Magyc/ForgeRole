@@ -2708,7 +2708,7 @@ as $$
   join lateral (select case when l.de = auth.uid() then l.vers else l.de end as autre) a on true
   left join public.personnages pe on pe.gn_id = l.gn_id and pe.joueur_id = a.autre
   left join public.profiles pr on pr.id = a.autre
-  where l.gn_id = g and l.connu and public.module_actif(g, 'liens') and public.role_dans(g) is not null
+  where l.gn_id = g and l.connu and public.module_actif(g, 'liens') and public.is_membre(g)
     and (l.de = auth.uid() or (l.reciproque and l.vers = auth.uid()))
   order by 4;
 $$;
@@ -2811,7 +2811,7 @@ drop policy if exists "logistique: modification" on public.logistique;
 drop policy if exists "logistique: suppression" on public.logistique;
 create policy "logistique: lecture" on public.logistique for select using (user_id = auth.uid() or public.is_staff(gn_id));
 create policy "logistique: ajout" on public.logistique for insert
-  with check ((user_id = auth.uid() and public.role_dans(gn_id) is not null) or (public.is_staff(gn_id) and public.participe(gn_id, user_id)));
+  with check ((user_id = auth.uid() and public.is_membre(gn_id)) or (public.is_staff(gn_id) and public.participe(gn_id, user_id)));
 create policy "logistique: modification" on public.logistique for update using (user_id = auth.uid() or public.is_staff(gn_id));
 create policy "logistique: suppression" on public.logistique for delete using (user_id = auth.uid() or public.is_mjplus(gn_id));
 
@@ -2900,7 +2900,7 @@ create or replace function public.retour_ouvert(g uuid)
 returns boolean
 language sql stable security definer set search_path = public
 as $$
-  select public.module_actif(g, 'retours') and public.role_dans(g) is not null and exists (
+  select public.module_actif(g, 'retours') and public.is_membre(g) and exists (
     select 1 from public.gns where id = g and (statut = 'archive' or coalesce(date_fin, date_debut) < current_date));
 $$;
 -- chacun ne lit que son propre retour ; les orgas passent par retours_gn (qui cache les auteurs anonymes)
