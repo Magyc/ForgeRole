@@ -5,7 +5,7 @@ import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine,
-} from './ui.js?v=52';
+} from './ui.js?v=53';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -829,7 +829,37 @@ export function creerOutils(ctx) {
       : `<p class="vide">Rien trouvé pour « ${esc(q)} ».</p>`;
   }
 
+  // Résumé du suivi d'une personne pour les listes et tableaux de bord : paiement, logistique, liens, trombinoscope
+  function suiviDe(id, role, { paiements, logistique, liens, trombi }) {
+    const r = {};
+    if (paiements) {
+      const p = paiements.get(id) || { role, montant_paye: 0 };
+      const du = p.montant_du ?? prixParDefaut(role);
+      r.paiement = { du, paye: Number(p.montant_paye || 0), etat: etatPaiement({ ...p, role }) };
+    }
+    if (logistique) r.logistique = logistique.get(id) || null;
+    if (liens) r.nbLiens = liens.filter((l) => l.de === id || l.vers === id).length;
+    if (trombi) r.trombi = trombi.has(id);
+    return r;
+  }
+  // Données des modules actifs, chargées une fois pour une liste (null quand le module est coupé ou hors de nos droits)
+  async function chargerSuivi() {
+    const sur = (ok, f) => (ok ? f().catch(() => null) : Promise.resolve(null));
+    const [pa, lo, li, tr] = await Promise.all([
+      sur(mod('paiements') && aDroit('paiements'), api.listPaiements), sur(mod('logistique'), api.listLogistique),
+      sur(mod('liens'), api.listLiens), sur(mod('trombi'), api.trombinoscope),
+    ]);
+    return {
+      paiements: pa && new Map(pa.map((x) => [x.user_id, x])),
+      logistique: lo && new Map(lo.filter((x) => x.rempli).map((x) => [x.user_id, x])),
+      liens: li, trombi: tr && new Set(tr.map((x) => x.user_id)),
+    };
+  }
+  const badgePaiement = (p) => (p ? `<span class="badge ${ETATS_PAIEMENT[p.etat][1]}" title="${esc(`${euros(p.paye)} payé${p.du != null ? ` sur ${euros(p.du)}` : ''}`)}">${ETATS_PAIEMENT[p.etat][0]}</span>` : '');
+  const texteLogistique = (l) => (l ? [l.arrivee && `arrivée ${l.arrivee}`, l.couchage, l.covoit === 'propose' ? `propose ${l.covoit_places ?? '?'} place(s) de covoit` : l.covoit === 'cherche' ? 'cherche un covoit' : null].filter(Boolean).join(' · ') || 'remplie' : '');
+
   return {
+    suiviDe, chargerSuivi, badgePaiement, texteLogistique, ETATS_PAIEMENT, euros,
     imprimerMaFiche, imprimerFiches, vueLiens, mesLiensHtml, vuePaiements, monPaiementHtml, vueLogistique,
     vueTrombi, vueMonRetour, vueRetours, vueSouvenir, vueRecherche,
   };

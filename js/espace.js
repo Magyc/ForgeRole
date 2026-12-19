@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=52';
+import { getApi } from './api.js?v=53';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -7,10 +7,10 @@ import {
   AMBIANCES, MODULES, modulesActifs, appliquerApparence, marqueHtml, estOrgaRole, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
-} from './ui.js?v=52';
-import { creerOutils } from './outils.js?v=52';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=52';
-import { creerZip } from './zip.js?v=52';
+} from './ui.js?v=53';
+import { creerOutils } from './outils.js?v=53';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=53';
+import { creerZip } from './zip.js?v=53';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -740,9 +740,9 @@ async function vueEnvois() {
 //  Vues ORGA
 // ---------------------------------------------------------------------
 async function chargerTout() {
-  const [profils, persos, bgs, secrets, regles, referents, orgas] = await Promise.all([
+  const [profils, persos, bgs, secrets, regles, referents, orgas, suivi] = await Promise.all([
     api.listProfiles(), api.listPersonnages(), api.listBg(), api.listSecrets(), chargerReglesCompetences(),
-    api.listReferents(), api.listOrganisateurs(),
+    api.listReferents(), api.listOrganisateurs(), outils.chargerSuivi(),
   ]);
   persos.forEach((x) => {
     x.archetype = nomArchetype(regles.archetypes, x.archetype_id);
@@ -773,10 +773,12 @@ async function chargerTout() {
       referents: refs,
       jeSuisReferent: refs.some((o) => o.id === moi().id),
       estPnj: p.role === 'pnj',
+      // paiement, logistique, liens, trombinoscope (selon les modules activés)
+      ...outils.suiviDe(p.id, p.role, suivi),
     };
   });
   // les PNJ sont rangés à part : les fiches, jauges et statistiques concernent les joueurs
-  return { profils, joueurs: joueurs.filter((j) => !j.estPnj), pnjs: joueurs.filter((j) => j.estPnj), budget: regles.budget };
+  return { profils, joueurs: joueurs.filter((j) => !j.estPnj), pnjs: joueurs.filter((j) => j.estPnj), budget: regles.budget, suivi };
 }
 
 // Jauge de remplissage : inscrits (hors liste d'attente) sur places, et attente
@@ -793,8 +795,11 @@ function jaugeHtml(titre, inscrits, places, attente) {
 
 async function vueTableauDeBord() {
   const pnjActif = recrutePnj(gnCourant);
-  const [{ joueurs, budget }, ev, nbJ, nbP] = await Promise.all([chargerTout(), api.getEvent(),
-    api.nbJoueurs(gnCourant.id, 'joueur'), pnjActif ? api.nbJoueurs(gnCourant.id, 'pnj') : 0]);
+  const [{ joueurs, pnjs, budget, suivi }, ev, nbJ, nbP, retours] = await Promise.all([chargerTout(), api.getEvent(),
+    api.nbJoueurs(gnCourant.id, 'joueur'), pnjActif ? api.nbJoueurs(gnCourant.id, 'pnj') : 0,
+    mod('retours') && estMjPlus() ? api.listRetours().catch(() => null) : null]);
+  // inscrits ayant une place (joueurs et PNJ) : base des paiements et de la logistique
+  const presents = [...joueurs, ...(mod('pnj') ? pnjs : [])].filter((j) => !j.liste_attente);
   const attenteDe = (role) => (aDroit('inscriptions') ? joueurs.filter((j) => j.role === role && j.liste_attente).length : null);
   const jauges = `<div class="jauges-remplissage">
     ${jaugeHtml('Joueurs inscrits', nbJ, ev.places_max, attenteDe('joueur'))}
@@ -810,6 +815,8 @@ async function vueTableauDeBord() {
     [joueurs.filter((j) => j.bgAValider > 0), 'joueur(s) avec un BG à valider', 'bg'],
     plus && [joueurs.filter((j) => !j.referents.length), 'joueur(s) sans ORGA référent', 'sans-ref'],
     [joueurs.filter((j) => j.perso && j.perso.points > budget), 'dépassement(s) de points', 'points'],
+    suivi.paiements && [presents.filter((j) => j.paiement && j.paiement.etat !== 'paye'), 'inscrit(s) n\'ont pas tout payé', 'paiement'],
+    suivi.logistique && [presents.filter((j) => !j.logistique), 'inscrit(s) sans infos de logistique (repas, couchage…)', 'logistique'],
   ].filter(Boolean);
   const complets = joueurs.filter(profilComplet).length;
   const parStatut = { brouillon: 0, soumis: 0, valide: 0 };
@@ -853,6 +860,7 @@ async function vueTableauDeBord() {
       <div class="tuile"><span class="tuile-valeur">${avecBg}/${n}</span><span class="tuile-libelle">joueurs avec un BG</span></div>
       ${perso ? `<a class="tuile tuile-lien" href="#joueurs/mineurs" title="Voir la liste"><span class="tuile-valeur">${mineurs}</span><span class="tuile-libelle">mineurs le jour J →</span></a>` : ''}
     </div>
+    ${modulesTableauHtml(presents, joueurs, suivi, retours)}
     <div class="grille-2">
       <section class="carte">
         <h2>Personnages</h2>
@@ -873,6 +881,36 @@ async function vueTableauDeBord() {
       </section>` : ''}
     </div>
     ${perso ? '' : '<p class="aide">Les statistiques sur les infos personnelles (profils, âges, régimes) sont réservées aux ORGA+.</p>'}`;
+}
+
+// Tuiles des modules du GN (paiements, logistique, liens, trombinoscope, retours) sur le tableau de bord
+function modulesTableauHtml(presents, joueurs, suivi, retours) {
+  const tuiles = [];
+  const tuile = (lien, valeur, libelle, detail = '') => `<a class="tuile tuile-lien" href="${lien}"><span class="tuile-valeur">${valeur}</span><span class="tuile-libelle">${libelle}</span>${detail ? `<small class="aide">${detail}</small>` : ''}</a>`;
+  if (suivi.paiements) {
+    const p = presents.map((j) => j.paiement).filter(Boolean);
+    const paye = p.reduce((t, x) => t + x.paye, 0);
+    const du = p.reduce((t, x) => t + (x.du || 0), 0);
+    tuiles.push(tuile('#paiements', `${p.filter((x) => x.etat === 'paye').length}/${p.length}`, 'ont tout payé →',
+      `${esc(outils.euros(paye))} encaissés sur ${esc(outils.euros(du))} · ${p.filter((x) => x.etat === 'partiel').length} partiel(s)`));
+  }
+  if (suivi.logistique) {
+    const l = presents.map((j) => j.logistique).filter(Boolean);
+    const places = l.filter((x) => x.covoit === 'propose').reduce((t, x) => t + (x.covoit_places || 0), 0);
+    tuiles.push(tuile('#logistique', `${l.length}/${presents.length}`, 'logistique remplie →',
+      `covoit : ${places} place(s) proposée(s), ${l.filter((x) => x.covoit === 'cherche').length} cherche(nt)`));
+  }
+  if (suivi.liens) {
+    const sans = joueurs.filter((j) => !j.liste_attente && !j.nbLiens).length;
+    tuiles.push(tuile('#liens', suivi.liens.length, 'liens entre persos →', `${sans} joueur(s) sans aucun lien`));
+  }
+  if (suivi.trombi) tuiles.push(tuile('#trombi', `${presents.filter((j) => j.trombi).length}/${presents.length}`, 'dans le trombinoscope →'));
+  if (retours) {
+    const notes = retours.map((r) => r.note).filter(Boolean);
+    tuiles.push(tuile('#retours', retours.length, 'retour(s) après le jeu →',
+      notes.length ? `note moyenne ${(notes.reduce((a, b) => a + b, 0) / notes.length).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} / 5` : (gnTermine(gnCourant) ? 'aucun pour l\'instant' : 's\'ouvrent après le jeu')));
+  }
+  return tuiles.length ? `<h2>Modules du GN</h2><div class="tuiles">${tuiles.join('')}</div>` : '';
 }
 
 // Tri d'un tableau par colonne : un clic trie, un second clic inverse.
@@ -919,7 +957,7 @@ function alertePoints(j, budget) {
 }
 
 async function vueJoueurs(filtreInitial) {
-  const [{ profils, joueurs, pnjs, budget }, taches, faites] = await Promise.all([chargerTout(), api.listTaches(), api.listTachesFaites()]);
+  const [{ profils, joueurs, pnjs, budget, suivi }, taches, faites] = await Promise.all([chargerTout(), api.listTaches(), api.listTachesFaites()]);
   const mjs = profils.filter((p) => estOrgaRole(p.role));
   const tous = joueurs;
   const plus = aDroit('inscriptions'); // coordonnées, inscriptions, liste d'attente
@@ -943,7 +981,13 @@ async function vueJoueurs(filtreInitial) {
     ['fiche-validee', 'Fiches PJ validées', (j) => j.perso?.statut === 'valide', false],
     ['bg', 'BG reçus (validés)', (j) => j.nbBgValides > 0, false],
     ['taches', 'Toutes les tâches faites', (j) => j.tachesToutes, false],
-  ].filter(([cle, , , reserve]) => (plus || !reserve) && !(cle === 'bg' && !mod('bg')) && !(cle === 'taches' && !mod('taches')));
+    // modules du GN : seulement s'ils sont activés (et, pour les paiements, si l'on en est chargé)
+    ['paiement', 'Ont tout payé', (j) => j.paiement?.etat === 'paye', false],
+    ['logistique', 'Logistique remplie', (j) => !!j.logistique, false],
+    ['liens', 'Ont au moins un lien', (j) => j.nbLiens > 0, false],
+  ].filter(([cle, , , reserve]) => (plus || !reserve) && !(cle === 'bg' && !mod('bg')) && !(cle === 'taches' && !mod('taches'))
+    && !(cle === 'paiement' && !suivi.paiements) && !(cle === 'logistique' && !suivi.logistique) && !(cle === 'liens' && !suivi.liens));
+  const avecSuivi = !!(suivi.paiements || suivi.logistique || suivi.liens || suivi.trombi);
   const n = joueurs.length;
   const jaugesHtml = `<div class="jauges">${JAUGES.map(([cle, libelle, test]) => {
     const ok = joueurs.filter(test).length;
@@ -978,13 +1022,18 @@ async function vueJoueurs(filtreInitial) {
         <option value="points">Dépassement de points</option>
         <option value="mineurs">Mineurs le jour du jeu</option>
         </optgroup>` : ''}
+        ${suivi.paiements || suivi.logistique || suivi.trombi ? `<optgroup label="Modules">
+        ${suivi.paiements ? '<option value="paiement-partiel">Paiement partiel</option>' : ''}
+        ${suivi.logistique ? '<option value="covoit">Covoiturage (propose ou cherche)</option>' : ''}
+        ${suivi.trombi ? '<option value="trombi">Dans le trombinoscope</option>' : ''}
+        </optgroup>` : ''}
       </select>
       ${plus ? '<button type="button" class="bouton bouton-secondaire" id="export">Exporter en CSV (tableur)</button>' : ''}
       <button type="button" class="bouton bouton-secondaire" id="export-pdf" title="Les fiches des joueurs affichés ci-dessous">📄 Fiches en PDF</button>
     </div>
     <div class="tableau-conteneur">
       <table class="tableau">
-        <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="referents">ORGA référents</th><th data-tri="perso">Personnage</th><th data-tri="bg">BG</th></tr></thead>
+        <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="referents">ORGA référents</th><th data-tri="perso">Personnage</th><th data-tri="bg">BG</th>${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
         <tbody id="lignes"></tbody>
       </table>
     </div>
@@ -1002,6 +1051,9 @@ async function vueJoueurs(filtreInitial) {
     perso: (j) => j.perso && j.perso.statut !== 'brouillon' && j.perso.statut !== 'valide',
     bg: (j) => j.bgAValider > 0,
     points: (j) => j.perso && j.perso.points > budget,
+    'paiement-partiel': (j) => j.paiement?.etat === 'partiel',
+    covoit: (j) => !!j.logistique?.covoit,
+    trombi: (j) => !!j.trombi,
   };
   JAUGES.forEach(([cle, , test]) => { FILTRES[`manque-${cle}`] = (j) => !test(j); });
   const ORDRE_STATUT = { soumis: 0, brouillon: 1, valide: 2 };
@@ -1014,6 +1066,7 @@ async function vueJoueurs(filtreInitial) {
     referents: (j) => j.referents.map(nomComplet).join(', '),
     perso: (j) => (j.perso ? ORDRE_STATUT[j.perso.statut] ?? 3 : 4),
     bg: (j) => j.nbBg,
+    suivi: (j) => ({ paye: 0, partiel: 1, a_payer: 2, inconnu: 3 }[j.paiement?.etat] ?? 4) * 10 + (j.logistique ? 0 : 1),
   }, etatTri, () => dessiner());
   if (filtreInitial && FILTRES[filtreInitial] && filtre.querySelector(`option[value="${filtreInitial}"]`)) filtre.value = filtreInitial;
   function dessiner() {
@@ -1032,7 +1085,8 @@ async function vueJoueurs(filtreInitial) {
         <td>${j.perso?.nom ? esc(j.perso.nom) + '<br>' : ''}${j.perso?.archetype ? `<small>${esc(j.perso.archetype)}</small><br>` : ''}${badgeStatut(j.perso?.statut)}
           ${j.perso && j.perso.statut !== 'brouillon' ? `<br>${etatValidations(j.perso)}` : ''} ${alertePoints(j, budget)}</td>
         <td>${j.nbBg ? `${j.nbBg} fichier(s)${j.bgAValider ? `<br><span class="badge badge-soumis">${j.bgAValider} à valider</span>` : ''}` : '—'}</td>
-      </tr>`).join('') : `<tr><td colspan="${plus ? 6 : 4}" class="vide">Aucun joueur trouvé.</td></tr>`;
+        ${avecSuivi ? `<td>${suiviCelluleHtml(j, suivi)}</td>` : ''}
+      </tr>`).join('') : `<tr><td colspan="${(plus ? 6 : 4) + (avecSuivi ? 1 : 0)}" class="vide">Aucun joueur trouvé.</td></tr>`;
   }
   dessiner();
   document.getElementById('recherche').oninput = dessiner;
@@ -1054,6 +1108,18 @@ async function vueJoueurs(filtreInitial) {
 function exporterCsv(joueurs) {
   telechargerCsv(csvJoueurs(joueurs), 'joueurs');
 }
+// Cellule « Suivi » des listes Joueurs et PNJ : paiement, logistique, liens, trombinoscope
+function suiviCelluleHtml(j, suivi) {
+  const morceaux = [];
+  if (suivi.paiements) morceaux.push(outils.badgePaiement(j.paiement));
+  const icones = [];
+  if (suivi.logistique) icones.push(j.logistique ? `<span title="Logistique : ${esc(outils.texteLogistique(j.logistique))}">🧳✔${j.logistique.covoit ? '🚗' : ''}</span>` : '<span class="vide" title="Logistique pas encore remplie">🧳–</span>');
+  if (suivi.liens && !j.estPnj) icones.push(`<span title="Liens entre persos">🔗${j.nbLiens || 0}</span>`);
+  if (suivi.trombi && j.trombi) icones.push('<span title="Apparaît dans le trombinoscope">📷</span>');
+  if (icones.length) morceaux.push(icones.join(' '));
+  return `<small class="suivi">${morceaux.join('<br>')}</small>`;
+}
+
 function csvJoueurs(joueurs) {
   const cols = [
     ['Prénom', (j) => j.prenom], ['Nom', (j) => j.nom], ['Email', (j) => j.email], ['Téléphone', (j) => j.telephone], ['Discord', (j) => j.discord],
@@ -1065,6 +1131,9 @@ function csvJoueurs(joueurs) {
     ['ORGA référents', (j) => j.referents.map(nomComplet).join(', ')], ['Inscription validée', (j) => (j.inscription_valide_le ? 'oui' : 'non')],
     ['Statut perso', (j) => STATUTS_PERSO[j.perso?.statut] || ''], ['Points utilisés', (j) => j.perso?.points ?? ''], ['Note dépassement', (j) => j.secret?.note_points],
     ['BG fournis', (j) => j.nbBg],
+    ...(joueurs.some((j) => j.paiement) ? [['Paiement', (j) => (j.paiement ? outils.ETATS_PAIEMENT[j.paiement.etat][0] : '')], ['Payé (€)', (j) => j.paiement?.paye ?? ''], ['Attendu (€)', (j) => j.paiement?.du ?? '']] : []),
+    ...(joueurs.some((j) => 'logistique' in j) ? [['Logistique', (j) => outils.texteLogistique(j.logistique)]] : []),
+    ...(joueurs.some((j) => 'nbLiens' in j) ? [['Liens', (j) => j.nbLiens]] : []),
   ];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   return [cols.map(([t]) => cell(t)).join(';'), ...joueurs.map((j) => cols.map(([, f]) => cell(f(j))).join(';'))].join('\r\n');
@@ -1105,6 +1174,7 @@ async function vueFicheJoueur(id) {
   const depasse = total > regles.budget;
   const estPnj = p.role === 'pnj';
   const fichePnj = estPnj ? await api.getFichePnj(id) : null;
+  const suivi = outils.suiviDe(id, p.role, await outils.chargerSuivi());
   if (ficheDePnj !== estPnj) { ficheDePnj = estPnj; dessinerMenu('joueur'); }
 
   vue.innerHTML = `
@@ -1119,6 +1189,16 @@ async function vueFicheJoueur(id) {
         <div class="cases">${orgas.map((o) => `<label class="case"><input type="checkbox" name="ref" value="${esc(o.id)}"${refIds.includes(o.id) ? ' checked' : ''}> ${esc(nomComplet(o))} ${badgeRole(o.role)}</label>`).join('')}</div>
         <div class="actions"><button class="bouton bouton-secondaire" type="submit">Enregistrer les ORGA référents</button></div>
       </form>` : `<p>${nomsReferents(refs)}</p>`}
+    </section>` : ''}
+
+    ${['joueur', 'pnj'].includes(p.role) && Object.keys(suivi).length ? `<section class="carte">
+      <h2>Suivi</h2>
+      <ul class="liste-simple">
+        ${'paiement' in suivi ? `<li><a href="#paiements">Paiement</a> : ${outils.badgePaiement(suivi.paiement)} ${esc(outils.euros(suivi.paiement.paye))} payé${suivi.paiement.du != null ? ` sur ${esc(outils.euros(suivi.paiement.du))}` : ''}</li>` : ''}
+        ${'logistique' in suivi ? `<li><a href="#logistique">Logistique</a> : ${suivi.logistique ? `${esc(outils.texteLogistique(suivi.logistique))}${(suivi.logistique.repas || []).length ? ` · ${suivi.logistique.repas.length} repas` : ''}${suivi.logistique.remarques ? `<br><small>${esc(suivi.logistique.remarques)}</small>` : ''}` : '<span class="vide">pas encore remplie</span>'}</li>` : ''}
+        ${'nbLiens' in suivi && !estPnj ? `<li><a href="#liens">Liens entre persos</a> : ${suivi.nbLiens}</li>` : ''}
+        ${'trombi' in suivi ? `<li>Trombinoscope : ${suivi.trombi ? 'apparaît (accord donné)' : 'n\'apparaît pas'}</li>` : ''}
+      </ul>
     </section>` : ''}
 
     ${voirInfos ? `<section class="carte">
@@ -1940,7 +2020,8 @@ async function vueConfigFiche(type = 'perso') {
 //  PNJ : page des ORGA et fiche du PNJ
 // ---------------------------------------------------------------------
 async function vuePnjs() {
-  const [{ pnjs }, fiches] = await Promise.all([chargerTout(), api.listFichesPnj()]);
+  const [{ pnjs, suivi }, fiches] = await Promise.all([chargerTout(), api.listFichesPnj()]);
+  const avecSuivi = !!(suivi.paiements || suivi.logistique || suivi.trombi);
   const plus = estMjPlus();
   const config = champsFichePnj(gnCourant);
   const ficheDe = new Map(fiches.map((f) => [f.user_id, f]));
@@ -1956,7 +2037,7 @@ async function vuePnjs() {
     <div class="tableau-conteneur">
       <table class="tableau">
         <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="fiche">Fiche PNJ</th>
-          ${premiers.map((c) => `<th data-tri="ch-${esc(c.cle)}">${esc(c.libelle)}</th>`).join('')}<th data-tri="referents">ORGA référents</th></tr></thead>
+          ${premiers.map((c) => `<th data-tri="ch-${esc(c.cle)}">${esc(c.libelle)}</th>`).join('')}<th data-tri="referents">ORGA référents</th>${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
         <tbody id="lignes-pnj"></tbody>
       </table>
     </div>`;
@@ -1967,6 +2048,7 @@ async function vuePnjs() {
     inscription: (j) => (j.liste_attente ? 3 : j.inscription_valide_le ? 0 : profilComplet(j) ? 1 : 2),
     fiche: (j) => remplis(j),
     referents: (j) => j.referents.map(nomComplet).join(', '),
+    suivi: (j) => ({ paye: 0, partiel: 1, a_payer: 2, inconnu: 3 }[j.paiement?.etat] ?? 4) * 10 + (j.logistique ? 0 : 1),
   };
   premiers.forEach((c) => { valeurs[`ch-${c.cle}`] = (j) => ficheDe.get(j.id)?.champs?.[c.cle]; });
   const trier = brancherTri(vue.querySelector('.tableau'), valeurs, { cle: 'nom', sens: 'asc' }, () => dessiner());
@@ -1982,7 +2064,8 @@ async function vuePnjs() {
         <td>${remplis(j)} / ${config.length}</td>
         ${premiers.map((c) => `<td><small>${esc(ficheDe.get(j.id)?.champs?.[c.cle] || '—')}</small></td>`).join('')}
         <td>${j.referents.length ? j.referents.map((o) => esc(nomComplet(o))).join('<br>') : '<span class="vide">—</span>'}</td>
-      </tr>`).join('') : `<tr><td colspan="9" class="vide">${pnjs.length ? 'Aucun PNJ trouvé.' : 'Aucun PNJ inscrit pour l\'instant.'}</td></tr>`;
+        ${avecSuivi ? `<td>${suiviCelluleHtml(j, suivi)}</td>` : ''}
+      </tr>`).join('') : `<tr><td colspan="10" class="vide">${pnjs.length ? 'Aucun PNJ trouvé.' : 'Aucun PNJ inscrit pour l\'instant.'}</td></tr>`;
   }
   dessiner();
   document.getElementById('recherche-pnj').oninput = dessiner;

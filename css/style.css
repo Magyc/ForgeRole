@@ -658,7 +658,7 @@ a.stat-tuile:hover { border-color: var(--accent); }
 
 /* ----- Outils des orgas (lot J) ----- */
 .tuile > strong { font-size: 1.6rem; font-family: var(--titres); color: var(--accent); }
-.tuile > span { color: var(--texte-doux); font-size: .9rem; }
+.tuile > span:not([class]) { color: var(--texte-doux); font-size: .9rem; }
 .tuile > small { color: var(--texte-doux); margin-top: .3rem; }
 .recherche-menu { margin: 0 0 .8rem; }
 .recherche-menu input { width: 100%; font-size: .9rem; padding: .45rem .7rem; }
@@ -716,3 +716,4 @@ mark { background: var(--accent-clair); color: inherit; padding: 0 .1em; border-
 .boutons-pdf { display: flex; gap: .5rem; flex-wrap: wrap; }
 @media (max-width: 760px) { .recherche-menu { min-width: 180px; margin: 0; } }
 .tableau-paiements td { white-space: nowrap; } .tableau-paiements td:first-child { white-space: normal; min-width: 9rem; }
+.suivi { display: inline-block; line-height: 1.7; white-space: nowrap; }
