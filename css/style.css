@@ -909,3 +909,5 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 #dt-contenu h3 { font-size: 1rem; margin: 1rem 0 .2rem; }
 #dt-contenu td .liste-materiel { margin: 0; }
 #form-dotation [hidden] { display: none; }
+.barre-outils .case { flex: 0 0 auto; align-self: center; }
+.barre-outils .case input { flex: 0 0 auto; min-width: 0; width: auto; }
