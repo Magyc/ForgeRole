@@ -162,6 +162,24 @@ textarea { resize: vertical; }
 .menu a { padding: .55rem .8rem; border-radius: 8px; text-decoration: none; color: var(--texte); font-weight: 500; }
 .menu a:hover { background: var(--accent-clair); }
 .menu a.actif { background: var(--accent); color: var(--accent-texte); }
+/* Lot S : blocs repliables du menu, bouton « Menu » sur téléphone */
+.menu-contenu { display: flex; flex-direction: column; gap: .2rem; }
+.menu-bascule {
+  display: none; align-items: center; gap: .5rem; width: 100%; padding: .55rem .8rem; border-radius: 8px;
+  background: var(--accent-clair); color: var(--texte); border: 1px solid var(--bordure); font: inherit; font-weight: 600; cursor: pointer; text-align: left;
+}
+.menu-sous { display: flex; flex-direction: column; gap: .2rem; margin: .1rem 0 .3rem .6rem; padding-left: .5rem; border-left: 1px solid var(--bordure); }
+.menu-bloc > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: .4rem;
+  margin-top: .35rem; padding: .5rem .8rem; border-radius: 8px;
+  font-size: .74rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--texte-doux);
+}
+.menu-bloc > summary::-webkit-details-marker { display: none; }
+.menu-bloc > summary::after { content: "▸"; margin-left: auto; font-size: .8rem; transition: transform .15s; }
+.menu-bloc[open] > summary::after { transform: rotate(90deg); }
+.menu-bloc > summary:hover { background: var(--accent-clair); color: var(--texte); }
+.menu-bloc-actif > summary, .menu-bloc[open] > summary { color: var(--accent); }
+.menu-bloc[open] > summary .compteur { display: none; }
 .vue { flex: 1; padding: 2rem; max-width: 1050px; outline: none; }
 .aide { color: var(--texte-doux); font-size: .93rem; }
 .carte {
@@ -229,9 +247,10 @@ textarea { resize: vertical; }
 /* ---------- Mobile ---------- */
 @media (max-width: 760px) {
   .espace-corps { flex-direction: column; }
-  .menu { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--bordure); padding: .6rem; }
-  .menu a { white-space: nowrap; }
-  .menu .menu-titre { display: none; }
+  .menu { width: auto; border-right: 0; border-bottom: 1px solid var(--bordure); padding: .6rem; }
+  .menu-bascule { display: flex; }
+  .menu-contenu { display: none; padding-top: .5rem; }
+  .menu.menu-deplie .menu-contenu { display: flex; }
   .vue { padding: 1.2rem; }
   .entete { padding: .7rem 1rem; }
   .entete nav { gap: .8rem; font-size: .92rem; }
