@@ -2812,7 +2812,7 @@ async function vueMaVitrine(ouverte) {
       ${asso ? '' : `<div class="champ"><label for="mv-cat">Catégorie</label><select id="mv-cat" name="categorie">${options}</select></div>`}
       <div class="champ"><label for="mv-ville">${asso ? 'Siège (ville)' : 'Ville'}</label><input id="mv-ville" name="ville" value="${esc(d.ville || '')}" maxlength="120"></div>
       <div class="champ"><label for="mv-zone">Zone géographique</label><input id="mv-zone" name="zone" value="${esc(c.zone || '')}" maxlength="200" placeholder="Ex. : Bretagne, ou envoi partout en France"></div>
-      <div class="champ pleine"><label for="mv-accroche">Accroche</label><input id="mv-accroche" name="accroche" value="${esc(d.accroche || '')}" maxlength="160" placeholder="Une phrase : ce que vous faites"><small>Affichée sous le nom et dans les encarts (160 caractères maximum).</small></div>
+      <div class="champ pleine"><label for="mv-accroche">Accroche</label><input id="mv-accroche" name="accroche" value="${esc(d.accroche || '')}" maxlength="160" placeholder="Une phrase : ce que vous faites"><small>Affichée sous le nom et dans l'annuaire (160 caractères maximum).</small></div>
       <div class="champ pleine"><label for="mv-desc">${asso ? 'Présentation de l\'association' : 'Présentation'}</label><textarea id="mv-desc" name="description" rows="8" maxlength="5000">${esc(d.description || '')}</textarea><small>Laissez une ligne vide entre deux paragraphes.</small></div>
 
       <h2 class="pleine">Images et couleur</h2>

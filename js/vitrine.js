@@ -75,7 +75,7 @@ function dessiner(v, { gns = [], brouillon = null } = {}) {
       <div class="hero-contenu vitrine-tete">
         ${v.logo_url ? `<img class="vitrine-logo" src="${esc(v.logo_url)}" alt="">` : `<span class="vitrine-logo encart-initiale" aria-hidden="true">${esc(v.nom.slice(0, 1))}</span>`}
         <div>
-          <p class="surtitre">${asso ? 'Association' : esc(CATEGORIES_PARTENAIRE[v.categorie] || 'Partenaire')}${sponsor ? ' · Partenaire' : ''}</p>
+          <p class="surtitre">${asso ? 'Association' : esc(CATEGORIES_PARTENAIRE[v.categorie] || 'Partenaire')}</p>
           <h1>${esc(v.nom)}</h1>
           ${v.accroche ? `<p class="sous-titre">${esc(v.accroche)}</p>` : ''}
           ${boutons ? `<p class="vitrine-boutons">${boutons}</p>` : ''}
