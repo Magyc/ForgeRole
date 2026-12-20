@@ -468,6 +468,7 @@ export const MODULES = [
   ['logistique', 'Venir au GN (logistique)', 'Infos pratiques, arrivée, repas, couchage, covoiturage, aide au montage et au rangement : chacun remplit, les orgas ont la liste d\'accueil, la fiche cuisine, le plan de couchage et les exports.', false],
   ['trombi', 'Trombinoscope', 'Photos et noms de persos des inscrits qui l\'acceptent, visibles des membres du GN.', false],
   ['retours', 'Retours après le jeu', 'Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).', false],
+  ['dotations', 'Dotations de matériel', 'Le matériel remis à chacun : pour tous, par archétype, par compétence ou spécial. Chaque joueur le voit sur sa fiche ; les orgas ont la liste à préparer et la liste par personne, imprimables.', false],
   ['souvenir', 'Page souvenir', 'Une fois le GN terminé, page publique avec texte, photos et citations de joueurs.', false],
 ];
 export const avecListeAttente = (g) => modulesActifs(g).attente;

@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=69';
+import { getApi } from './api.js?v=70';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=69';
-import { creerOutils } from './outils.js?v=69';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=69';
-import { creerZip } from './zip.js?v=69';
-import { creerSecurite } from './securite.js?v=69';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=69';
-import { creerInscriptions } from './inscriptions.js?v=69';
+} from './ui.js?v=70';
+import { creerOutils } from './outils.js?v=70';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=70';
+import { creerZip } from './zip.js?v=70';
+import { creerSecurite } from './securite.js?v=70';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=70';
+import { creerInscriptions } from './inscriptions.js?v=70';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -48,6 +48,7 @@ const DROITS_ORGA = [
   ['suppression', 'Supprimer des documents', 'BG, documents publics, fichiers de l\'espace ORGA'],
   ['paiements', 'Suivre les paiements', 'module Suivi des paiements : montants, import de la billetterie'],
   ['groupes', 'Gérer les groupes et factions', 'les créer et y placer les joueurs et PNJ'],
+  ['dotations', 'Gérer les dotations de matériel', 'module Dotations : ce que reçoit chacun (tout ORGA peut cocher le matériel remis)'],
 ];
 const aDroit = (d) => estMjPlus() || (estMj() && !!moi().droits?.[d]);
 const moi = () => session.profile;
@@ -130,6 +131,7 @@ const MENU_MJ = [
   ]],
   ['Contenu du jeu', [
     ['competences', 'Compétences', 1],
+    ['dotations', 'Dotations de matériel', 1],
     ['fiches', 'Modèles de fiches', 2],
     ['liens', 'Liens entre persos', 1],
     ['fichiers-mj', 'Documents internes', 1],
@@ -196,19 +198,20 @@ const VUES = {
   bienetre: securite.vueBienetre,
   charte: securite.vueCharteOrga,
   groupes: groupesUi.vueGroupes,
+  dotations: outils.vueDotations,
 };
 // Vues qui dépendent d'un module du GN (désactivable dans « Infos du GN », onglet Apparence et modules)
 const MODULE_VUE = {
   attente: 'attente', competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj',
   liens: 'liens', paiements: 'paiements', logistique: 'logistique', trombi: 'trombi', retour: 'retours', retours: 'retours', souvenir: 'souvenir',
   securite: 'securite', bienetre: 'securite', charte: 'securite', groupes: 'groupes',
-  'groupes-amis': 'tablees', faq: 'faq',
+  'groupes-amis': 'tablees', faq: 'faq', dotations: 'dotations',
 };
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
 const DROIT_VUE = { attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements', import: 'inscriptions', faq: 'questions' };
 const accesVue = (cle, n = NIVEAU_VUE[cle] || 0) => (cle === 'charte' && referentBienetre) || niveau() >= n || (estMj() && DROIT_VUE[cle] && aDroit(DROIT_VUE[cle]));
-const NIVEAU_VUE = { 'groupes-amis': 1, import: 2, faq: 2, paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
+const NIVEAU_VUE = { dotations: 1, 'groupes-amis': 1, import: 2, faq: 2, paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
 // Pages de la plateforme, hors de tout GN : [vue, libellé, réservé au super admin], par blocs titrés
 const MENU_FORGE = [
   ['Mon compte', [
@@ -823,6 +826,9 @@ async function vuePersonnage() {
   if (pdf) pdf.onclick = () => action(pdf, outils.imprimerMaFiche);
   const liensHtml = await outils.mesLiensHtml();
   if (liensHtml) form.insertAdjacentHTML('afterend', liensHtml);
+  // lot U : le matériel que l'orga remettra (pour tous, archétype, compétences, spécial)
+  const materielHtml = await outils.monMaterielHtml(perso).catch(() => '');
+  if (materielHtml) form.insertAdjacentHTML('afterend', materielHtml);
   const imp = document.getElementById('importer');
   if (imp) imp.onclick = () => action(imp, async () => { await api.importerPerso(); await vuePersonnage(); }, `${precedent.nom} est de retour !`);
 }
@@ -1429,6 +1435,7 @@ async function vueFicheJoueur(id) {
     ? await Promise.all([api.getCharte().catch(() => null), api.acceptationsCharte().catch(() => [])]) : [null, []];
   const saCharte = charte ? etatCharteDe(acceptations.find((a) => a.user_id === id), charte) : null;
   if (ficheDePnj !== estPnj) { ficheDePnj = estPnj; dessinerMenu('joueur'); }
+  const materielHtml = await outils.materielCarteHtml(p, perso).catch(() => '');
 
   vue.innerHTML = `
     <p>${estPnj ? '<a href="#pnjs">← Tous les PNJ</a>' : `<a href="#joueurs">← ${aDroit('tous_joueurs') ? 'Tous les joueurs' : 'Mes joueurs'}</a>`}</p>
@@ -1457,6 +1464,7 @@ async function vueFicheJoueur(id) {
         ${'trombi' in suivi ? `<li>Trombinoscope : ${suivi.trombi ? 'apparaît (accord donné)' : 'n\'apparaît pas'}</li>` : ''}
       </ul>
     </section>` : ''}
+    ${materielHtml}
 
     ${voirInfos ? `<section class="carte">
       <h2>Inscription et infos personnelles
@@ -2390,7 +2398,8 @@ async function vueMaFichePnj() {
     <form id="form-ma-fiche-pnj" class="formulaire grille carte">
       ${champsHtml(champsFichePnj(gnCourant), (cle) => fiche?.champs?.[cle], { prefixe: 'mfp' })}
       <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
-    </form>`;
+    </form>
+    ${await outils.monMaterielHtml(null).catch(() => '')}`;
   const form = document.getElementById('form-ma-fiche-pnj');
   form.onsubmit = (e) => {
     e.preventDefault();

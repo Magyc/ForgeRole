@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=69';
+import { erreurMotDePasse } from './motdepasse.js?v=70';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -364,7 +364,7 @@ function effacerCompte(db, uid) {
   const garder = (x) => x.joueur_id !== uid && x.user_id !== uid;
   db.users = db.users.filter((u) => u.id !== uid);
   db.profiles = db.profiles.filter((x) => x.id !== uid);
-  ['participations', 'personnages', 'bg_fichiers', 'secrets_mj', 'taches_faites', 'fiches_pnj', 'relances', 'paiements', 'logistique', 'retours'].forEach((t) => { db[t] = (db[t] || []).filter(garder); });
+  ['participations', 'personnages', 'bg_fichiers', 'secrets_mj', 'taches_faites', 'fiches_pnj', 'relances', 'paiements', 'logistique', 'retours', 'dotations', 'dotations_remises'].forEach((t) => { db[t] = (db[t] || []).filter(garder); });
   db.liens_persos = (db.liens_persos || []).filter((x) => x.de !== uid && x.vers !== uid);
   db.referents = (db.referents || []).filter((x) => x.joueur_id !== uid && x.mj_id !== uid);
 }
@@ -2609,6 +2609,44 @@ export function create() {
       const db = lireDb();
       if (!moduleActif(db, 'paiements')) return null;
       return copie((db.paiements || []).find((y) => duGn(y) && y.user_id === moi()?.id) || null);
+    },
+    // Lot U : dotations de matériel
+    async listDotations() {
+      exigerMembre();
+      const db = lireDb();
+      if (niveau() < 1 && !moduleActif(db, 'dotations')) return [];
+      return copie((db.dotations || []).filter((d) => duGn(d) && (niveau() >= 1 || d.source !== 'special' || d.user_id === moi().id)));
+    },
+    async saveDotation({ id: did, ...d }) {
+      exigerDroit('dotations');
+      const db = lireDb();
+      db.dotations ||= [];
+      const champs = {};
+      ['source', 'pour', 'competence_id', 'archetype_id', 'user_id', 'objet', 'quantite', 'note'].forEach((k) => { if (k in d) champs[k] = d[k]; });
+      if (!String(champs.objet ?? 'x').trim()) throw new Error('Indiquez l\'objet.');
+      if (champs.user_id && !participe(champs.user_id)) throw new Error('Cette personne ne participe pas à ce GN.');
+      if (champs.objet) champs.objet = champs.objet.trim();
+      if (did) Object.assign(db.dotations.find((x) => x.id === did && duGn(x)), champs);
+      else db.dotations.push({ pour: 'joueurs', quantite: 1, ...champs, id: id(), gn_id: G(), created_at: maintenant() });
+      ecrireDb(db);
+    },
+    async deleteDotation(did) {
+      exigerDroit('dotations');
+      const db = lireDb();
+      db.dotations = (db.dotations || []).filter((x) => !(x.id === did && duGn(x)));
+      ecrireDb(db);
+    },
+    async listRemisesDotations() {
+      const db = lireDb();
+      return copie((db.dotations_remises || []).filter((r) => duGn(r) && (niveau() >= 1 || (r.user_id === moi()?.id && moduleActif(db, 'dotations')))));
+    },
+    async setRemiseDotation(userId, remis) {
+      exigerMj();
+      if (!participe(userId)) throw new Error('Cette personne ne participe pas à ce GN.');
+      const db = lireDb();
+      db.dotations_remises = (db.dotations_remises || []).filter((r) => !(duGn(r) && r.user_id === userId));
+      if (remis) db.dotations_remises.push({ gn_id: G(), user_id: userId, remis_le: maintenant(), remis_par: moi().id });
+      ecrireDb(db);
     },
     // Logistique
     async getMaLogistique() {

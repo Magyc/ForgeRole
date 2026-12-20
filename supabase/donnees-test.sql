@@ -316,3 +316,58 @@ begin
   end loop;
 end;
 $$;
+
+-- 10. Lot U : dotations de matériel activées dans Les Ombres de Valmont, ajoutées une seule fois :
+--     un peu de matériel pour tous, par archétype, par compétence et deux dotations spéciales ;
+--     quelques compétences cochées sur les fiches pour que les totaux soient parlants.
+do $$
+declare
+  v uuid := (select id from public.gns where slug = 'ombres-de-valmont');
+  enq uuid; her uuid;
+  c_obs uuid; c_int uuid; c_gen uuid; c_cro uuid;
+  qui uuid;
+begin
+  if v is null or exists (select 1 from public.dotations where gn_id = v) then
+    return;
+  end if;
+  update public.gns set modules = coalesce(modules, '{}'::jsonb) || '{"dotations": true}'::jsonb where id = v;
+  select id into enq from public.archetypes where gn_id = v and nom = 'Enquêteur';
+  select id into her from public.archetypes where gn_id = v and nom = 'Héritier';
+  select id into c_obs from public.competences where gn_id = v and nom = 'Observation';
+  select id into c_int from public.competences where gn_id = v and nom = 'Interrogatoire';
+  select id into c_gen from public.competences where gn_id = v and nom = 'Généalogie';
+  select id into c_cro from public.competences where gn_id = v and nom = 'Crochetage';
+  -- compétences sur les fiches (seulement celles qui n'en ont pas encore)
+  update public.personnages set competences = jsonb_build_array(c_obs, c_int) where gn_id = v and nom = 'Inspecteur Armand Vidal' and competences = '[]'::jsonb;
+  update public.personnages set competences = jsonb_build_array(c_gen, c_cro) where gn_id = v and nom = 'Éloïse de Valmont' and competences = '[]'::jsonb;
+  update public.personnages set competences = jsonb_build_array(c_obs) where gn_id = v and nom = 'Basile Ferrand' and competences = '[]'::jsonb;
+  update public.personnages set competences = jsonb_build_array(c_cro) where gn_id = v and nom = 'Agathe Roux' and competences = '[]'::jsonb;
+  insert into public.dotations (gn_id, source, pour, objet, quantite, note) values
+    (v, 'base', 'joueurs', 'Bourse de 10 écus', 1, null),
+    (v, 'base', 'joueurs', 'Bougie', 2, null),
+    (v, 'base', 'tous', 'Livret de règles imprimé', 1, 'À rendre à la fin du jeu'),
+    (v, 'base', 'pnj', 'Brassard PNJ', 1, null);
+  insert into public.dotations (gn_id, source, archetype_id, objet, quantite) values
+    (v, 'archetype', enq, 'Carnet d''enquête', 1),
+    (v, 'archetype', enq, 'Loupe', 1),
+    (v, 'archetype', her, 'Chevalière de la famille', 1);
+  insert into public.dotations (gn_id, source, competence_id, objet, quantite, note) values
+    (v, 'competence', c_obs, 'Carte indice', 3, null),
+    (v, 'competence', c_int, 'Jeton de question', 3, null),
+    (v, 'competence', c_gen, 'Arbre généalogique (document)', 1, null),
+    (v, 'competence', c_cro, 'Jeu de crochets (accessoire)', 1, 'Prêté : à rendre');
+  select u.id into qui from auth.users u where u.email = 'chloe.moreau@forgerole-test.invalid';
+  if public.participe(v, qui) then
+    insert into public.dotations (gn_id, source, user_id, objet, quantite, note)
+      values (v, 'special', qui, 'Lettre scellée du comte', 1, 'À remettre en main propre au début du jeu');
+  end if;
+  select u.id into qui from auth.users u where u.email = 'sarah.michel@forgerole-test.invalid';
+  if public.participe(v, qui) then
+    insert into public.dotations (gn_id, source, user_id, objet, quantite) values (v, 'special', qui, 'Tablier de cuisinière', 1);
+  end if;
+  select u.id into qui from auth.users u where u.email = 'ines.bernard@forgerole-test.invalid';
+  if public.participe(v, qui) then
+    insert into public.dotations_remises (gn_id, user_id) values (v, qui) on conflict do nothing;
+  end if;
+end;
+$$;

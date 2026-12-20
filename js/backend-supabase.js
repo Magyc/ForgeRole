@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=69';
-import { VERSION_TEST } from './config.js?v=69';
+import { erreurMotDePasse } from './motdepasse.js?v=70';
+import { VERSION_TEST } from './config.js?v=70';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -1076,6 +1076,25 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     async listCovoiturages() {
       return check(await sb.rpc('covoiturages', { g: G() }));
+    },
+    // Lot U : dotations de matériel (RLS : un inscrit ne lit que les règles communes et ses dotations spéciales)
+    async listDotations() {
+      return check(await sb.from('dotations').select('*').eq('gn_id', G()).order('created_at'));
+    },
+    async saveDotation({ id, ...d }) {
+      const champs = choisir(d, ['source', 'pour', 'competence_id', 'archetype_id', 'user_id', 'objet', 'quantite', 'note']);
+      if (id) check(await sb.from('dotations').update(champs).eq('id', id).eq('gn_id', G()));
+      else check(await sb.from('dotations').insert({ ...champs, gn_id: G() }));
+    },
+    async deleteDotation(id) {
+      check(await sb.from('dotations').delete().eq('id', id).eq('gn_id', G()));
+    },
+    async listRemisesDotations() {
+      return check(await sb.from('dotations_remises').select('*').eq('gn_id', G()));
+    },
+    async setRemiseDotation(userId, remis) {
+      if (remis) check(await sb.from('dotations_remises').upsert({ gn_id: G(), user_id: userId }, { onConflict: 'gn_id,user_id', ignoreDuplicates: true }));
+      else check(await sb.from('dotations_remises').delete().eq('gn_id', G()).eq('user_id', userId));
     },
     // Trombinoscope
     async setTrombiAccord(oui) {

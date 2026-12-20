@@ -1,12 +1,13 @@
 // Outils des orgas (lot J) : export PDF des fiches, liens entre persos et carte,
-// paiements, logistique, recherche, trombinoscope, retours après le jeu, page souvenir.
+// paiements, logistique, recherche, trombinoscope, retours après le jeu, page souvenir, dotations de matériel.
 // La plupart sont des modules activables par GN (Infos du GN > Apparence et modules).
 import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage,
-} from './ui.js?v=69';
-import { creerLogistique } from './logistique.js?v=69';
+} from './ui.js?v=70';
+import { creerLogistique } from './logistique.js?v=70';
+import { creerDotations } from './dotations.js?v=70';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -51,7 +52,7 @@ export function creerOutils(ctx) {
     table.liste tr { page-break-inside: avoid; }
     td.coche { width: 16pt; text-align: center; font-size: 12pt; }`;
 
-  function ficheImpressionHtml({ perso, joueur, regles, liens = [], secret = null }) {
+  function ficheImpressionHtml({ perso, joueur, regles, liens = [], secret = null, materiel = null }) {
     const ev = gn();
     const arch = regles?.archetypes?.find((a) => a.id === perso?.archetype_id);
     const comps = (perso?.competences || []).map((id) => regles?.comps?.find((c) => c.id === id)).filter(Boolean);
@@ -66,6 +67,7 @@ export function creerOutils(ctx) {
       <table class="infos">${lignes.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
       ${champs.length ? `<h2>Fiche</h2>${champs.map(([k, v]) => `<div class="champ"><strong>${esc(k)}</strong>${texteEnParagraphes(String(v))}</div>`).join('')}` : ''}
       ${mod('competences') && comps.length ? `<h2>Compétences (${comps.reduce((t, c) => t + c.cout, 0)} points)</h2><ul>${comps.map((c) => `<li><strong>${esc(c.nom)}</strong> (${c.cout} pt${c.cout > 1 ? 's' : ''})${c.description ? ` : ${esc(c.description)}` : ''}${c.effet ? `<br><em>Effet :</em> ${esc(c.effet)}` : ''}</li>`).join('')}</ul>` : ''}
+      ${materiel ? dotations.materielImpressionHtml(materiel) : ''}
       ${liens.length ? `<h2>Liens</h2><ul>${liens.map((l) => `<li><strong>${esc(l.autre)}</strong> · ${esc(TYPES_LIEN[l.type]?.nom || l.type)}${l.description ? ` : ${esc(l.description)}` : ''}</li>`).join('')}</ul>` : ''}
       ${secret && (secret.traits_secrets || secret.notes) ? `<div class="secret"><h2>Réservé aux ORGA</h2>
         ${secret.traits_secrets ? `<div class="champ"><strong>Secrets du personnage</strong>${texteEnParagraphes(secret.traits_secrets)}</div>` : ''}
@@ -91,12 +93,16 @@ export function creerOutils(ctx) {
     }, 200);
   }
 
+  // Dotations de matériel (lot U, js/dotations.js) : récapitulatif sur les fiches et vues des orgas
+  const dotations = creerDotations(ctx, { telechargerCsv, imprimer, nomDe });
+
   // Ma fiche (joueur)
   async function imprimerMaFiche() {
     const [perso, regles, liens] = await Promise.all([api.getPersonnage(moi().id), ctx.regles(), mod('liens') ? api.mesLiens() : []]);
     if (!perso) throw new Error('Vous n\'avez pas encore de fiche.');
+    const materiel = await dotations.materielPourFiches([moi()], [perso]).catch(() => null);
     imprimer(`Fiche - ${perso.nom || 'perso'}`, ficheImpressionHtml({
-      perso, joueur: nomComplet(moi()), regles, liens: liens.map((l) => ({ ...l, autre: l.autre_perso })),
+      perso, joueur: nomComplet(moi()), regles, liens: liens.map((l) => ({ ...l, autre: l.autre_perso })), materiel: materiel?.get(moi().id),
     }));
   }
 
@@ -110,11 +116,12 @@ export function creerOutils(ctx) {
     const choisis = persos.filter((p) => joueurIds.includes(p.joueur_id))
       .sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
     if (!choisis.length) throw new Error('Aucune fiche de personnage à exporter.');
+    const materiels = await dotations.materielPourFiches(profils.filter((p) => joueurIds.includes(p.id)), persos).catch(() => null);
     const corps = choisis.map((perso) => {
       const j = profils.find((p) => p.id === perso.joueur_id);
       const sesLiens = liens.filter((l) => l.de === perso.joueur_id || (l.reciproque && l.vers === perso.joueur_id))
         .map((l) => ({ ...l, autre: nomPerso(l.de === perso.joueur_id ? l.vers : l.de) }));
-      return ficheImpressionHtml({ perso, joueur: j ? nomComplet(j) : '', regles, liens: sesLiens, secret: lesSecrets.find((s) => s.joueur_id === perso.joueur_id) });
+      return ficheImpressionHtml({ perso, joueur: j ? nomComplet(j) : '', regles, liens: sesLiens, secret: lesSecrets.find((s) => s.joueur_id === perso.joueur_id), materiel: materiels?.get(perso.joueur_id) });
     }).join('');
     imprimer(choisis.length === 1 ? `Fiche - ${choisis[0].nom || 'perso'}` : `Fiches - ${gn()?.nom || 'GN'}`, corps);
   }
@@ -838,5 +845,6 @@ export function creerOutils(ctx) {
     suiviDe, chargerSuivi, badgePaiement, texteLogistique, ETATS_PAIEMENT, euros,
     imprimerMaFiche, imprimerFiches, vueLiens, mesLiensHtml, vuePaiements, monPaiementHtml, vueLogistique,
     vueTrombi, vueMonRetour, vueRetours, vueSouvenir, vueRecherche,
+    vueDotations: dotations.vueDotations, monMaterielHtml: dotations.monMaterielHtml, materielCarteHtml: dotations.materielCarteHtml,
   };
 }

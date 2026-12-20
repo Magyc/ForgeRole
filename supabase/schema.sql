@@ -218,7 +218,7 @@ $$;
 -- Responsabilité donnée par l'ORGA+ à un ORGA (les ORGA+ et le super admin les ont toutes) :
 -- tous_joueurs (suit tous les joueurs), inscriptions (infos perso et validation des inscriptions),
 -- annonces, regles (archétypes et compétences), suppression (documents et BG), questions (répond aux joueurs),
--- paiements, groupes (crée les groupes et factions et y place les joueurs)
+-- paiements, groupes (crée les groupes et factions et y place les joueurs), dotations (matériel donné aux joueurs)
 create or replace function public.a_droit(g uuid, d text)
 returns boolean
 language sql stable security definer set search_path = public
@@ -1646,7 +1646,7 @@ revoke execute on function public.supprimer_compte(uuid) from public, anon;
 grant execute on function public.supprimer_compte(uuid) to authenticated;
 
 -- Copie les règles d'un GN vers un autre : budget de points, archétypes,
--- compétences (avec leurs prérequis) et tâches des joueurs (sans les échéances)
+-- compétences (avec leurs prérequis), tâches des joueurs (sans les échéances) et dotations de matériel
 create or replace function public.copier_regles(source uuid, cible uuid)
 returns void
 language plpgsql security definer set search_path = public
@@ -1682,6 +1682,13 @@ begin
     where o.gn_id = source and o.prerequis_id is not null and n.id = (comp ->> o.id::text)::uuid;
   insert into public.taches (gn_id, titre, description, verification, ordre)
     select cible, titre, description, verification, ordre from public.taches where gn_id = source and cible_groupes is null;
+  -- dotations de matériel (lot U) : pour tous, par archétype et par compétence (pas les dotations spéciales)
+  insert into public.dotations (gn_id, source, pour, competence_id, archetype_id, objet, quantite, note)
+    select cible, d.source, d.pour, (comp ->> d.competence_id::text)::uuid, (arch ->> d.archetype_id::text)::uuid, d.objet, d.quantite, d.note
+    from public.dotations d
+    where d.gn_id = copier_regles.source and d.source <> 'special'
+      and (d.competence_id is null or comp ? d.competence_id::text)
+      and (d.archetype_id is null or arch ? d.archetype_id::text);
 end;
 $$;
 
@@ -4999,6 +5006,129 @@ do $$
 declare t text;
 begin
   foreach t in array array['groupes', 'groupe_membres'] loop
+    execute format('drop trigger if exists lecture_seule on public.%I', t);
+    execute format('create trigger lecture_seule before insert or update or delete on public.%I for each row execute function public.bloquer_si_clos()', t);
+    execute format('drop trigger if exists journal on public.%I', t);
+    execute format('create trigger journal after insert or update or delete on public.%I for each row execute function public.journaliser()', t);
+  end loop;
+end $$;
+
+-- =====================================================================
+--  Lot U : dotations de matériel (module « dotations », désactivé par défaut)
+-- =====================================================================
+-- Une ligne = un objet donné (« Bourse de 10 pièces », « Lampe à huile »…), avec sa quantité, et sa source :
+--   base       : pour tous (pour = joueurs, pnj ou tous)
+--   competence : pour chaque joueur qui a cette compétence sur sa fiche
+--   archetype  : pour chaque joueur de cet archétype
+--   special    : pour une seule personne (joueur ou PNJ)
+-- Ce que reçoit chacun est calculé dans le navigateur à partir de ces lignes et des fiches de perso.
+create table if not exists public.dotations (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  source text not null check (source in ('base', 'competence', 'archetype', 'special')),
+  pour text not null default 'joueurs' check (pour in ('joueurs', 'pnj', 'tous')),
+  competence_id uuid references public.competences(id) on delete cascade,
+  archetype_id uuid references public.archetypes(id) on delete cascade,
+  user_id uuid references public.profiles(id) on delete cascade,
+  objet text not null check (length(btrim(objet)) between 1 and 120),
+  quantite int not null default 1 check (quantite between 1 and 9999),
+  note text check (length(note) <= 300),
+  created_at timestamptz not null default now(),
+  constraint dotation_competence check ((source = 'competence') = (competence_id is not null)),
+  constraint dotation_archetype check ((source = 'archetype') = (archetype_id is not null)),
+  constraint dotation_special check ((source = 'special') = (user_id is not null))
+);
+create index if not exists dotations_gn on public.dotations (gn_id);
+
+-- Matériel remis : coché à la distribution (une case par personne)
+create table if not exists public.dotations_remises (
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  remis_le timestamptz not null default now(),
+  remis_par uuid references public.profiles(id) on delete set null,
+  primary key (gn_id, user_id)
+);
+
+-- Compétence, archétype et personne du même GN ; objet sans espaces autour
+create or replace function public.protege_dotation()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.competence_id is not null and not exists (select 1 from public.competences where id = new.competence_id and gn_id = new.gn_id) then
+    raise exception 'Compétence d''un autre GN';
+  end if;
+  if new.archetype_id is not null and not exists (select 1 from public.archetypes where id = new.archetype_id and gn_id = new.gn_id) then
+    raise exception 'Archétype d''un autre GN';
+  end if;
+  if new.user_id is not null and not public.participe(new.gn_id, new.user_id) then
+    raise exception 'Cette personne ne participe pas à ce GN';
+  end if;
+  new.objet := btrim(new.objet);
+  new.note := nullif(btrim(coalesce(new.note, '')), '');
+  if new.source <> 'base' then
+    new.pour := 'joueurs';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists protege_dotation on public.dotations;
+create trigger protege_dotation before insert or update on public.dotations for each row execute function public.protege_dotation();
+
+create or replace function public.maj_remise_dotation()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.remis_le := now();
+  new.remis_par := auth.uid();
+  return new;
+end;
+$$;
+drop trigger if exists maj_remise_dotation on public.dotations_remises;
+create trigger maj_remise_dotation before insert or update on public.dotations_remises for each row execute function public.maj_remise_dotation();
+
+-- Quelqu'un quitte le GN : ses dotations spéciales et sa case « remis » partent avec lui
+create or replace function public.retrait_dotations()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  delete from public.dotations where gn_id = old.gn_id and user_id = old.user_id;
+  delete from public.dotations_remises where gn_id = old.gn_id and user_id = old.user_id;
+  return null;
+end;
+$$;
+drop trigger if exists retrait_dotations on public.participations;
+create trigger retrait_dotations after delete on public.participations for each row execute function public.retrait_dotations();
+
+alter table public.dotations enable row level security;
+alter table public.dotations_remises enable row level security;
+-- Les orgas voient tout ; chaque inscrit voit les règles communes (base, compétences, archétypes)
+-- et ses propres dotations spéciales, quand le module est activé
+drop policy if exists "dotations: lecture" on public.dotations;
+drop policy if exists "dotations: gestion" on public.dotations;
+create policy "dotations: lecture" on public.dotations for select using (
+  public.is_staff(gn_id)
+  or (public.module_actif(gn_id, 'dotations') and public.is_membre(gn_id) and (source <> 'special' or user_id = auth.uid())));
+create policy "dotations: gestion" on public.dotations for all
+  using (public.a_droit(gn_id, 'dotations')) with check (public.a_droit(gn_id, 'dotations'));
+
+-- Tout ORGA peut cocher « remis » (distribution à l'accueil) ; chacun voit si son matériel est noté remis
+drop policy if exists "dotations_remises: lecture" on public.dotations_remises;
+drop policy if exists "dotations_remises: ajout" on public.dotations_remises;
+drop policy if exists "dotations_remises: retrait" on public.dotations_remises;
+create policy "dotations_remises: lecture" on public.dotations_remises for select
+  using (public.is_staff(gn_id) or (user_id = auth.uid() and public.module_actif(gn_id, 'dotations')));
+create policy "dotations_remises: ajout" on public.dotations_remises for insert
+  with check (public.is_staff(gn_id) and public.participe(gn_id, user_id));
+create policy "dotations_remises: retrait" on public.dotations_remises for delete using (public.is_staff(gn_id));
+
+-- Archivage (lecture seule) et journal des actions orgas
+do $$
+declare t text;
+begin
+  foreach t in array array['dotations', 'dotations_remises'] loop
     execute format('drop trigger if exists lecture_seule on public.%I', t);
     execute format('create trigger lecture_seule before insert or update or delete on public.%I for each row execute function public.bloquer_si_clos()', t);
     execute format('drop trigger if exists journal on public.%I', t);

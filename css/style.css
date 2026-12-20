@@ -897,3 +897,15 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 #form-logistique .grille { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
 @media (min-width: 700px) { #form-logistique .grille { grid-template-columns: 1fr 1fr; } }
 #form-logistique fieldset.champ { margin-top: 1rem; }
+
+/* Lot U : dotations de matériel */
+.liste-materiel { list-style: none; padding: 0; margin: .3rem 0 .6rem; display: grid; gap: .35rem; }
+.liste-materiel li { padding: .3rem 0; border-bottom: 1px solid var(--bordure); }
+.liste-materiel li:last-child { border-bottom: 0; }
+.liste-materiel small.aide { margin-left: .4rem; }
+.liste-materiel .actions-ligne { float: right; }
+.liste-materiel .actions-ligne .lien { display: inline; margin: 0 0 0 .8rem; }
+.materiel-qte { display: inline-block; min-width: 2.6rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
+#dt-contenu h3 { font-size: 1rem; margin: 1rem 0 .2rem; }
+#dt-contenu td .liste-materiel { margin: 0; }
+#form-dotation [hidden] { display: none; }
