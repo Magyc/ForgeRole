@@ -2215,6 +2215,7 @@ async function dessinerBotDiscord(discord, ev) {
     document.getElementById('bot-connecter').onclick = (e) => action(e.target, async () => { location.href = await api.discordLien('gn', ev.id); });
     return;
   }
+  const groupes = mod('groupes') ? await api.listGroupes().catch(() => []) : [];
   let salons = [];
   let absent = false;
   try { ({ salons = [], absent = false } = await api.discordSalons(ev.id)); } catch (e) { absent = true; }
@@ -2240,6 +2241,12 @@ async function dessinerBotDiscord(discord, ev) {
         <button type="button" class="bouton bouton-secondaire" id="bot-synchro">Mettre à jour les rôles de tout le monde</button>
       </div>
     </form>
+    ${groupes.length ? `<h3>Salons des groupes et factions</h3>
+    <p class="aide">Un salon privé par groupe, dans une catégorie « Groupes et factions » : seuls les membres du groupe (qui ont lié leur compte Discord) et les orgas le voient. Pour un groupe secret, personne d'autre ne voit même qu'il existe. Le salon suit le groupe (membres, nom) ; s'il est supprimé, le salon est archivé, pas effacé. Rien n'est créé sans votre clic.</p>
+    <ul class="liste-salons-groupes">${groupes.map((gr) => `<li><strong>${esc(gr.nom)}</strong>${gr.secret ? ' <span class="badge">secret</span>' : ''} :
+      ${discord.salons_groupes?.[gr.id] ? '<span class="badge badge-valide">salon créé</span>'
+        : `<button type="button" class="lien" data-salon-groupe="${esc(gr.id)}">Créer le salon</button>`}</li>`).join('')}</ul>
+    ${groupes.some((gr) => !discord.salons_groupes?.[gr.id]) ? '<p><button type="button" class="bouton bouton-secondaire bouton-petit" id="bot-salons-tous">Créer les salons manquants</button></p>' : ''}` : ''}
     <p class="aide">Sur Discord, dans Paramètres du serveur > Rôles, placez le rôle du bot <strong>au-dessus</strong> des rôles Joueur, PNJ, Orga et des groupes, sinon il ne peut pas les donner. Commandes : <code>/gn</code>, <code>/places</code>, <code>/mes-taches</code>, <code>/mon-perso</code>, <code>/roles</code>.</p>
     <p><button type="button" class="lien lien-danger" id="bot-deconnecter">Déconnecter le bot de ce serveur</button></p>`;
   const f = document.getElementById('form-bot');
@@ -2250,6 +2257,12 @@ async function dessinerBotDiscord(discord, ev) {
       roles_groupes: f.roles_groupes.checked, mentions: f.mentions.checked,
     }, ev.id), 'Réglages du bot enregistrés.');
   };
+  const recharger = async () => dessinerBotDiscord(await api.getDiscord(), ev);
+  zone.querySelectorAll('[data-salon-groupe]').forEach((btn) => {
+    btn.onclick = () => action(btn, async () => { await api.discordSalonsGroupes(btn.dataset.salonGroupe, ev.id); await recharger(); }, 'Salon créé.');
+  });
+  const tous = document.getElementById('bot-salons-tous');
+  if (tous) tous.onclick = () => action(tous, async () => { const r = await api.discordSalonsGroupes(null, ev.id); await recharger(); toast(`${r.crees} salon(s) créé(s).`); });
   document.getElementById('bot-synchro').onclick = (e) => action(e.target, () => api.discordSynchroniser(ev.id), 'Mise à jour lancée : les rôles arrivent dans la minute.');
   document.getElementById('bot-deconnecter').onclick = (e) => {
     if (!confirm('Déconnecter le bot ? Il ne donnera plus de rôles et ne relaiera plus rien. Les rôles déjà créés restent sur Discord.')) return;

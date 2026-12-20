@@ -5633,6 +5633,8 @@ alter table public.gn_discord add column if not exists roles_groupes boolean not
 -- mentionner les rôles Joueur / PNJ dans les annonces et rappels relayés
 alter table public.gn_discord add column if not exists mentions boolean not null default false;
 create index if not exists gn_discord_guild on public.gn_discord(guild_id) where guild_id is not null;
+-- salons privés des groupes et factions, créés à la demande de l'ORGA+ : { _categorie: <id>, <groupe>: <salon> }
+alter table public.gn_discord add column if not exists salons_groupes jsonb not null default '{}'::jsonb;
 
 -- Les réglages du bot ne s'écrivent que par la fonction serveur, qui vérifie que les salons
 -- appartiennent bien au serveur du GN (sinon un GN pourrait écrire chez un autre)
@@ -5645,11 +5647,12 @@ begin
   if tg_op = 'INSERT' then
     new.guild_id := null; new.guild_nom := null; new.relie_le := null; new.relie_par := null;
     new.salon_annonces := null; new.salon_rappels := null; new.salon_accueil := null;
-    new.roles := '{}'::jsonb; new.roles_groupes := false; new.mentions := false;
+    new.roles := '{}'::jsonb; new.roles_groupes := false; new.mentions := false; new.salons_groupes := '{}'::jsonb;
   else
     new.guild_id := old.guild_id; new.guild_nom := old.guild_nom; new.relie_le := old.relie_le; new.relie_par := old.relie_par;
     new.salon_annonces := old.salon_annonces; new.salon_rappels := old.salon_rappels; new.salon_accueil := old.salon_accueil;
     new.roles := old.roles; new.roles_groupes := old.roles_groupes; new.mentions := old.mentions;
+    new.salons_groupes := old.salons_groupes;
   end if;
   return new;
 end;
@@ -5789,7 +5792,7 @@ declare
 begin
   if exists (select 1 from public.discord_comptes where user_id = u)
      and public.discord_gn_actif(g)
-     and exists (select 1 from public.gn_discord where gn_id = g and roles_groupes) then
+     and exists (select 1 from public.gn_discord where gn_id = g and (roles_groupes or salons_groupes <> '{}'::jsonb)) then
     perform public.discord_ajouter('roles', g, u);
   end if;
   return null;
@@ -5807,7 +5810,7 @@ as $$
 declare
   g uuid := coalesce(new.gn_id, old.gn_id);
 begin
-  if public.discord_gn_actif(g) and exists (select 1 from public.gn_discord where gn_id = g and roles_groupes) then
+  if public.discord_gn_actif(g) and exists (select 1 from public.gn_discord where gn_id = g and (roles_groupes or salons_groupes <> '{}'::jsonb)) then
     perform public.discord_ajouter('roles_gn', g);
   end if;
   return null;

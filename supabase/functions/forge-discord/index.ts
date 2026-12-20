@@ -165,12 +165,114 @@ async function preparerRolesGn(g: string) {
   return d.guild_id as string;
 }
 
+// ---------------------------------------------------------------------
+//  Salons privés des groupes et factions (créés seulement quand l'ORGA+ clique)
+//  Accès donné personne par personne : un groupe secret reste invisible des autres.
+// ---------------------------------------------------------------------
+const ACCES_MEMBRE = P.VOIR | P.ECRIRE | P.ECRIRE_FILS | 16384n | 32768n | 65536n;
+const nomSalon = (nom: string) =>
+  nom.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 90) || 'groupe';
+const salonsDe = (d: any) => Object.entries((d?.salons_groupes || {}) as Record<string, string>).filter(([k]) => k !== '_categorie');
+
+function droitsBase(d: any) {
+  const droits: any[] = [
+    { id: d.guild_id, type: 0, allow: '0', deny: String(P.VOIR) },
+    { id: APP_ID, type: 1, allow: String(ACCES_BOT), deny: '0' },
+  ];
+  if (d.roles?.orga) droits.push({ id: d.roles.orga, type: 0, allow: String(ACCES_MEMBRE), deny: '0' });
+  return droits;
+}
+
+async function creerSalonsGroupes(g: string, seulement: string | null) {
+  let d = await gnDiscord(g);
+  if (!d?.guild_id) throw new Error('Connectez d\'abord le serveur Discord du GN.');
+  if (!d.roles?.orga) { await preparerRolesGn(g); d = await gnDiscord(g); }
+  const salons: any[] = await discord('GET', `/guilds/${d.guild_id}/channels`);
+  const existe = new Set(salons.map((x) => x.id));
+  const carte: Record<string, string> = { ...(d.salons_groupes || {}) };
+  if (!carte._categorie || !existe.has(carte._categorie)) {
+    const cat = salons.find((x) => x.type === 4 && x.name === 'Groupes et factions');
+    carte._categorie = cat ? cat.id
+      : (await discord('POST', `/guilds/${d.guild_id}/channels`, { name: 'Groupes et factions', type: 4, permission_overwrites: droitsBase(d) }, 'ForgeRôle : salons des groupes')).id;
+  }
+  let q = sb.from('groupes').select('id, nom, description').eq('gn_id', g).order('ordre');
+  if (seulement) q = q.eq('id', seulement);
+  const { data: groupes } = await q;
+  let crees = 0;
+  for (const gr of groupes || []) {
+    if (carte[gr.id] && existe.has(carte[gr.id])) continue;
+    const { data: membres } = await sb.from('groupe_membres').select('user_id').eq('groupe_id', gr.id);
+    const ids = (membres || []).map((m: any) => m.user_id);
+    const { data: comptes } = ids.length ? await sb.from('discord_comptes').select('discord_id').in('user_id', ids) : { data: [] };
+    const droits = [...droitsBase(d), ...(comptes || []).map((c: any) => ({ id: c.discord_id, type: 1, allow: String(ACCES_MEMBRE), deny: '0' }))];
+    const corps: any = { name: nomSalon(gr.nom), type: 0, parent_id: carte._categorie, permission_overwrites: droits };
+    if (gr.description) corps.topic = court(gr.description, 1000);
+    try {
+      carte[gr.id] = (await discord('POST', `/guilds/${d.guild_id}/channels`, corps, 'ForgeRôle : salon du groupe')).id;
+    } catch (e) {
+      // une personne qui n'est pas (encore) sur le serveur ne peut pas recevoir d'accès : on crée sans elle
+      if (!(e instanceof ErreurDiscord && e.status === 400)) throw e;
+      corps.permission_overwrites = droitsBase(d);
+      carte[gr.id] = (await discord('POST', `/guilds/${d.guild_id}/channels`, corps, 'ForgeRôle : salon du groupe')).id;
+      for (const c of comptes || []) await accesSalon(carte[gr.id], c.discord_id, true);
+    }
+    crees++;
+  }
+  await sb.from('gn_discord').update({ salons_groupes: carte }).eq('gn_id', g);
+  return crees;
+}
+
+async function accesSalon(salon: string, discordId: string, oui: boolean) {
+  try {
+    if (oui) await discord('PUT', `/channels/${salon}/permissions/${discordId}`, { type: 1, allow: String(ACCES_MEMBRE), deny: '0' }, 'ForgeRôle : membre du groupe');
+    else await discord('DELETE', `/channels/${salon}/permissions/${discordId}`, undefined, 'ForgeRôle : plus dans le groupe');
+  } catch (e) {
+    if (!(e instanceof ErreurDiscord && (e.status === 404 || e.status === 400))) throw e;
+  }
+}
+
+// Accès d'une personne aux salons des groupes d'un GN (userId vide : plus aucun accès)
+async function synchroniserSalons(d: any, discordId: string, userId: string | null) {
+  const salons = salonsDe(d);
+  if (!salons.length) return;
+  let siens = new Set<string>();
+  if (userId) {
+    const { data } = await sb.from('groupe_membres').select('groupe_id').eq('gn_id', d.gn_id).eq('user_id', userId);
+    siens = new Set((data || []).map((x: any) => x.groupe_id));
+  }
+  for (const [gid, salon] of salons) await accesSalon(salon, discordId, siens.has(gid));
+}
+
+// Groupe renommé : le salon suit ; groupe supprimé : le salon est archivé (seuls les orgas le voient encore)
+async function suivreSalonsGroupes(g: string) {
+  const d = await gnDiscord(g);
+  if (!d?.guild_id || !salonsDe(d).length) return;
+  const salons: any[] = await discord('GET', `/guilds/${d.guild_id}/channels`);
+  const parId = new Map(salons.map((x) => [x.id, x]));
+  const { data: groupes } = await sb.from('groupes').select('id, nom').eq('gn_id', g);
+  const noms = new Map((groupes || []).map((x: any) => [x.id, x.nom]));
+  const carte: Record<string, string> = { ...(d.salons_groupes || {}) };
+  for (const [gid, sid] of salonsDe(d)) {
+    const salon = parId.get(sid);
+    if (!salon) { delete carte[gid]; continue; }
+    if (noms.has(gid)) {
+      const nom = nomSalon(noms.get(gid));
+      if (salon.name !== nom) await discord('PATCH', `/channels/${sid}`, { name: nom }, 'ForgeRôle : groupe renommé');
+    } else {
+      await discord('PATCH', `/channels/${sid}`, { name: court(`archive-${salon.name}`, 95), permission_overwrites: droitsBase(d) }, 'ForgeRôle : groupe supprimé');
+      delete carte[gid];
+    }
+  }
+  await sb.from('gn_discord').update({ salons_groupes: carte }).eq('gn_id', g);
+}
+
 // Tous les inscrits du GN qui ont lié leur compte
 async function synchroniserGn(g: string, guild: string, finAvant: number) {
   const { data: parts } = await sb.from('participations').select('user_id').eq('gn_id', g);
   const ids = (parts || []).map((p: any) => p.user_id);
   if (!ids.length) return true;
   const { data: comptes } = await sb.from('discord_comptes').select('user_id, discord_id').in('user_id', ids);
+  const d = await gnDiscord(g);
   for (const c of comptes || []) {
     if (Date.now() > finAvant) {
       // pas fini à temps : chacun des restants passe par la file
@@ -178,6 +280,7 @@ async function synchroniserGn(g: string, guild: string, finAvant: number) {
       continue;
     }
     await synchroniserMembre(guild, c.discord_id, c.user_id);
+    if (d && salonsDe(d).length) await synchroniserSalons(d, c.discord_id, c.user_id);
   }
   return true;
 }
@@ -404,11 +507,13 @@ async function traiter(t: any, finAvant: number) {
       const discordId = await compteDiscord(t.user_id);
       if (!discordId) return;
       let guild = bot.guild as string | undefined;
+      let d: any = null;
       if (t.gn_id) {
-        const d = await gnDiscord(t.gn_id);
+        d = await gnDiscord(t.gn_id);
         guild = d?.guild_id && moduleActif(d.gns) ? d.guild_id : undefined;
       }
       if (guild) await synchroniserMembre(guild, discordId, t.user_id);
+      if (guild && d) await synchroniserSalons(d, discordId, t.user_id);
       return;
     }
     case 'compte': {
@@ -416,21 +521,24 @@ async function traiter(t: any, finAvant: number) {
       if (!discordId) return;
       const { data: parts } = await sb.from('participations').select('gn_id').eq('user_id', t.user_id);
       const gns = (parts || []).map((p: any) => p.gn_id);
-      const { data: liens } = gns.length ? await sb.from('gn_discord').select('guild_id').in('gn_id', gns).not('guild_id', 'is', null) : { data: [] };
+      const { data: liens } = gns.length ? await sb.from('gn_discord').select('*').in('gn_id', gns).not('guild_id', 'is', null) : { data: [] };
       const guilds = new Set<string>((liens || []).map((l: any) => l.guild_id));
       if (bot.guild) guilds.add(bot.guild);
       for (const g of guilds) await synchroniserMembre(g, discordId, t.user_id);
+      for (const l of liens || []) await synchroniserSalons(l, discordId, t.user_id);
       return;
     }
     case 'retirer': {
-      const { data: liens } = await sb.from('gn_discord').select('guild_id').not('guild_id', 'is', null);
+      const { data: liens } = await sb.from('gn_discord').select('*').not('guild_id', 'is', null);
       const guilds = new Set<string>((liens || []).map((l: any) => l.guild_id));
       if (bot.guild) guilds.add(bot.guild);
       for (const g of guilds) await synchroniserMembre(g, t.donnees.discord_id, null);
+      for (const l of liens || []) await synchroniserSalons(l, t.donnees.discord_id, null);
       return;
     }
     case 'roles_gn': {
       const guild = await preparerRolesGn(t.gn_id);
+      if (guild) await suivreSalonsGroupes(t.gn_id);
       if (guild) await synchroniserGn(t.gn_id, guild, finAvant);
       return;
     }
@@ -583,6 +691,8 @@ async function interaction(i: any) {
       let message;
       try {
         const r = await synchroniserMembre(guild, discordId, compte.user_id);
+        const { data: liens } = await sb.from('gn_discord').select('*').eq('guild_id', guild);
+        for (const l of liens || []) await synchroniserSalons(l, discordId, compte.user_id);
         message = r.ajoutes || r.retires
           ? `C'est fait : ${r.ajoutes} rôle(s) ajouté(s), ${r.retires} retiré(s).`
           : 'Vos rôles sont déjà à jour. Si un rôle manque, vérifiez que votre inscription est validée par l\'orga.';
@@ -730,7 +840,7 @@ async function demandeSite(req: Request, corps: any) {
         if (!(await estOrgaPlus(e.gn_id))) return json({ error: 'Réservé aux ORGA+ du GN.' }, 403);
         const { data: ancien } = await sb.from('gn_discord').select('guild_id').eq('gn_id', e.gn_id).maybeSingle();
         const remise = !ancien || ancien.guild_id !== guild
-          ? { roles: {}, salon_annonces: null, salon_rappels: null, salon_accueil: null } : {};
+          ? { roles: {}, salon_annonces: null, salon_rappels: null, salon_accueil: null, salons_groupes: {} } : {};
         const { error } = await sb.from('gn_discord').upsert({
           gn_id: e.gn_id, guild_id: guild, guild_nom: jeton.guild?.name || null, relie_le: new Date().toISOString(), relie_par: moi, ...remise,
         }, { onConflict: 'gn_id' });
@@ -795,6 +905,12 @@ async function demandeSite(req: Request, corps: any) {
       if (maj.roles_groupes !== d.roles_groupes) await sb.rpc('discord_ajouter', { quoi: 'roles_gn', g: corps.gn });
       return json({ ok: true });
     }
+    case 'salons_groupes': {
+      // l'ORGA+ crée le salon d'un groupe (groupe) ou de tous ceux qui n'en ont pas
+      if (!(await estOrgaPlus(corps.gn))) return json({ error: 'Réservé aux ORGA+ du GN.' }, 403);
+      const crees = await creerSalonsGroupes(corps.gn, corps.groupe ? String(corps.groupe) : null);
+      return json({ ok: true, crees });
+    }
     case 'synchroniser': {
       if (!(await estOrgaPlus(corps.gn))) return json({ error: 'Réservé aux ORGA+ du GN.' }, 403);
       await sb.rpc('discord_ajouter', { quoi: 'roles_gn', g: corps.gn });
@@ -809,7 +925,7 @@ async function demandeSite(req: Request, corps: any) {
         // le bot quitte le serveur s'il ne sert plus à rien d'autre
         if ((count || 0) <= 1 && bot.guild !== d.guild_id) await discord('DELETE', `/users/@me/guilds/${d.guild_id}`).catch(() => null);
       }
-      await sb.from('gn_discord').update({ guild_id: null, guild_nom: null, relie_le: null, relie_par: null, salon_annonces: null, salon_rappels: null, salon_accueil: null, roles: {} }).eq('gn_id', corps.gn);
+      await sb.from('gn_discord').update({ guild_id: null, guild_nom: null, relie_le: null, relie_par: null, salon_annonces: null, salon_rappels: null, salon_accueil: null, roles: {}, salons_groupes: {} }).eq('gn_id', corps.gn);
       return json({ ok: true });
     }
     case 'installer': {
