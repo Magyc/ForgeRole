@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=65';
+import { getApi } from './api.js?v=66';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=65';
-import { creerOutils } from './outils.js?v=65';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=65';
-import { creerZip } from './zip.js?v=65';
-import { creerSecurite } from './securite.js?v=65';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=65';
-import { creerInscriptions } from './inscriptions.js?v=65';
+} from './ui.js?v=66';
+import { creerOutils } from './outils.js?v=66';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=66';
+import { creerZip } from './zip.js?v=66';
+import { creerSecurite } from './securite.js?v=66';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=66';
+import { creerInscriptions } from './inscriptions.js?v=66';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -132,7 +132,7 @@ const MENU_MJ = [
     ['competences', 'Compétences', 1],
     ['fiches', 'Modèles de fiches', 2],
     ['liens', 'Liens entre persos', 1],
-    ['fichiers-mj', 'Espace ORGA', 1],
+    ['fichiers-mj', 'Documents internes', 1],
   ]],
   ['Pratique', [
     ['logistique', 'Logistique', 1],
@@ -1729,7 +1729,7 @@ async function vueFichiersMj(categorieChoisie) {
   const cat = categorieChoisie && CATEGORIES_MJ.includes(categorieChoisie) ? categorieChoisie : null;
   const liste = cat ? fichiers.filter((f) => f.categorie === cat) : fichiers;
   vue.innerHTML = `
-    <h1>Espace ORGA</h1>
+    <h1>Documents internes</h1>
     <p class="aide">Vos documents de travail (lore, logistique, BG en cours…). Seuls les ORGA y ont accès.</p>
     <div class="filtres">
       <a href="#fichiers-mj" class="${!cat ? 'actif' : ''}">Tout (${fichiers.length})</a>
@@ -2508,7 +2508,7 @@ async function exporterGn(joueurs, ev, etat) {
 // ---------------------------------------------------------------------
 const TABLES_JOURNAL = {
   participations: 'Inscription', personnages: 'Fiche perso', bg_fichiers: 'BG', secrets_mj: 'Fiche secrète ORGA', referents: 'ORGA référent',
-  annonces: 'Annonce', documents: 'Document public', mj_fichiers: 'Espace ORGA', competences: 'Compétence', archetypes: 'Archétype',
+  annonces: 'Annonce', documents: 'Document public', mj_fichiers: 'Document interne', competences: 'Compétence', archetypes: 'Archétype',
   taches: 'Tâche', equipe: 'Équipe orga', gns: 'Réglages du GN', fiches_pnj: 'Fiche PNJ',
   faq: 'FAQ', tablees: 'Groupe d\'amis', invitations_gn: 'Invitation (import)',
 };

@@ -5,7 +5,7 @@ import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage,
-} from './ui.js?v=65';
+} from './ui.js?v=66';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -914,7 +914,7 @@ export function creerOutils(ctx) {
       })],
       ['Liens entre persos', liens.filter((l) => correspond(l.description, nomPerso(l.de), nomPerso(l.vers))).map((l) => ['#liens/liste', `${marquer(nomPerso(l.de))} ↔ ${marquer(nomPerso(l.vers))}`, `${esc(TYPES_LIEN[l.type]?.nom || '')}${l.description ? ` · ${extrait(l.description) || esc(l.description)}` : ''}`])],
       ['Documents publics', docs.filter((d) => correspond(d.titre, d.description, d.nom)).map((d) => ['#documents', marquer(d.titre), extrait(d.description) || esc(d.nom || '')])],
-      ['Espace ORGA', fichiers.filter((f) => correspond(f.titre, f.description, f.nom, f.auteur)).map((f) => [`#fichiers-mj/${encodeURIComponent(f.categorie || '')}`, marquer(f.titre || f.nom), extrait(f.description) || esc(f.nom || '')])],
+      ['Documents internes', fichiers.filter((f) => correspond(f.titre, f.description, f.nom, f.auteur)).map((f) => [`#fichiers-mj/${encodeURIComponent(f.categorie || '')}`, marquer(f.titre || f.nom), extrait(f.description) || esc(f.nom || '')])],
       ['Annonces', annonces.filter((a) => correspond(a.titre, a.contenu)).map((a) => ['#annonces', marquer(a.titre), extrait(a.contenu)])],
       ['Compétences', comps.filter((c) => correspond(c.nom, c.description, c.effet)).map((c) => ['#competences', marquer(c.nom), extrait(c.description) || extrait(c.effet)])],
       ['Tâches des joueurs', taches.filter((t) => correspond(t.titre, t.description)).map((t) => ['#taches', marquer(t.titre), extrait(t.description)])],
