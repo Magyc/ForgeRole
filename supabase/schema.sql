@@ -6299,3 +6299,105 @@ $$;
 drop trigger if exists discord_document_demande on public.documents_demandes;
 create trigger discord_document_demande after insert on public.documents_demandes
   for each row execute function public.discord_document_demande();
+
+-- =====================================================================
+--  Retrait d'un inscrit par l'orga, et alerte quand quelqu'un quitte le GN
+-- =====================================================================
+-- Un ORGA+ (ou un ORGA chargé des inscriptions) retire un joueur ou un PNJ, avec un motif envoyé à la personne.
+-- La fiche de perso, le BG et la fiche secrète sont gardés (s'il revient) ou effacés au choix.
+-- La suppression de la participation est notée au journal par le déclencheur habituel ; les rôles Discord suivent.
+create or replace function public.retirer_du_gn(g uuid, u uuid, motif text, effacer_fiche boolean default false)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  p public.participations;
+  nom_gn text := (select nom from public.gns where id = g);
+  qui text := (select trim(coalesce(prenom, '') || ' ' || coalesce(nom, '')) from public.profiles where id = u);
+  attente int := 0;
+begin
+  if not public.a_droit(g, 'inscriptions') then
+    raise exception 'Réservé aux ORGA+ et aux ORGA chargés des inscriptions';
+  end if;
+  if public.gn_clos(g) then
+    raise exception 'Ce GN est terminé : les inscriptions ne changent plus';
+  end if;
+  motif := nullif(trim(coalesce(motif, '')), '');
+  if motif is null then
+    raise exception 'Indiquez le motif du retrait : il est envoyé à la personne';
+  end if;
+  select * into p from public.participations where gn_id = g and user_id = u;
+  if p.user_id is null then
+    raise exception 'Cette personne n''est pas inscrite à ce GN';
+  end if;
+  if p.role not in ('joueur', 'pnj') then
+    raise exception 'Pour un membre de l''équipe orga, retirez-le d''abord de l''équipe';
+  end if;
+  if u = auth.uid() then
+    raise exception 'Pour vous retirer vous-même, utilisez « Quitter le GN » dans Mon inscription';
+  end if;
+  perform set_config('forge.retrait_orga', 'ok', true);
+  delete from public.participations where gn_id = g and user_id = u;
+  perform set_config('forge.retrait_orga', '', true);
+  if effacer_fiche then
+    delete from public.bg_fichiers where gn_id = g and joueur_id = u;  -- les fichiers partent avec (déclencheur fichier_bg)
+    delete from public.secrets_mj where gn_id = g and joueur_id = u;
+    delete from public.personnages where gn_id = g and joueur_id = u;
+    delete from public.fiches_pnj where gn_id = g and user_id = u;
+  end if;
+  perform public.ajouter_courriel(u, public.email_de(u), left('[' || nom_gn || '] Votre inscription est annulée', 200),
+    'Bonjour,' || chr(10) || chr(10) || 'L''équipe orga de ' || nom_gn || ' a annulé votre inscription.' || chr(10) || chr(10)
+    || 'Motif : ' || motif || chr(10) || chr(10)
+    || 'Pour toute question, écrivez à l''équipe orga depuis la page du GN ou via le formulaire de contact de ForgeRôle.',
+    'retrait_gn', null, null);
+  perform public.discord_mp(g, u, 'retrait', jsonb_build_object('motif', left(motif, 500)));
+  if not p.liste_attente then
+    select count(*) into attente from public.participations where gn_id = g and liste_attente and role = p.role;
+  end if;
+  return jsonb_build_object('nom', qui, 'role', p.role, 'liste_attente', attente);
+end;
+$$;
+revoke execute on function public.retirer_du_gn(uuid, uuid, text, boolean) from public, anon;
+grant execute on function public.retirer_du_gn(uuid, uuid, text, boolean) to authenticated;
+
+-- Quelqu'un quitte le GN de lui-même (ou supprime son compte) : e-mail aux ORGA+ et aux ORGA chargés des inscriptions,
+-- et alerte dans le salon orga Discord s'il y en a un
+create or replace function public.prevenir_depart()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  nom_gn text;
+  qui text := coalesce(nullif((select trim(coalesce(prenom, '') || ' ' || coalesce(nom, '')) from public.profiles where id = old.user_id), ''), 'Un participant');
+  attente int := 0;
+  role_fr text := case old.role when 'pnj' then 'PNJ' else 'joueur' end;
+  r record;
+begin
+  if old.role not in ('joueur', 'pnj') or auth.uid() is distinct from old.user_id
+     or coalesce(current_setting('forge.retrait_orga', true), '') = 'ok' then
+    return null;
+  end if;
+  select nom into nom_gn from public.gns where id = old.gn_id and statut <> 'archive' and desactive_le is null;
+  if nom_gn is null then
+    return null;  -- GN supprimé, terminé ou désactivé : personne à prévenir
+  end if;
+  if not old.liste_attente then
+    select count(*) into attente from public.participations where gn_id = old.gn_id and liste_attente and role = old.role;
+  end if;
+  for r in
+    select pa.user_id from public.participations pa
+    where pa.gn_id = old.gn_id and (pa.role = 'mjplus' or (pa.role = 'mj' and coalesce((pa.droits ->> 'inscriptions')::boolean, false)))
+  loop
+    perform public.ajouter_courriel(r.user_id, public.email_de(r.user_id), left('[' || nom_gn || '] ' || qui || ' a quitté le GN', 200),
+      qui || ' (' || role_fr || case when old.liste_attente then ', en liste d''attente' else '' end || ') s''est désinscrit(e) de ' || nom_gn || '.'
+      || case when attente > 0 then chr(10) || chr(10) || 'Une place se libère : ' || attente || ' personne(s) attendent en liste d''attente.' else '' end
+      || chr(10) || chr(10) || 'Sa fiche de perso et son BG restent enregistrés mais ne sont plus visibles.',
+      'depart_gn', public.lien_gn(old.gn_id, case when attente > 0 then 'attente' else 'accueil' end), 'Voir sur ForgeRôle');
+  end loop;
+  perform public.discord_alerte_orga(old.gn_id, jsonb_build_object('sujet', 'depart', 'nom', qui || ' (' || role_fr || ')', 'attente', attente));
+  return null;
+end;
+$$;
+revoke execute on function public.prevenir_depart() from public, anon, authenticated;
+drop trigger if exists prevenir_depart on public.participations;
+create trigger prevenir_depart after delete on public.participations for each row execute function public.prevenir_depart();

@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=81';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=81';
+import { erreurMotDePasse } from './motdepasse.js?v=82';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=82';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -338,6 +338,9 @@ export async function create(url, key, { r2 = '' } = {}) {
     async saveCodeInvitation(code) {
       if (code) check(await sb.from('gn_codes').upsert({ gn_id: G(), code }, { onConflict: 'gn_id' }));
       else check(await sb.from('gn_codes').delete().eq('gn_id', G()));
+    },
+    async retirerDuGn(userId, motif, effacerFiche = false) {
+      return check(await sb.rpc('retirer_du_gn', { g: G(), u: userId, motif, effacer_fiche: effacerFiche }));
     },
     async quitterGn() {
       check(await sb.from('participations').delete().eq('gn_id', G()).eq('user_id', await uid()));

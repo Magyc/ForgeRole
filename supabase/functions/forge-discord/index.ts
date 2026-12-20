@@ -603,6 +603,7 @@ async function traiter(t: any, finAvant: number) {
         document_demande: { title: '📎 Document à envoyer', description: `L'équipe orga vous demande un document : ${nom}.${t.donnees.echeance ? `\nÀ envoyer avant le ${dateFr(t.donnees.echeance)}.` : ''}`, url: `${lien}#envois` },
         fiche: { title: '✅ Fiche de personnage validée', description: `Votre fiche ${nom} est validée par l'équipe orga.`, url: `${lien}#personnage` },
         bg: { title: '📜 Votre BG est disponible', description: `Votre BG ${nom} est prêt à lire dans votre espace.`, url: `${lien}#bg` },
+        retrait: { title: '🚪 Inscription annulée', description: `L'équipe orga de ${d.gns.nom} a annulé votre inscription.${t.donnees.motif ? `\nMotif : ${court(t.donnees.motif, 500)}` : ''}`, url: `${site}/gn.html?g=${encodeURIComponent(d.gns.slug)}` },
         document: { title: '⚠️ Document refusé', description: `Votre document ${nom} a été refusé par l'équipe orga.${t.donnees.motif ? `\nMotif : ${court(t.donnees.motif, 500)}` : ''}\nVous pouvez en déposer un nouveau.`, url: `${lien}#envois` },
       };
       const e = m[t.donnees.sujet];
@@ -620,6 +621,7 @@ async function traiter(t: any, finAvant: number) {
         fiche: { title: '📝 Fiche à valider', description: nom || 'Personnage sans nom', url: `${lien}#joueurs` },
         document: { title: '📎 Document reçu', description: nom || 'Document', url: `${lien}#documents-recus` },
         question: { title: '❓ Nouvelle question d\'un joueur', description: nom || 'Sans sujet', url: `${lien}#questions-orga` },
+        depart: { title: '🚪 Désinscription', description: `${nom || 'Un participant'} a quitté le GN.${Number(t.donnees.attente) > 0 ? `\nUne place se libère : ${t.donnees.attente} personne(s) en liste d'attente.` : ''}`, url: `${lien}#${Number(t.donnees.attente) > 0 ? 'attente' : 'joueurs'}` },
       };
       const e = m[t.donnees.sujet];
       if (e) await poster(d.salon_orga, { embeds: [{ ...e, color: couleur(d.gns.accent), footer: { text: d.gns.nom } }] });

@@ -978,10 +978,10 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .etapes-avancement .coche { width: 1.1rem; flex: none; text-align: center; }
 .etapes-avancement li.fait .coche { color: var(--ok, #3c9a5f); }
 .etapes-avancement small { display: block; }
-details.gn-pret > summary { cursor: pointer; list-style: none; }
-details.gn-pret > summary::-webkit-details-marker { display: none; }
-details.gn-pret > summary h2 { display: inline; }
-details.gn-pret > summary::after { content: ' ▾'; color: var(--texte-doux, #888); }
-details.gn-pret[open] > summary::after { content: ' ▴'; }
-details.gn-pret > summary + * { margin-top: .6rem; }
+:is(details.gn-pret, details.zone-danger) > summary { cursor: pointer; list-style: none; }
+:is(details.gn-pret, details.zone-danger) > summary::-webkit-details-marker { display: none; }
+:is(details.gn-pret, details.zone-danger) > summary h2 { display: inline; }
+:is(details.gn-pret, details.zone-danger) > summary::after { content: ' ▾'; color: var(--texte-doux, #888); }
+:is(details.gn-pret, details.zone-danger)[open] > summary::after { content: ' ▴'; }
+:is(details.gn-pret, details.zone-danger) > summary + * { margin-top: .6rem; }
 .a-traiter-relance { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .3rem; }

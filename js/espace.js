@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=81';
+import { getApi } from './api.js?v=82';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,14 +8,14 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=81';
-import { creerOutils } from './outils.js?v=81';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=81';
-import { creerZip } from './zip.js?v=81';
-import { creerSecurite } from './securite.js?v=81';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=81';
-import { creerInscriptions } from './inscriptions.js?v=81';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=81';
+} from './ui.js?v=82';
+import { creerOutils } from './outils.js?v=82';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=82';
+import { creerZip } from './zip.js?v=82';
+import { creerSecurite } from './securite.js?v=82';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=82';
+import { creerInscriptions } from './inscriptions.js?v=82';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=82';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -1893,9 +1893,36 @@ async function vueFicheJoueur(id) {
       </form>
     </section>` : ''}
 
-    ${estSuperAdmin() ? `<p><a href="#comptes/${encodeURIComponent(p.email || nomComplet(p))}">Gérer ce compte dans l'administration (rôle, suppression…)</a></p>` : ''}`;
+    ${estSuperAdmin() ? `<p><a href="#comptes/${encodeURIComponent(p.email || nomComplet(p))}">Gérer ce compte dans l'administration (rôle, suppression…)</a></p>` : ''}
+    ${aDroit('inscriptions') && ['joueur', 'pnj'].includes(p.role) && gnCourant?.statut !== 'archive' && p.id !== moi().id ? `<details class="carte zone-danger">
+      <summary><h2>Retirer du GN</h2></summary>
+      <form id="form-retrait" class="formulaire">
+        <p class="aide">${esc(nomComplet(p))} ne sera plus inscrit(e) à ${esc(gnCourant.nom)} et recevra un e-mail avec le motif. Ses groupes, ses ORGA référents et ses documents envoyés sont retirés ; ses rôles Discord du GN aussi. Le retrait est noté au journal.</p>
+        <div class="champ"><label for="r-motif">Motif (envoyé à la personne)</label><textarea id="r-motif" name="motif" rows="3" required maxlength="1000" placeholder="Ex. : inscription non finalisée malgré nos relances, paiement non reçu…"></textarea></div>
+        <fieldset class="champ"><legend>Sa fiche de perso et son BG</legend>
+          <label class="case"><input type="radio" name="fiche" value="garder" checked> Les garder (retrouvés s'il ou elle se réinscrit)</label>
+          <label class="case"><input type="radio" name="fiche" value="effacer"> Les effacer définitivement (fiche, BG, fiche secrète, fiche PNJ)</label>
+        </fieldset>
+        <div class="actions"><button class="bouton bouton-danger" type="submit">Retirer ${esc(nomComplet(p))} du GN</button></div>
+      </form>
+    </details>` : ''}`;
 
   const recharger = () => vueFicheJoueur(id);
+  const formRetrait = document.getElementById('form-retrait');
+  if (formRetrait) {
+    formRetrait.onsubmit = (e) => {
+      e.preventDefault();
+      const motif = formRetrait.motif.value.trim();
+      const effacer = formRetrait.fiche.value === 'effacer';
+      if (!motif) { toast('Indiquez le motif du retrait.', 'erreur'); return; }
+      if (!confirm(`Retirer ${nomComplet(p)} de ${gnCourant.nom} ?${effacer ? '\n\nSa fiche de perso et son BG seront effacés définitivement.' : ''}\n\nUn e-mail lui sera envoyé avec le motif.`)) return;
+      action(e.submitter, async () => {
+        const r = await api.retirerDuGn(id, motif, effacer);
+        location.hash = estPnj ? 'pnjs' : 'joueurs';
+        toast(r?.liste_attente ? `${nomComplet(p)} a été retiré(e) du GN. Une place se libère : ${r.liste_attente} personne(s) en liste d'attente.` : `${nomComplet(p)} a été retiré(e) du GN.`);
+      });
+    };
+  }
   const formPnj = document.getElementById('form-fiche-pnj');
   if (formPnj) {
     formPnj.onsubmit = (e) => {
@@ -3209,7 +3236,7 @@ async function vueInscription() {
     </form>
     <section class="carte">
       <h2>Quitter ce GN</h2>
-      <p class="aide">Vous ne serez plus inscrit à ${esc(gnCourant.nom)}. Votre profil et vos autres GN ne changent pas.</p>
+      <p class="aide">Vous ne serez plus inscrit à ${esc(gnCourant.nom)} et l'équipe orga en sera prévenue. Votre profil et vos autres GN ne changent pas.</p>
       <button type="button" class="bouton bouton-danger" id="quitter">Quitter ${esc(gnCourant.nom)}</button>
     </section>`;
   if (mod('tablees')) await inscriptions.monGroupe(document.getElementById('mon-groupe'));

@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=81';
+import { erreurMotDePasse } from './motdepasse.js?v=82';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -1055,6 +1055,24 @@ export function create() {
       db.referents = (db.referents || []).filter((r) => !(r.gn_id === G() && (r.mj_id === uid || r.joueur_id === uid)));
       ecrireDb(db);
       this.choisirGn(null);
+    },
+    // Retrait d'un joueur ou PNJ par l'orga (motif envoyé par e-mail dans la vraie base)
+    async retirerDuGn(uid, motif, effacerFiche = false) {
+      exigerDroit('inscriptions');
+      if (!String(motif || '').trim()) throw new Error('Indiquez le motif du retrait : il est envoyé à la personne');
+      const db = lireDb();
+      const part = participation(db, uid);
+      if (!part) throw new Error('Cette personne n\'est pas inscrite à ce GN');
+      if (!['joueur', 'pnj'].includes(part.role)) throw new Error('Pour un membre de l\'équipe orga, retirez-le d\'abord de l\'équipe');
+      db.participations = db.participations.filter((x) => x !== part);
+      db.referents = (db.referents || []).filter((r) => !(r.gn_id === G() && (r.mj_id === uid || r.joueur_id === uid)));
+      if (effacerFiche) {
+        ['personnages', 'bg_fichiers', 'secrets_mj'].forEach((t) => { db[t] = (db[t] || []).filter((x) => !(x.gn_id === G() && x.joueur_id === uid)); });
+        db.fiches_pnj = (db.fiches_pnj || []).filter((x) => !(x.gn_id === G() && x.user_id === uid));
+      }
+      ecrireDb(db);
+      const attente = part.liste_attente ? 0 : db.participations.filter((x) => x.gn_id === G() && x.liste_attente && x.role === part.role).length;
+      return { role: part.role, liste_attente: attente };
     },
     // Droit à l'image (comme regler_droit_image) : un refus sort aussi du trombinoscope
     async setDroitImage(choix) {
@@ -2960,7 +2978,7 @@ export function create() {
   const ECRITURES = ['saveMaParticipation', 'validerInscription', 'setReferents', 'saveFichePnj', 'savePersonnage', 'validerPerso',
     'deverrouillerPerso', 'uploadBg', 'deleteBg', 'validerBg', 'saveArchetype', 'deleteArchetype', 'saveCompetence', 'deleteCompetence',
     'saveSecret', 'saveGroupe', 'deleteGroupe', 'ajouterMembresGroupe', 'retirerMembreGroupe', 'uploadMjFichier', 'deleteMjFichier', 'saveTache', 'deleteTache', 'cocherTache', 'saveEquipe', 'deleteEquipe',
-    'uploadDocument', 'deleteDocument', 'createAnnonce', 'deleteAnnonce', 'importerPerso', 'quitterGn',
+    'uploadDocument', 'deleteDocument', 'createAnnonce', 'deleteAnnonce', 'importerPerso', 'quitterGn', 'retirerDuGn',
     'saveDocumentDemande', 'deleteDocumentDemande', 'deposerDocumentRecu', 'traiterDocumentRecu', 'deleteDocumentRecu'];
   ECRITURES.forEach((nom) => {
     const f = api[nom];
