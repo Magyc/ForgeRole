@@ -164,7 +164,9 @@ create or replace function public.is_super_admin()
 returns boolean
 language sql stable security definer set search_path = public
 as $$
-  select coalesce((select super_admin from public.profiles where id = auth.uid()), false);
+  -- lot W : les droits d'admin ForgeRôle ne valent qu'avec une session ouverte par la double authentification (aal2)
+  select coalesce((select super_admin from public.profiles where id = auth.uid()), false)
+     and coalesce(auth.jwt() ->> 'aal', '') = 'aal2';
 $$;
 
 -- Rôle de la personne connectée dans un GN (null si elle n'y participe pas,
@@ -1224,10 +1226,15 @@ begin
       when 'supprimer' then public.a_droit(d1, 'suppression') or (split_part(chemin, '/', 1) = 'forge' and public.is_super_admin())
         or (split_part(chemin, '/', 2) = 'vitrines' and split_part(chemin, '/', 1) = 'forge' and public.gere_vitrine(public.dossier_uuid(chemin, 3))) end
     -- <GN>/groupes/… : documents ciblés sur des groupes (lot P), lus aussi par les membres visés
-    when 'mj' then case op
+    -- <GN>/envois/<personne>/… (lot W) : documents déposés par un inscrit, lus par lui et les orgas chargés des inscriptions
+    when 'mj' then case when split_part(chemin, '/', 2) = 'envois' then case op
+      when 'lire' then public.dossier_uuid(chemin, 3) = auth.uid() or public.a_droit(d1, 'inscriptions')
+      when 'ecrire' then public.dossier_uuid(chemin, 3) = auth.uid() and public.participe(d1, auth.uid()) and public.module_actif(d1, 'envois')
+      when 'supprimer' then public.dossier_uuid(chemin, 3) = auth.uid() or public.a_droit(d1, 'inscriptions') end
+    else case op
       when 'lire' then public.is_staff(d1) or (split_part(chemin, '/', 2) = 'groupes' and public.document_groupe_lisible(chemin))
       when 'ecrire' then public.is_staff(d1)
-      when 'supprimer' then public.a_droit(d1, 'suppression') end
+      when 'supprimer' then public.a_droit(d1, 'suppression') end end
     when 'photos' then case op
       when 'lire' then public.voit_profil(d1) or public.photo_trombi(d1)
       when 'ecrire' then public.voit_coordonnees(d1)
@@ -1575,7 +1582,9 @@ begin
     -- lot N : signalements bien-être
     || jsonb_build_object('signalements_effaces', public.nettoyage_signalements())
     -- lot O : invitations des imports de joueurs
-    || jsonb_build_object('invitations_effacees', public.nettoyage_invitations());
+    || jsonb_build_object('invitations_effacees', public.nettoyage_invitations())
+    -- lot W : documents déposés par les inscrits
+    || jsonb_build_object('documents_effaces', public.nettoyage_documents_recus());
 end;
 $$;
 revoke execute on function public.entretien_quotidien() from public, anon;
@@ -5171,3 +5180,214 @@ update public.gns g set modules = coalesce(g.modules, '{}'::jsonb) || '{"attente
 update public.gns g set modules = coalesce(g.modules, '{}'::jsonb) || '{"tablees": true}'::jsonb
   where g.modules ->> 'tablees' is null
     and exists (select 1 from public.tablees t where t.gn_id = g.id);
+
+
+-- =====================================================================
+-- ===== Lot W : documents demandés aux participants (module « envois »)
+-- =====================================================================
+-- L'ORGA+ (ou un ORGA chargé des inscriptions) dit quels documents il attend :
+-- autorisation parentale, certificat médical, photo… Chaque inscrit dépose le sien ;
+-- l'orga le marque « validé » ou le refuse avec un motif (le joueur est prévenu par e-mail).
+-- Fichiers : bucket privé « mj », chemin <GN>/envois/<personne>/<fichier>, lus seulement
+-- par la personne et par les orgas qui ont le droit « inscriptions ». Effacés 3 mois après le GN.
+create table if not exists public.documents_demandes (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  titre text not null check (char_length(btrim(titre)) between 1 and 120),
+  consigne text check (char_length(consigne) <= 2000),
+  -- qui doit l'envoyer : joueurs, PNJ, tous les inscrits, ou seulement les mineurs le jour du jeu
+  pour text not null default 'joueurs' check (pour in ('joueurs', 'pnj', 'tous', 'mineurs')),
+  obligatoire boolean not null default true,
+  echeance date,
+  ordre int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists documents_demandes_gn on public.documents_demandes(gn_id);
+
+create table if not exists public.documents_recus (
+  id uuid primary key default gen_random_uuid(),
+  demande_id uuid not null references public.documents_demandes(id) on delete cascade,
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  nom text not null check (char_length(nom) <= 200),
+  chemin text not null,
+  statut text not null default 'recu' check (statut in ('recu', 'valide', 'refuse')),
+  motif text check (char_length(motif) <= 1000),
+  depose_le timestamptz not null default now(),
+  traite_le timestamptz,
+  traite_par uuid references public.profiles(id) on delete set null,
+  unique (demande_id, user_id)
+);
+create index if not exists documents_recus_gn on public.documents_recus(gn_id);
+
+-- Dépôt par la personne elle-même ; traitement (statut, motif) par un orga chargé des inscriptions
+create or replace function public.protege_document_recu()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  orga boolean := public.a_droit(new.gn_id, 'inscriptions');
+begin
+  if pg_trigger_depth() > 1 or auth.uid() is null then
+    return new;
+  end if;
+  if not exists (select 1 from public.documents_demandes where id = new.demande_id and gn_id = new.gn_id) then
+    raise exception 'Document demandé introuvable dans ce GN';
+  end if;
+  if new.chemin not like new.gn_id::text || '/envois/' || new.user_id::text || '/%' then
+    raise exception 'Emplacement de fichier invalide';
+  end if;
+  if tg_op = 'INSERT' or new.chemin is distinct from old.chemin then
+    -- nouveau fichier : seulement par la personne, et il repart à vérifier
+    if new.user_id <> auth.uid() then
+      raise exception 'Seule la personne concernée dépose son document';
+    end if;
+    if tg_op = 'UPDATE' and old.statut = 'valide' then
+      raise exception 'Ce document est déjà validé par l’orga : demandez-lui avant de le remplacer';
+    end if;
+    new.statut := 'recu';
+    new.motif := null;
+    new.traite_le := null;
+    new.traite_par := null;
+    new.depose_le := now();
+    return new;
+  end if;
+  -- changement de statut : réservé aux orgas
+  if new.statut is distinct from old.statut or new.motif is distinct from old.motif then
+    if not orga then
+      raise exception 'Réservé aux orgas chargés des inscriptions';
+    end if;
+    if new.statut = 'refuse' and nullif(btrim(coalesce(new.motif, '')), '') is null then
+      raise exception 'Indiquez au joueur pourquoi le document est refusé';
+    end if;
+    if new.statut <> 'refuse' then
+      new.motif := null;
+    end if;
+    new.traite_le := case when new.statut = 'recu' then null else now() end;
+    new.traite_par := case when new.statut = 'recu' then null else auth.uid() end;
+  end if;
+  new.user_id := old.user_id;
+  new.gn_id := old.gn_id;
+  new.demande_id := old.demande_id;
+  new.depose_le := old.depose_le;
+  return new;
+end;
+$$;
+drop trigger if exists protege_document_recu on public.documents_recus;
+create trigger protege_document_recu before insert or update on public.documents_recus for each row execute function public.protege_document_recu();
+
+-- Document refusé : la personne est prévenue par e-mail, avec le motif
+create or replace function public.prevenir_document_refuse()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t text;
+  n text;
+begin
+  if new.statut = 'refuse' and old.statut is distinct from 'refuse' then
+    select d.titre, g.nom into t, n from public.documents_demandes d join public.gns g on g.id = d.gn_id where d.id = new.demande_id;
+    perform public.ajouter_courriel(new.user_id, public.email_de(new.user_id),
+      'Document à renvoyer : ' || t,
+      'L’équipe orga de ' || n || ' n’a pas pu accepter votre document « ' || t || ' ».' || E'\n\n' ||
+      'Motif : ' || new.motif || E'\n\n' || 'Vous pouvez en déposer un nouveau depuis votre espace.',
+      'document_refuse', public.lien_gn(new.gn_id, 'envois'), 'Envoyer un nouveau document');
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function public.prevenir_document_refuse() from public, anon, authenticated;
+drop trigger if exists prevenir_document_refuse on public.documents_recus;
+create trigger prevenir_document_refuse after update on public.documents_recus for each row execute function public.prevenir_document_refuse();
+
+-- Le fichier part avec la ligne (ou quand il est remplacé)
+drop trigger if exists fichier_document_recu on public.documents_recus;
+create trigger fichier_document_recu after delete or update of chemin on public.documents_recus
+  for each row execute function public.noter_fichier_supprime('mj', 'chemin');
+
+-- Quelqu'un quitte le GN : ses documents partent avec lui
+create or replace function public.retrait_documents_recus()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  delete from public.documents_recus where gn_id = old.gn_id and user_id = old.user_id;
+  return null;
+end;
+$$;
+drop trigger if exists retrait_documents_recus on public.participations;
+create trigger retrait_documents_recus after delete on public.participations for each row execute function public.retrait_documents_recus();
+
+alter table public.documents_demandes enable row level security;
+alter table public.documents_recus enable row level security;
+drop policy if exists "documents_demandes: lecture" on public.documents_demandes;
+drop policy if exists "documents_demandes: gestion" on public.documents_demandes;
+create policy "documents_demandes: lecture" on public.documents_demandes for select
+  using (public.is_staff(gn_id) or (public.is_membre(gn_id) and public.module_actif(gn_id, 'envois')));
+create policy "documents_demandes: gestion" on public.documents_demandes for all
+  using (public.a_droit(gn_id, 'inscriptions')) with check (public.a_droit(gn_id, 'inscriptions'));
+
+drop policy if exists "documents_recus: lecture" on public.documents_recus;
+drop policy if exists "documents_recus: depot" on public.documents_recus;
+drop policy if exists "documents_recus: maj" on public.documents_recus;
+drop policy if exists "documents_recus: retrait" on public.documents_recus;
+create policy "documents_recus: lecture" on public.documents_recus for select
+  using (user_id = auth.uid() or public.a_droit(gn_id, 'inscriptions'));
+create policy "documents_recus: depot" on public.documents_recus for insert
+  with check (user_id = auth.uid() and public.participe(gn_id, auth.uid()) and public.module_actif(gn_id, 'envois'));
+create policy "documents_recus: maj" on public.documents_recus for update
+  using (user_id = auth.uid() or public.a_droit(gn_id, 'inscriptions'));
+create policy "documents_recus: retrait" on public.documents_recus for delete
+  using ((user_id = auth.uid() and statut <> 'valide') or public.a_droit(gn_id, 'inscriptions'));
+
+do $$
+declare t text;
+begin
+  foreach t in array array['documents_demandes', 'documents_recus'] loop
+    execute format('drop trigger if exists lecture_seule on public.%I', t);
+    execute format('create trigger lecture_seule before insert or update or delete on public.%I for each row execute function public.bloquer_si_clos()', t);
+    execute format('drop trigger if exists journal on public.%I', t);
+    execute format('create trigger journal after insert or update or delete on public.%I for each row execute function public.journaliser()', t);
+  end loop;
+end $$;
+
+-- Effacés 3 mois après la fin du GN (comme les infos de santé) : ils ne servent qu'à l'organiser
+create or replace function public.nettoyage_documents_recus()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  n int;
+begin
+  delete from public.documents_recus r using public.gns g
+  where g.id = r.gn_id and coalesce(g.date_fin, g.date_debut) is not null
+    and coalesce(g.date_fin, g.date_debut) < current_date - interval '3 months';
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+revoke execute on function public.nettoyage_documents_recus() from public, anon, authenticated;
+-- ===== fin du lot W (documents)
+
+-- ---------- Lot W : vérifier son mot de passe avant une action définitive ----------
+-- (sans rouvrir de session, qui ferait perdre la double authentification)
+create or replace function public.verifier_mot_de_passe(mdp text)
+returns boolean
+language plpgsql security definer set search_path = public, extensions
+as $$
+declare
+  h text;
+begin
+  if auth.uid() is null then
+    return false;
+  end if;
+  select encrypted_password into h from auth.users where id = auth.uid();
+  if h is null or mdp is null then
+    return false;
+  end if;
+  perform pg_sleep(0.3); -- freine les essais en rafale
+  return h = crypt(mdp, h);
+end;
+$$;
+revoke execute on function public.verifier_mot_de_passe(text) from public, anon;
+grant execute on function public.verifier_mot_de_passe(text) to authenticated;

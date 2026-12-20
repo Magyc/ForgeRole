@@ -16,7 +16,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=78">
+  <link rel="stylesheet" href="css/style.css?v=79">
 </head>
 <body class="fond-connexion">
   <main class="carte-connexion">
@@ -45,6 +45,14 @@
       <button class="bouton" type="submit">Créer mon compte</button>
     </form>
 
+    <form id="form-code" class="formulaire" hidden>
+      <p>Votre compte est protégé par la double authentification. Ouvrez votre application d'authentification et tapez le code à 6 chiffres affiché pour ForgeRôle.</p>
+      <div class="champ"><label for="code-mfa">Code</label><input id="code-mfa" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></div>
+      <button class="bouton" type="submit">Valider</button>
+      <button class="lien" type="button" id="code-annuler">Se déconnecter</button>
+      <p class="aide">Téléphone perdu ? Écrivez-nous depuis la page <a href="contact.html?motif=technique">Contact</a> avec l'adresse de votre compte : nous vérifierons qu'il s'agit bien de vous avant de retirer la protection.</p>
+    </form>
+
     <form id="form-nouveau" class="formulaire" hidden>
       <p>Choisissez votre nouveau mot de passe.</p>
       <div class="champ"><label for="n-mdp">Nouveau mot de passe</label><input id="n-mdp" name="password" type="password" minlength="10" autocomplete="new-password" required></div>
@@ -58,6 +66,6 @@
     </div>
   </main>
   <footer class="pied"><a href="index.html">ForgeRôle</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
-  <script type="module" src="js/connexion.js?v=78"></script>
+  <script type="module" src="js/connexion.js?v=79"></script>
 </body>
 </html>

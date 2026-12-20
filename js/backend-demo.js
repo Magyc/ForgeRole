@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=78';
+import { erreurMotDePasse } from './motdepasse.js?v=79';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -945,6 +945,14 @@ export function create() {
       if (u) u.password = password;
       ecrireDb(db);
     },
+    // Double authentification : réservée au vrai site (la démo n'a pas de serveur d'authentification)
+    async mfaEtat() {
+      return { actuel: 'aal1', requis: 'aal1', facteurs: [], indisponible: true };
+    },
+    async mfaCommencer() { throw new Error('La double authentification n\'existe pas en démo.'); },
+    async mfaConfirmer() { throw new Error('La double authentification n\'existe pas en démo.'); },
+    async mfaValiderConnexion() {},
+    async mfaRetirer() {},
     // Redemande le mot de passe avant une action définitive
     async verifierMotDePasse(password) {
       const u = lireDb().users.find((x) => x.id === moiBrut()?.id);
@@ -2655,6 +2663,71 @@ export function create() {
       if (remis) db.dotations_remises.push({ gn_id: G(), user_id: userId, remis_le: maintenant(), remis_par: moi().id });
       ecrireDb(db);
     },
+    // Lot W : documents demandés aux inscrits (module « envois »)
+    async listDocumentsDemandes() {
+      exigerMembre();
+      const db = lireDb();
+      if (niveau() < 1 && !moduleActif(db, 'envois')) return [];
+      return copie((db.documents_demandes || []).filter(duGn)).sort((a, b) => (a.ordre - b.ordre) || a.created_at.localeCompare(b.created_at));
+    },
+    async saveDocumentDemande({ id: did, ...d }) {
+      exigerDroit('inscriptions');
+      const db = lireDb();
+      db.documents_demandes ||= [];
+      const champs = {};
+      ['titre', 'consigne', 'pour', 'obligatoire', 'echeance', 'ordre'].forEach((k) => { if (k in d) champs[k] = d[k]; });
+      if ('titre' in champs && !String(champs.titre).trim()) throw new Error('Donnez un titre au document.');
+      if (did) Object.assign(db.documents_demandes.find((x) => x.id === did && duGn(x)), champs);
+      else db.documents_demandes.push({ pour: 'joueurs', obligatoire: true, ordre: 0, echeance: null, consigne: '', ...champs, id: id(), gn_id: G(), created_at: maintenant() });
+      ecrireDb(db);
+    },
+    async deleteDocumentDemande(did) {
+      exigerDroit('inscriptions');
+      const db = lireDb();
+      db.documents_demandes = (db.documents_demandes || []).filter((x) => !(x.id === did && duGn(x)));
+      db.documents_recus = (db.documents_recus || []).filter((x) => x.demande_id !== did);
+      ecrireDb(db);
+    },
+    async listDocumentsRecus() {
+      exigerMembre();
+      const db = lireDb();
+      return copie((db.documents_recus || []).filter((r) => duGn(r) && (r.user_id === moi().id || aDroit('inscriptions'))))
+        .sort((a, b) => b.depose_le.localeCompare(a.depose_le));
+    },
+    async deposerDocumentRecu(demandeId, file, existant) {
+      exigerMembre();
+      const db0 = lireDb();
+      if (!moduleActif(db0, 'envois')) throw new Error('Le dépôt de documents n\'est pas activé pour ce GN.');
+      if (existant?.statut === 'valide') throw new Error('Ce document est déjà validé par l’orga : demandez-lui avant de le remplacer.');
+      const url = await lireFichier(file);
+      const db = lireDb();
+      db.documents_recus ||= [];
+      const ligne = { nom: file.name, chemin: url, url, statut: 'recu', motif: null, traite_le: null, traite_par: null, depose_le: maintenant() };
+      const ex = db.documents_recus.find((x) => x.demande_id === demandeId && x.user_id === moi().id && duGn(x));
+      if (ex) Object.assign(ex, ligne);
+      else db.documents_recus.push({ ...ligne, id: id(), demande_id: demandeId, gn_id: G(), user_id: moi().id });
+      ecrireDb(db);
+    },
+    async traiterDocumentRecu(rid, statut, motif = null) {
+      exigerDroit('inscriptions');
+      if (statut === 'refuse' && !String(motif || '').trim()) throw new Error('Indiquez au joueur pourquoi le document est refusé.');
+      const db = lireDb();
+      const r = (db.documents_recus || []).find((x) => x.id === rid && duGn(x));
+      if (!r) throw new Error('Document introuvable.');
+      Object.assign(r, { statut, motif: statut === 'refuse' ? motif : null, traite_le: statut === 'recu' ? null : maintenant(), traite_par: statut === 'recu' ? null : moi().id });
+      ecrireDb(db);
+    },
+    async deleteDocumentRecu(rid) {
+      const db = lireDb();
+      const r = (db.documents_recus || []).find((x) => x.id === rid && duGn(x));
+      if (!r || !((r.user_id === moi()?.id && r.statut !== 'valide') || aDroit('inscriptions'))) throw new Error('Accès refusé.');
+      db.documents_recus = db.documents_recus.filter((x) => x !== r);
+      ecrireDb(db);
+    },
+    async documentRecuUrl(item) {
+      if (!(item.user_id === moi()?.id || aDroit('inscriptions'))) throw new Error('Accès refusé.');
+      return item.url;
+    },
     // Logistique
     async getMaLogistique() {
       return copie((lireDb().logistique || []).find((y) => duGn(y) && y.user_id === moi()?.id) || null);
@@ -2853,7 +2926,8 @@ export function create() {
   const ECRITURES = ['saveMaParticipation', 'validerInscription', 'setReferents', 'saveFichePnj', 'savePersonnage', 'validerPerso',
     'deverrouillerPerso', 'uploadBg', 'deleteBg', 'validerBg', 'saveArchetype', 'deleteArchetype', 'saveCompetence', 'deleteCompetence',
     'saveSecret', 'saveGroupe', 'deleteGroupe', 'ajouterMembresGroupe', 'retirerMembreGroupe', 'uploadMjFichier', 'deleteMjFichier', 'saveTache', 'deleteTache', 'cocherTache', 'saveEquipe', 'deleteEquipe',
-    'uploadDocument', 'deleteDocument', 'createAnnonce', 'deleteAnnonce', 'importerPerso', 'quitterGn'];
+    'uploadDocument', 'deleteDocument', 'createAnnonce', 'deleteAnnonce', 'importerPerso', 'quitterGn',
+    'saveDocumentDemande', 'deleteDocumentDemande', 'deposerDocumentRecu', 'traiterDocumentRecu', 'deleteDocumentRecu'];
   ECRITURES.forEach((nom) => {
     const f = api[nom];
     api[nom] = function (...args) {

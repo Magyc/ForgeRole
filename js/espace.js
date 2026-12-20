@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=78';
+import { getApi } from './api.js?v=79';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,14 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=78';
-import { creerOutils } from './outils.js?v=78';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=78';
-import { creerZip } from './zip.js?v=78';
-import { creerSecurite } from './securite.js?v=78';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=78';
-import { creerInscriptions } from './inscriptions.js?v=78';
+} from './ui.js?v=79';
+import { creerOutils } from './outils.js?v=79';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=79';
+import { creerZip } from './zip.js?v=79';
+import { creerSecurite } from './securite.js?v=79';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=79';
+import { creerInscriptions } from './inscriptions.js?v=79';
+import { creerEnvois } from './envois.js?v=79';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -25,7 +26,12 @@ if (!session) await new Promise(() => {}); // redirection vers la connexion en c
 
 async function chargerSession() {
   try {
-    const s = await api.getSession();
+    let s = await api.getSession();
+    // lot W : compte protégé par la double authentification mais session ouverte sans le code → on le demande
+    if (s) {
+      const m = await api.mfaEtat().catch(() => null);
+      if (m && m.requis === 'aal2' && m.actuel !== 'aal2') s = null;
+    }
     // après la connexion, on revient à la page demandée (lien reçu par e-mail par exemple)
     if (!s) location.replace(`connexion.html${location.search || location.hash ? `?retour=${encodeURIComponent(location.search + location.hash)}` : ''}`);
     return s;
@@ -74,6 +80,11 @@ const groupesUi = creerGroupes({
 });
 let nbGroupesVisibles = 0; // un joueur ne voit « Mes groupes » que si le GN a des groupes qu'il peut voir
 // Groupes du GN ouvert (vide si le module est désactivé)
+// Documents demandés aux inscrits (lot W) : dépôt par chacun, vérification par les orgas
+const envoisUi = creerEnvois({
+  api, vue, moi, aDroit, mod: (m) => mod(m), gn: () => gnCourant,
+  participants: async () => { const { joueurs, pnjs } = await chargerTout(); return [...joueurs, ...pnjs]; },
+});
 const groupesDuGn = () => (mod('groupes') ? api.listGroupes().catch(() => []) : Promise.resolve([]));
 
 // ---------------------------------------------------------------------
@@ -119,6 +130,7 @@ const MENU_MJ = [
     ['groupes', 'Groupes et factions', 1],
     ['groupes-amis', 'Groupes d\'amis', 1],
     ['import', 'Importer des joueurs', 2],
+    ['documents-recus', 'Documents reçus', 2],
   ]],
   ['Communication', [
     ['annonces', 'Annonces', 1],
@@ -161,7 +173,8 @@ const VUES = {
   inscription: vueInscription,
   personnage: vuePersonnage,
   bg: vueBg,
-  envois: vueEnvois,
+  envois: envoisUi.vueEnvois,
+  'documents-recus': envoisUi.vueDocumentsOrga,
   joueurs: vueJoueurs,
   joueur: vueFicheJoueur,
   annonces: vueAnnonces,
@@ -204,13 +217,13 @@ const MODULE_VUE = {
   attente: 'attente', competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj',
   liens: 'liens', paiements: 'paiements', logistique: 'logistique', trombi: 'trombi', retour: 'retours', retours: 'retours', souvenir: 'souvenir',
   securite: 'securite', bienetre: 'securite', charte: 'securite', groupes: 'groupes',
-  'groupes-amis': 'tablees', faq: 'faq', dotations: 'dotations', materiel: 'dotations',
+  'groupes-amis': 'tablees', faq: 'faq', dotations: 'dotations', materiel: 'dotations', envois: 'envois', 'documents-recus': 'envois',
 };
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
-const DROIT_VUE = { attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements', import: 'inscriptions', faq: 'questions' };
+const DROIT_VUE = { 'documents-recus': 'inscriptions', attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements', import: 'inscriptions', faq: 'questions' };
 const accesVue = (cle, n = NIVEAU_VUE[cle] || 0) => (cle === 'charte' && referentBienetre) || niveau() >= n || (estMj() && DROIT_VUE[cle] && aDroit(DROIT_VUE[cle]));
-const NIVEAU_VUE = { dotations: 1, 'groupes-amis': 1, import: 2, faq: 2, paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
+const NIVEAU_VUE = { 'documents-recus': 2, dotations: 1, 'groupes-amis': 1, import: 2, faq: 2, paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
 // Pages de la plateforme, hors de tout GN : [vue, libellé, réservé au super admin], par blocs titrés
 const MENU_FORGE = [
   ['Mon compte', [
@@ -452,6 +465,77 @@ async function rafraichirSession() {
   const urls = await api.photoUrls([moi()]).catch(() => ({}));
   document.getElementById('qui').innerHTML = `${avatarHtml(urls[moi().id], nomComplet(moi()))} <span class="qui-nom">${esc(nomComplet(moi()))}${badgeRole(moi().role) ? ' ' + badgeRole(moi().role) : ''}</span>`;
   document.getElementById('qui').title = nomComplet(moi());
+  // lot W : admin ForgeRôle sans double authentification → droits en pause, on le lui dit partout
+  document.getElementById('bandeau-mfa')?.remove();
+  if (moi().super_admin_verrouille) {
+    const b = document.createElement('div');
+    b.id = 'bandeau-mfa';
+    b.className = 'bandeau-mfa';
+    b.innerHTML = 'Vos droits d\'admin ForgeRôle sont en pause : ils demandent la double authentification. <a href="#profil">L\'activer dans Mon profil</a>.';
+    b.querySelector('a').onclick = () => setTimeout(() => document.getElementById('double-auth')?.scrollIntoView({ behavior: 'smooth' }), 500);
+    document.querySelector('.espace-corps').before(b);
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Double authentification (lot W) : application d'authentification (Google Authenticator,
+//  Microsoft Authenticator, Aegis, 2FAS…). Facultative pour tous, exigée pour l'admin ForgeRôle.
+// ---------------------------------------------------------------------
+async function dessinerMfa() {
+  const zone = document.getElementById('zone-mfa');
+  if (!zone) return;
+  const m = await api.mfaEtat().catch(() => ({ indisponible: true, facteurs: [] }));
+  if (m.indisponible) {
+    zone.innerHTML = '<p class="aide">Disponible sur le vrai site seulement (pas en démo).</p>';
+    return;
+  }
+  const actif = m.facteurs.length > 0;
+  const sa = moi().super_admin || moi().super_admin_verrouille;
+  zone.innerHTML = actif ? `
+      <p><span class="badge badge-valide">Activée ✔</span> À chaque connexion, ForgeRôle vous demande aussi le code de votre application d'authentification.</p>
+      <p class="aide">Activée le ${esc(fmtDateCourte(m.facteurs[0].created_at))}.${sa ? ' Elle est obligatoire pour garder vos droits d\'admin ForgeRôle.' : ''}</p>
+      <button type="button" class="bouton bouton-secondaire" id="mfa-retirer">Désactiver</button>`
+    : `
+      <p>Protégez votre compte avec un code à 6 chiffres, donné par une application sur votre téléphone, en plus du mot de passe. ${sa ? '<strong>Obligatoire pour l\'admin ForgeRôle</strong> : sans elle, vos droits d\'administration restent en pause.' : 'Conseillé si vous êtes orga : votre compte donne accès aux infos des joueurs.'}</p>
+      <p class="aide">Il vous faut une application d'authentification gratuite : Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…</p>
+      <button type="button" class="bouton" id="mfa-activer">Activer la double authentification</button>`;
+  document.getElementById('mfa-retirer')?.addEventListener('click', async (e) => {
+    if (sa && !confirm('Sans double authentification, vous perdez vos droits d\'admin ForgeRôle jusqu\'à la réactiver. Continuer ?')) return;
+    const mdp = await demanderMotDePasse('Désactiver la double authentification', 'Retapez votre mot de passe pour confirmer.');
+    if (mdp == null) return;
+    action(e.target, async () => {
+      await api.verifierMotDePasse(mdp);
+      for (const f of m.facteurs) await api.mfaRetirer(f.id);
+      await rafraichirSession();
+      dessinerMenu(location.hash.slice(1).split('/')[0]);
+      await dessinerMfa();
+    }, 'Double authentification désactivée.');
+  });
+  document.getElementById('mfa-activer')?.addEventListener('click', (e) => action(e.target, async () => {
+    const f = await api.mfaCommencer();
+    zone.innerHTML = `
+      <ol class="etapes-mfa">
+        <li>Dans votre application d'authentification, ajoutez un compte en scannant ce QR code :
+          <div class="mfa-qr"><img src="${esc(f.qr)}" alt="QR code à scanner avec l'application d'authentification" width="180" height="180"></div>
+          <p class="aide">Impossible de scanner ? Tapez cette clé dans l'application : <code class="mfa-cle">${esc(f.secret)}</code></p></li>
+        <li><form id="form-mfa" class="formulaire">
+          <div class="champ"><label for="mfa-code">Code à 6 chiffres affiché par l'application</label><input id="mfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>
+          <div class="actions"><button type="button" class="lien" id="mfa-annuler">Annuler</button><button class="bouton" type="submit">Valider et activer</button></div>
+        </form></li>
+      </ol>`;
+    document.getElementById('mfa-annuler').onclick = () => dessinerMfa();
+    const fm = document.getElementById('form-mfa');
+    fm.code.focus();
+    fm.onsubmit = (ev) => {
+      ev.preventDefault();
+      action(ev.submitter, async () => {
+        await api.mfaConfirmer(f.id, fm.code.value);
+        await rafraichirSession();
+        dessinerMenu(location.hash.slice(1).split('/')[0]);
+        await dessinerMfa();
+      }, 'Double authentification activée : gardez votre téléphone à portée de main pour vous connecter.');
+    };
+  }));
 }
 
 // ---------------------------------------------------------------------
@@ -636,6 +720,10 @@ async function vueProfil() {
         <div class="actions"><button class="bouton" type="submit">Changer le mot de passe</button></div>
       </form>
     </section>
+    <section class="carte" id="double-auth">
+      <h2>Double authentification</h2>
+      <div id="zone-mfa"><p class="aide">Chargement…</p></div>
+    </section>
     <section class="carte" id="conservation">
       <h2>Combien de temps vos données sont gardées</h2>
       <ul class="liste-conservation">
@@ -677,6 +765,7 @@ async function vueProfil() {
       location.href = 'index.html';
     }, 'Compte supprimé.');
   };
+  dessinerMfa();
   document.getElementById('export-donnees').onclick = (e) => action(e.target, async () => {
     const donnees = await api.exporterMesDonnees();
     const a = document.createElement('a');
@@ -901,11 +990,6 @@ async function vueBg() {
   brancherBoutonsFichier(vue, bgs, api.bgUrl);
 }
 
-async function vueEnvois() {
-  vue.innerHTML = `
-    <h1>Envoyer un document aux ORGA</h1>
-    <div class="encart encart-discret">Bientôt disponible : vous pourrez déposer ici des documents pour les ORGA (autorisation parentale, photo, certificat…).</div>`;
-}
 
 // ---------------------------------------------------------------------
 //  Vues ORGA

@@ -2,7 +2,7 @@
 // covoiturage, aide au montage et au rangement) et les vues des orgas, prêtes à imprimer :
 // liste d'accueil avec pointage, fiche cuisine, plan de couchage, covoiturage par ville, bénévoles.
 // Chaque question est facultative : l'ORGA+ choisit ce qu'il demande dans les réglages.
-import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement } from './ui.js?v=78';
+import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement } from './ui.js?v=79';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {

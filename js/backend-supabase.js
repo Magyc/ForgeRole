@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=78';
-import { VERSION_TEST } from './config.js?v=78';
+import { erreurMotDePasse } from './motdepasse.js?v=79';
+import { VERSION_TEST } from './config.js?v=79';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -132,6 +132,8 @@ export async function create(url, key, { r2 = '' } = {}) {
   const sb = createClient(url, key);
   const stockage = r2 ? stockageR2(sb, r2) : sb.storage;
   const uid = async () => (await sb.auth.getSession()).data.session?.user.id;
+  // session ouverte avec le code de la double authentification (aal2)
+  const saVerifie = async () => (await sb.auth.mfa.getAuthenticatorAssuranceLevel()).data?.currentLevel === 'aal2';
   // GN courant : choisi après la connexion, gardé dans le navigateur
   let gn = localStorage.getItem(CLE_GN);
   // adresses publiques du logo et de la bannière d'un GN
@@ -184,22 +186,56 @@ export async function create(url, key, { r2 = '' } = {}) {
         gn ? sb.from('participations').select('*').eq('gn_id', gn).eq('user_id', uid).maybeSingle() : { data: null },
         gn ? sb.from('droits_image').select('choix, choisi_le').eq('gn_id', gn).eq('user_id', uid).maybeSingle() : { data: null },
       ]);
-      const profile = fusion(check(p), check(c) || { email: session.user.email }, check(pa), di.error ? null : di.data);
+      const profil = check(p);
+      // lot W : l'admin ForgeRôle n'a ses droits qu'avec la double authentification (comme dans la base)
+      const verrouSa = !!profil?.super_admin && !(await saVerifie());
+      if (verrouSa) profil.super_admin = false;
+      const profile = fusion(profil, check(c) || { email: session.user.email }, check(pa), di.error ? null : di.data);
+      profile.super_admin_verrouille = verrouSa;
       return { user: { id: uid, email: session.user.email }, profile };
     },
-    async signIn(email, password) {
-      check(await sb.auth.signInWithPassword({ email, password }));
+    async signIn(email, password, captchaToken) {
+      check(await sb.auth.signInWithPassword({ email, password, options: captchaToken ? { captchaToken } : undefined }));
     },
-    async signUp(email, password, { lettresForge = false } = {}) {
+    // ----- Double authentification (application d'authentification, lot W) -----
+    // actuel : niveau de la session (aal1 = mot de passe seul, aal2 = avec le code) ; requis : celui du compte
+    async mfaEtat() {
+      const { data: niveau } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      const { data: f } = await sb.auth.mfa.listFactors();
+      return { actuel: niveau?.currentLevel || 'aal1', requis: niveau?.nextLevel || 'aal1', facteurs: (f?.totp || []).filter((x) => x.status === 'verified') };
+    },
+    // Commence l'ajout : renvoie le QR code à scanner et la clé à taper à la main
+    async mfaCommencer() {
+      const { data: f } = await sb.auth.mfa.listFactors();
+      for (const x of (f?.all || []).filter((y) => y.status !== 'verified')) await sb.auth.mfa.unenroll({ factorId: x.id });
+      const data = check(await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'ForgeRôle', friendlyName: `ForgeRôle ${new Date().toISOString().slice(0, 16)}` }));
+      return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+    },
+    async mfaConfirmer(factorId, code) {
+      const r = await sb.auth.mfa.challengeAndVerify({ factorId, code: String(code).replace(/\s/g, '') });
+      if (r.error) throw new Error('Code incorrect ou expiré : tapez le code affiché en ce moment dans l\'application.');
+    },
+    // À la connexion : le code à 6 chiffres de l'application
+    async mfaValiderConnexion(code) {
+      const { data: f } = await sb.auth.mfa.listFactors();
+      const facteur = (f?.totp || []).find((x) => x.status === 'verified');
+      if (!facteur) return;
+      await this.mfaConfirmer(facteur.id, code);
+    },
+    async mfaRetirer(factorId) {
+      check(await sb.auth.mfa.unenroll({ factorId }));
+      await sb.auth.refreshSession();
+    },
+    async signUp(email, password, { lettresForge = false, captchaToken } = {}) {
       const faible = erreurMotDePasse(password);
       if (faible) throw new Error(faible);
       const data = check(await sb.auth.signUp({
-        email, password, options: { emailRedirectTo: pageDuSite('connexion.html'), data: { cgu_acceptees_le: new Date().toISOString(), lettres_forge: !!lettresForge } },
+        email, password, options: { captchaToken, emailRedirectTo: pageDuSite('connexion.html'), data: { cgu_acceptees_le: new Date().toISOString(), lettres_forge: !!lettresForge } },
       }));
       return { needsConfirmation: !data.session };
     },
-    async resetPassword(email) {
-      check(await sb.auth.resetPasswordForEmail(email, { redirectTo: pageDuSite('connexion.html?nouveau=1') }));
+    async resetPassword(email, captchaToken) {
+      check(await sb.auth.resetPasswordForEmail(email, { captchaToken, redirectTo: pageDuSite('connexion.html?nouveau=1') }));
     },
     async updatePassword(password) {
       const faible = erreurMotDePasse(password);
@@ -207,10 +243,10 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.auth.updateUser({ password }));
     },
     // Redemande le mot de passe avant une action définitive (en se reconnectant avec son propre email)
+    // (vérifié par la base, sans rouvrir de session : la double authentification reste acquise)
     async verifierMotDePasse(password) {
-      const { data: { session } } = await sb.auth.getSession();
-      const { error } = await sb.auth.signInWithPassword({ email: session?.user?.email || '', password });
-      if (error) throw new Error('Mot de passe incorrect.');
+      const ok = check(await sb.rpc('verifier_mot_de_passe', { mdp: password }));
+      if (!ok) throw new Error('Mot de passe incorrect.');
     },
     // Supprime son propre compte (refusé si l'on est le seul ORGA+ d'un GN en cours)
     // (ses fichiers sont effacés par le serveur, comme pour toute ligne supprimée)
@@ -276,7 +312,7 @@ export async function create(url, key, { r2 = '' } = {}) {
         s ? sb.from('profiles').select('super_admin').eq('id', s.user.id).single() : { data: null },
       ]);
       const roles = Object.fromEntries(check(pa).map((x) => [x.gn_id, x.role]));
-      const sa = !!check(p)?.super_admin;
+      const sa = !!check(p)?.super_admin && (await saVerifie());
       return check(g).map(avecImages).map((x) => ({ ...x, mon_role: sa ? 'admin' : (roles[x.id] || null), inscrit: !!roles[x.id] }));
     },
     async trouverGn(slug) {
@@ -1085,6 +1121,40 @@ export async function create(url, key, { r2 = '' } = {}) {
       const champs = choisir(d, ['source', 'pour', 'competence_id', 'archetype_id', 'user_id', 'groupe_id', 'objet', 'quantite', 'note']);
       if (id) check(await sb.from('dotations').update(champs).eq('id', id).eq('gn_id', G()));
       else check(await sb.from('dotations').insert({ ...champs, gn_id: G() }));
+    },
+    // ----- Documents demandés aux inscrits (lot W, module « envois ») -----
+    async listDocumentsDemandes() {
+      return check(await sb.from('documents_demandes').select('*').eq('gn_id', G()).order('ordre').order('created_at'));
+    },
+    async saveDocumentDemande({ id, ...d }) {
+      const champs = choisir(d, ['titre', 'consigne', 'pour', 'obligatoire', 'echeance', 'ordre']);
+      if (id) check(await sb.from('documents_demandes').update(champs).eq('id', id).eq('gn_id', G()));
+      else check(await sb.from('documents_demandes').insert({ ...champs, gn_id: G() }));
+    },
+    async deleteDocumentDemande(id) {
+      check(await sb.from('documents_demandes').delete().eq('id', id).eq('gn_id', G()));
+    },
+    // les miens (inscrit), ou tous ceux du GN (orga chargé des inscriptions) : la base fait le tri
+    async listDocumentsRecus() {
+      return check(await sb.from('documents_recus').select('*').eq('gn_id', G()).order('depose_le', { ascending: false }));
+    },
+    async deposerDocumentRecu(demandeId, file, existant) {
+      const moi = await uid();
+      const chemin = `${G()}/envois/${moi}/${Date.now()}-${nomDeFichierSur(file.name)}`;
+      await deposer('mj', chemin, file, async () => {
+        if (existant) check(await sb.from('documents_recus').update({ nom: file.name, chemin }).eq('id', existant.id));
+        else check(await sb.from('documents_recus').insert({ demande_id: demandeId, gn_id: G(), user_id: moi, nom: file.name, chemin }));
+      });
+    },
+    async traiterDocumentRecu(id, statut, motif = null) {
+      check(await sb.from('documents_recus').update({ statut, motif }).eq('id', id).eq('gn_id', G()));
+    },
+    async deleteDocumentRecu(id) {
+      check(await sb.from('documents_recus').delete().eq('id', id).eq('gn_id', G()));
+    },
+    async documentRecuUrl(item, telecharger = true) {
+      const data = check(await stockage.from('mj').createSignedUrl(item.chemin, 3600, telecharger ? { download: item.nom } : undefined));
+      return data.signedUrl;
     },
     async deleteDotation(id) {
       check(await sb.from('dotations').delete().eq('id', id).eq('gn_id', G()));

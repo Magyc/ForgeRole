@@ -1,0 +1,43 @@
+# Toutes les 3 heures : vérifie que forgerole.fr, test.forgerole.fr et la base répondent.
+# En cas de panne, le travail échoue (GitHub prévient le propriétaire du dépôt) et un e-mail
+# part vers ALERTE_EMAIL si ce secret existe.
+name: Surveillance du site
+
+on:
+  schedule:
+    - cron: '41 */3 * * *'
+  workflow_dispatch:
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    env:
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      ALERTE_EMAIL: ${{ secrets.ALERTE_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pages, base et fichiers
+        id: verif
+        run: |
+          pannes=""
+          essai() { # nom, adresse, [en-tête]
+            for i in 1 2 3; do
+              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 ${3:+-H "$3"} "$2" || echo 000)
+              [ "$code" = 200 ] && { echo "OK  $1 ($code)"; return; }
+              sleep 20
+            done
+            echo "::error::$1 répond $code"; pannes="$pannes\n- $1 : réponse $code ($2)"
+          }
+          url=$(grep -oP "URL_PROD = '\K[^']*" js/config.js); cle=$(grep -oP "CLE_PROD = '\K[^']*" js/config.js)
+          essai "Site forgerole.fr" "https://forgerole.fr/"
+          essai "Espace des joueurs" "https://forgerole.fr/espace.html"
+          essai "Base de données (prod)" "$url/rest/v1/gns?select=id&limit=1" "apikey: $cle"
+          essai "Site de test" "https://test.forgerole.fr/"
+          if [ -n "$pannes" ]; then printf "pannes<<FIN\n%b\nFIN\n" "$pannes" >> "$GITHUB_OUTPUT"; exit 1; fi
+
+      - name: Prévenir l'admin
+        if: failure()
+        run: |
+          .github/scripts/alerte.sh "Le site ne répond pas" "Une vérification automatique a échoué (3 essais à 20 secondes d'écart) :
+          ${{ steps.verif.outputs.pannes }}"

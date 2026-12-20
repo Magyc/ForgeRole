@@ -953,3 +953,16 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .menu .menu-pied a:hover, .menu-pied .lien:hover { background: var(--accent-clair); color: var(--texte); }
 .page-404 { text-align: center; max-width: 640px; }
 .page-404 .actions { justify-content: center; flex-wrap: wrap; display: flex; gap: .6rem; }
+/* Lot W : documents demandés aux inscrits */
+.texte-danger { color: var(--danger); font-weight: 600; }
+.texte-attention { color: var(--attention); font-weight: 600; }
+.document-entete { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; flex-wrap: wrap; }
+.document-entete h2 { margin: 0; }
+.document-demande .actions { justify-content: flex-start; }
+.anti-robot { min-height: 65px; margin: .3rem 0 .6rem; }
+.etapes-mfa { padding-left: 1.2rem; display: grid; gap: 1rem; }
+.mfa-qr { background: #fff; display: inline-block; padding: .6rem; border-radius: 10px; margin: .6rem 0; }
+.mfa-qr img { display: block; }
+.mfa-cle { word-break: break-all; user-select: all; }
+.bandeau-mfa { background: var(--attention-clair); color: var(--attention); padding: .6rem 1.5rem; border-bottom: 1px solid var(--bordure); font-weight: 600; }
+.bandeau-mfa a { color: inherit; }

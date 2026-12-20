@@ -16,7 +16,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=78">
+  <link rel="stylesheet" href="css/style.css?v=79">
 </head>
 <body class="forge">
   <header class="entete">
@@ -171,8 +171,8 @@
           <p>Les photos et noms de persos des inscrits qui l'ont accepté, visibles des seuls membres du GN. Vous y apparaissez seulement si vous cochez l'accord, et vous pouvez le retirer à tout moment. Votre photo se règle dans <em>Mon profil</em>.</p>
         </article>
         <article class="aide-page" id="p-envois">
-          <h4>Envoyer un document</h4>
-          <p>Envoyez un fichier aux ORGA (photo de costume, texte, justificatif…). 50 Mo au plus par fichier.</p>
+          <h4>Préparer le GN → Envoyer un document</h4>
+          <p>Les documents que l'orga vous demande : autorisation parentale, certificat médical, photo… Pour chacun, la consigne, la date limite et l'état de votre envoi : <em>Reçu, à vérifier</em>, <em>Validé ✔</em> ou <em>Refusé</em> avec le motif (vous êtes aussi prévenu par e-mail). Vous pouvez remplacer ou retirer un document tant qu'il n'est pas validé. Une photo nette prise au téléphone convient ; 50 Mo au plus. Seuls vous et les orgas chargés des inscriptions les voient, et ils sont effacés 3 mois après le jeu. La page apparaît si le GN utilise le module « Documents à envoyer ».</p>
         </article>
         <article class="aide-page" id="p-questions">
           <h4>Questions aux orgas</h4>
@@ -192,7 +192,7 @@
         </article>
         <article class="aide-page" id="p-profil">
           <h4>Mon profil (espace ForgeRôle)</h4>
-          <p>Vos infos personnelles communes à tous vos GN, votre photo (facultative), votre pseudo Discord, vos choix de lettres d'infos, le changement de mot de passe, les durées de conservation de vos données et la suppression de votre compte (avec confirmation ; impossible si vous êtes le seul ORGA+ d'un GN en cours).</p>
+          <p>Vos infos personnelles communes à tous vos GN, votre photo (facultative), votre pseudo Discord, vos choix de lettres d'infos, le changement de mot de passe, la <strong>double authentification</strong> (un code à 6 chiffres donné par une application sur votre téléphone, en plus du mot de passe ; conseillée aux orgas, obligatoire pour l'admin ForgeRôle), les durées de conservation de vos données et la suppression de votre compte (avec confirmation ; impossible si vous êtes le seul ORGA+ d'un GN en cours).</p>
         </article>
         <article class="aide-page" id="p-mes-demandes">
           <h4>Mes demandes (espace ForgeRôle)</h4>
@@ -292,6 +292,10 @@
         <article class="aide-page" id="p-attente">
           <h4>Participants → Liste d'attente</h4>
           <p>Les personnes inscrites alors que le GN était complet, par ordre d'arrivée. « Donner une place » valide l'inscription : la personne sort de la liste et peut créer son personnage.</p>
+        </article>
+        <article class="aide-page" id="p-documents-recus">
+          <h4>Participants → Documents reçus</h4>
+          <p>Dites dans l'onglet <em>Documents demandés</em> ce que chaque inscrit doit déposer (autorisation parentale, certificat, photo…), pour qui (joueurs, PNJ, tous, ou seulement les <strong>mineurs le jour du jeu</strong>), s'il est obligatoire, et avant quelle date. L'onglet <em>Suivi</em> liste d'abord ce qui est <strong>à vérifier</strong> (Voir, Valider, Refuser avec un motif envoyé par e-mail), puis un tableau de qui a envoyé quoi. Réservé aux ORGA+ et aux ORGA qui ont le droit « inscriptions » (ce sont des données personnelles). Les fichiers sont effacés 3 mois après le GN. Module « Documents à envoyer », désactivé par défaut.</p>
         </article>
         <article class="aide-page" id="p-import">
           <h4>Participants → Importer des joueurs</h4>
@@ -397,6 +401,7 @@
             <tr><td>Venir au GN (logistique)</td><td>Arrivée, repas, couchage, covoiturage, aide avant et après ; listes d'accueil, fiche cuisine, plan de couchage.</td><td>Désactivé</td></tr>
             <tr><td>Trombinoscope</td><td>Photos et noms de persos des inscrits qui l'acceptent.</td><td>Désactivé</td></tr>
             <tr><td>Retours après le jeu</td><td>Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).</td><td>Désactivé</td></tr>
+            <tr><td>Documents à envoyer</td><td>Autorisation parentale, certificat, photo… déposés par chaque inscrit, validés ou refusés par l'orga.</td><td>Désactivé</td></tr>
             <tr><td>Dotations de matériel</td><td>Le matériel remis à chacun : pour tous, par archétype, par compétence, par groupe ou faction, ou spécial.</td><td>Désactivé</td></tr>
             <tr><td>Page souvenir</td><td>Après le GN : texte, photos, citations et liens vers des albums.</td><td>Désactivé</td></tr>
           </tbody>
@@ -415,6 +420,8 @@
         <p>Regardez dans les indésirables, et vérifiez l'adresse saisie. Les e-mails partent dans la journée ; un jour très chargé, certains attendent le lendemain. Si rien n'arrive, <a href="contact.html?motif=technique">signalez-le</a>.</p></details>
       <details class="aide-faq"><summary>Pourquoi mon mot de passe est-il refusé ?</summary>
         <p>Il faut au moins 10 caractères, avec au moins une minuscule, une majuscule et un chiffre. Un indicateur vous guide pendant la saisie.</p></details>
+      <details class="aide-faq"><summary>Comment activer la double authentification ?</summary>
+        <p>Dans <em>Mon profil</em>, carte « Double authentification » : installez une application d'authentification gratuite (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…), scannez le QR code, puis tapez le code affiché. Ensuite, chaque connexion demande ce code en plus du mot de passe. Téléphone perdu ? <a href="contact.html?motif=technique">Écrivez-nous</a> depuis l'adresse de votre compte.</p></details>
       <details class="aide-faq"><summary>Comment supprimer mon compte ?</summary>
         <p>Dans <em>Mon profil</em>, en bas : « Supprimer mon compte », avec confirmation. C'est impossible si vous êtes le seul ORGA+ d'un GN en cours : demandez d'abord à l'admin ForgeRôle de nommer un autre ORGA+.</p></details>
       <details class="aide-faq"><summary>Combien de temps mes données sont-elles gardées ?</summary>
@@ -497,6 +504,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=78"></script>
+  <script type="module" src="js/aide.js?v=79"></script>
 </body>
 </html>

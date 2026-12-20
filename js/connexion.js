@@ -1,7 +1,8 @@
 // Page de connexion / inscription.
-import { getApi } from './api.js?v=78';
-import { esc, action, toast, bandeauDemo } from './ui.js?v=78';
-import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=78';
+import { getApi } from './api.js?v=79';
+import { esc, action, toast, bandeauDemo } from './ui.js?v=79';
+import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=79';
+import { brancherAntiRobot } from './antirobot.js?v=79';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -9,6 +10,23 @@ bandeauDemo(api);
 const formC = document.getElementById('form-connexion');
 const formI = document.getElementById('form-inscription');
 const formN = document.getElementById('form-nouveau');
+const formCode = document.getElementById('form-code');
+// anti-robots (si activé dans la configuration) : un jeton par envoi
+const jetonConnexion = brancherAntiRobot(formC);
+const jetonInscription = brancherAntiRobot(formI);
+
+// Double authentification : après le mot de passe, le code de l'application
+function demanderCode() {
+  formC.hidden = true;
+  formI.hidden = true;
+  document.querySelector('.onglets').hidden = true;
+  formCode.hidden = false;
+  formCode.code.focus();
+}
+const codeRequis = async () => {
+  const m = await api.mfaEtat().catch(() => null);
+  return !!m && m.requis === 'aal2' && m.actuel !== 'aal2';
+};
 const onglets = document.querySelectorAll('[data-onglet]');
 brancherIndicateurMdp(formI.password);
 brancherIndicateurMdp(formN.password);
@@ -29,7 +47,8 @@ if (params.has('nouveau')) {
   document.querySelector('.onglets').hidden = true;
   formN.hidden = false;
 } else if (await api.getSession()) {
-  location.replace(retour);
+  if (await codeRequis()) demanderCode();
+  else location.replace(retour);
 } else if (params.has('inscription')) {
   // venu du bouton « S'inscrire à ce GN » : on propose de créer un compte
   montrer('inscription');
@@ -42,9 +61,22 @@ if (params.has('nouveau')) {
 formC.onsubmit = (e) => {
   e.preventDefault();
   action(formC.querySelector('[type=submit]'), async () => {
-    await api.signIn(formC.email.value, formC.password.value);
+    await api.signIn(formC.email.value, formC.password.value, await jetonConnexion());
+    if (await codeRequis()) demanderCode();
+    else location.href = retour;
+  });
+};
+
+formCode.onsubmit = (e) => {
+  e.preventDefault();
+  action(formCode.querySelector('[type=submit]'), async () => {
+    await api.mfaValiderConnexion(formCode.code.value);
     location.href = retour;
   });
+};
+document.getElementById('code-annuler').onclick = async () => {
+  await api.signOut();
+  location.replace('connexion.html');
 };
 
 formI.onsubmit = (e) => {
@@ -59,7 +91,7 @@ formI.onsubmit = (e) => {
     return;
   }
   action(formI.querySelector('[type=submit]'), async () => {
-    const r = await api.signUp(formI.email.value, formI.password.value, { lettresForge: formI.lettres_forge.checked });
+    const r = await api.signUp(formI.email.value, formI.password.value, { lettresForge: formI.lettres_forge.checked, captchaToken: await jetonInscription() });
     if (r.needsConfirmation) {
       formI.innerHTML = '<p class="encart">Compte créé ! Un email de confirmation vient de vous être envoyé. Cliquez sur le lien qu\'il contient, puis revenez vous connecter.</p>';
     } else {
@@ -89,7 +121,7 @@ document.getElementById('mdp-oublie').onclick = (e) => {
     formC.email.focus();
     return;
   }
-  action(e.target, () => api.resetPassword(email), 'Si un compte existe, un email de réinitialisation a été envoyé.');
+  action(e.target, async () => api.resetPassword(email, await jetonConnexion()), 'Si un compte existe, un email de réinitialisation a été envoyé.');
 };
 
 if (api.mode === 'demo') {

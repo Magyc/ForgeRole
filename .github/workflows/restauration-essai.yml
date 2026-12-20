@@ -1,0 +1,87 @@
+# Une fois par mois (et à la demande) : prouve que la dernière sauvegarde se restaure.
+# Elle est téléchargée de R2, déchiffrée et chargée dans une base Postgres jetable,
+# qui disparaît à la fin du travail. Seuls des nombres de lignes sont affichés, jamais de données.
+# La vraie base n'est pas touchée.
+name: Essai de restauration
+
+on:
+  schedule:
+    - cron: '23 4 3 * *'
+  workflow_dispatch:
+
+jobs:
+  restaurer:
+    runs-on: ubuntu-latest
+    services:
+      pg:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: essai
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PHRASE: ${{ secrets.SAUVEGARDE_MOT_DE_PASSE }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_JURIDICTION: ${{ secrets.R2_JURIDICTION }}
+      AWS_DEFAULT_REGION: auto
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      ALERTE_EMAIL: ${{ secrets.ALERTE_EMAIL }}
+      PGPASSWORD: essai
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Télécharger la dernière sauvegarde
+        run: |
+          set -euo pipefail
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$PHRASE" ]; then echo "::notice::Pas de sauvegarde configurée (mode démo)."; exit 0; fi
+          if [ "$R2_JURIDICTION" = "aucune" ]; then ep="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"; else ep="https://$R2_ACCOUNT_ID.eu.r2.cloudflarestorage.com"; fi
+          nom=$(aws s3 ls "s3://forge-sauvegardes/" --endpoint-url "$ep" | awk '{print $4}' | grep -E '^forgerole-[0-9-]+\.sql\.gz\.gpg$' | sort | tail -1)
+          if [ -z "$nom" ]; then echo "::error::Aucune sauvegarde trouvée dans forge-sauvegardes."; exit 1; fi
+          aws s3 cp "s3://forge-sauvegardes/$nom" sauvegarde.gpg --endpoint-url "$ep" --only-show-errors
+          echo "NOM=$nom" >> "$GITHUB_ENV"
+          echo "Sauvegarde : $nom ($(stat -c %s sauvegarde.gpg) octets)"
+
+      - name: Déchiffrer et restaurer dans une base jetable
+        if: env.NOM != ''
+        run: |
+          set -euo pipefail
+          # rôles et schémas de Supabase, pour que la sauvegarde se charge comme sur un vrai projet
+          psql -h localhost -U postgres -q -c "
+            create role anon nologin; create role authenticated nologin; create role service_role nologin;
+            create role supabase_auth_admin nologin; create role supabase_admin nologin; create role authenticator nologin;
+            create schema extensions; create extension pgcrypto schema extensions; create extension \"uuid-ossp\" schema extensions;
+            create schema storage; create schema cron; create schema net;"
+          gpg --batch --quiet --pinentry-mode loopback --passphrase "$PHRASE" -d sauvegarde.gpg | gunzip > sauvegarde.sql
+          psql -h localhost -U postgres -q -f sauvegarde.sql > journal.txt 2>&1 || true
+          erreurs=$(grep -c 'ERROR' journal.txt || true)
+          echo "Erreurs pendant le chargement : $erreurs (les extensions propres à Supabase en causent quelques-unes, sans gravité)"
+          grep 'ERROR' journal.txt | sed -E 's/(ERROR: +[^"]*).*/\1/' | sort | uniq -c | sort -rn | head -15 || true
+          rm -f sauvegarde.sql
+
+      - name: Vérifier le contenu
+        if: env.NOM != ''
+        run: |
+          set -euo pipefail
+          compter() { psql -h localhost -U postgres -tA -c "select count(*) from $1" 2>/dev/null || echo "absente"; }
+          {
+            echo "### Essai de restauration de $NOM"
+            echo ""
+            echo "| Table | Lignes |"
+            echo "| --- | --- |"
+            for t in auth.users public.profiles public.gns public.participations public.personnages public.coordonnees public.annonces public.demandes; do
+              echo "| $t | $(compter $t) |"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          comptes=$(compter auth.users); gns=$(compter public.gns); profils=$(compter public.profiles)
+          if ! [[ "$comptes" =~ ^[0-9]+$ ]] || [ "$comptes" -eq 0 ] || ! [[ "$gns" =~ ^[0-9]+$ ]] || ! [[ "$profils" =~ ^[0-9]+$ ]] || [ "$profils" -eq 0 ]; then
+            echo "::error::La sauvegarde ne contient pas les comptes et les GN attendus."; exit 1
+          fi
+          echo "::notice::Sauvegarde utilisable : $comptes comptes, $gns GN."
+
+      - name: Prévenir l'admin en cas d'échec
+        if: failure()
+        run: |
+          .github/scripts/alerte.sh "L'essai de restauration a échoué" "La dernière sauvegarde de la base n'a pas pu être relue correctement. Les sauvegardes risquent d'être inutilisables : regardez le détail du travail « Essai de restauration »."
