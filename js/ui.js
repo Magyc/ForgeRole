@@ -456,6 +456,7 @@ export const MODULES = [
   ['documents', 'Documents publics', 'Règles et documents à lire sur la page du GN.'],
   ['pnj', 'PNJ', 'Inscriptions comme PNJ, page PNJ et fiche PNJ pour les ORGA.'],
   ['attente', 'Liste d\'attente', 'Quand le GN est complet, les nouvelles inscriptions passent en liste d\'attente. Désactivée : un GN complet refuse les inscriptions.'],
+  ['droit_image', 'Droit à l\'image', 'Chacun choisit à l\'inscription ce que l\'orga peut faire des photos où il apparaît (publier, garder entre participants, refuser) ; les ORGA+ voient les choix avant de publier.'],
   // outils des orgas (lot J) : désactivés tant que l'ORGA+ ne les coche pas
   ['liens', 'Liens entre persos', 'Alliés, rivaux, familles… et carte des relations. Chaque joueur voit les liens connus sur sa fiche.', false],
   ['paiements', 'Suivi des paiements', 'Qui a payé quoi, à la main ou en important l\'export de la billetterie. Chacun voit son statut.', false],
@@ -521,6 +522,25 @@ export function tarifsHtml(g) {
 }
 
 // Ouvre une fenêtre de choix ; renvoie { role, code } ou null si la personne annule
+// ---------------------------------------------------------------------
+//  Droit à l'image (lot M) : choix de chaque participant, GN par GN.
+//  Pas de réponse = refus.
+// ---------------------------------------------------------------------
+export const DROITS_IMAGE = {
+  oui: { court: 'Accepté', libelle: 'J\'accepte', detail: 'Les photos où j\'apparais peuvent être publiées : page souvenir publique, réseaux et archives de l\'orga.' },
+  interne: { court: 'Entre participants', libelle: 'Seulement entre participants', detail: 'Trombinoscope et photos partagées aux inscrits du GN, mais rien en public.' },
+  non: { court: 'Refusé', libelle: 'Je refuse', detail: 'Aucune photo publiée où l\'on me reconnaît, et pas de trombinoscope.' },
+};
+export const libelleDroitImage = (c) => (DROITS_IMAGE[c]?.court || 'Pas de réponse (refus)');
+export const badgeDroitImage = (c) => `<span class="badge ${{ oui: 'badge-valide', interne: 'badge-soumis', non: 'badge-vide' }[c] || 'badge-brouillon'}" title="${esc(DROITS_IMAGE[c]?.detail || 'Pas encore de réponse : à considérer comme un refus')}">📷 ${esc(libelleDroitImage(c))}</span>`;
+export function choixDroitImageHtml(actuel, prefixe = 'di', { titre = true } = {}) {
+  return `<fieldset class="champ choix-droit-image"><legend${titre ? '' : ' class="visuellement-cache"'}>Droit à l'image <span class="requis">*</span></legend>
+      <p class="aide">Des photos peuvent être prises pendant le jeu. Que peut-on faire de votre image ? ${titre ? 'Vous pourrez changer d\'avis à tout moment dans « Mon inscription ».' : 'Vous pouvez changer d\'avis à tout moment.'}</p>
+      ${Object.entries(DROITS_IMAGE).map(([cle, d]) => `<label class="choix-role-inscription" for="${prefixe}-${cle}"><input type="radio" id="${prefixe}-${cle}" name="droit_image" value="${cle}" required${actuel === cle ? ' checked' : ''}>
+        <span><strong>${esc(d.libelle)}</strong><br><small>${esc(d.detail)}</small></span></label>`).join('')}
+    </fieldset>`;
+}
+
 export async function demanderInscription(api, g) {
   const pnj = recrutePnj(g);
   const [nbJ, nbP] = await Promise.all([api.nbJoueurs(g.id, 'joueur'), pnj ? api.nbJoueurs(g.id, 'pnj') : 0]);
@@ -539,6 +559,8 @@ export async function demanderInscription(api, g) {
       ${g.inscription_mode === 'invitation' ? `<div class="champ"><label for="ins-code">Code d'invitation <span class="requis">*</span></label>
         <input id="ins-code" name="code" required autocomplete="off"><small>Les inscriptions à ce GN se font sur invitation : demandez le code à l'orga.</small></div>` : ''}
       ${g.age_min ? `<p class="aide">Âge minimum : <strong>${g.age_min} ans</strong> le premier jour du jeu (votre date de naissance doit être dans votre profil).</p>` : ''}
+      <!-- lot M : droit à l'image -->
+      ${modulesActifs(g).droit_image ? choixDroitImageHtml(null, 'ins-di') : ''}
       <p class="aide">Un ORGA+ du GN validera votre inscription.</p>
       <div class="actions"><button type="button" class="bouton bouton-secondaire" value="annuler">Annuler</button><button class="bouton" value="ok">Confirmer</button></div>
     </form>`;
@@ -552,7 +574,7 @@ export async function demanderInscription(api, g) {
       d.close('ok');
     };
     d.onclose = () => {
-      const r = d.returnValue === 'ok' ? { role: form.role?.value || 'joueur', code: form.code?.value || null } : null;
+      const r = d.returnValue === 'ok' ? { role: form.role?.value || 'joueur', code: form.code?.value || null, droit_image: form.droit_image?.value || null } : null;
       d.remove();
       ok(r);
     };

@@ -3494,3 +3494,251 @@ as $$
     and exists (select 1 from public.partenaires p where p.id = a and (p.actif or public.is_super_admin() or public.gere_vitrine(a)))
   order by g.date_debut desc nulls last;
 $$;
+
+-- =====================================================================
+--  Lot M : droit à l'image, signalement de photos, archives photos
+--  - module « droit_image » (activé par défaut) : chaque participant choisit, GN par GN, ce qu'on peut faire de son image :
+--      oui      : photos publiables (page souvenir publique, réseaux de l'orga)
+--      interne  : seulement entre participants (trombinoscope, partage aux inscrits), rien en public
+--      non      : refus (ni photos publiées ni trombinoscope)
+--    Pas de réponse = refus. Le choix se modifie à tout moment, même GN terminé.
+--  - toute personne connectée peut signaler une photo de la page souvenir (ou un lien
+--    d'archive) : la photo est masquée tout de suite, un ORGA+ la retire ou la remet.
+--  - la page souvenir a des liens vers des archives photos externes :
+--    souvenir.liens = [{ libelle, url }]
+-- =====================================================================
+create table if not exists public.droits_image (
+  gn_id uuid not null,
+  user_id uuid not null,
+  choix text not null check (choix in ('oui', 'interne', 'non')),
+  choisi_le timestamptz not null default now(),
+  primary key (gn_id, user_id),
+  foreign key (gn_id, user_id) references public.participations(gn_id, user_id) on delete cascade
+);
+create index if not exists droits_image_user on public.droits_image(user_id);
+alter table public.droits_image enable row level security;
+drop policy if exists "droits image: lecture" on public.droits_image;
+create policy "droits image: lecture" on public.droits_image for select
+  using (user_id = auth.uid() or public.is_staff(gn_id));
+-- écriture seulement par regler_droit_image
+
+-- La personne elle-même règle son droit à l'image dans un GN où elle est inscrite
+create or replace function public.regler_droit_image(g uuid, c text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is null or not public.participe(g, auth.uid()) then
+    raise exception 'Vous ne participez pas à ce GN';
+  end if;
+  if c is null or c not in ('oui', 'interne', 'non') then
+    raise exception 'Choix de droit à l''image invalide';
+  end if;
+  insert into public.droits_image (gn_id, user_id, choix) values (g, auth.uid(), c)
+    on conflict (gn_id, user_id) do update set choix = excluded.choix, choisi_le = now()
+    where droits_image.choix is distinct from excluded.choix;
+end;
+$$;
+revoke execute on function public.regler_droit_image(uuid, text) from public, anon;
+grant execute on function public.regler_droit_image(uuid, text) to authenticated;
+
+-- Refus : on sort aussi du trombinoscope
+create or replace function public.droit_image_trombi()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.choix = 'non' then
+    update public.participations set trombi_accord = false
+      where gn_id = new.gn_id and user_id = new.user_id and trombi_accord;
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists droit_image_trombi on public.droits_image;
+create trigger droit_image_trombi after insert or update of choix on public.droits_image
+  for each row execute function public.droit_image_trombi();
+
+-- ... et on ne peut pas y entrer tant qu'on refuse le droit à l'image
+create or replace function public.trombi_selon_droit_image()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.trombi_accord and not coalesce(old.trombi_accord, false)
+     and public.module_actif(new.gn_id, 'droit_image', true)
+     and exists (select 1 from public.droits_image d where d.gn_id = new.gn_id and d.user_id = new.user_id and d.choix = 'non') then
+    raise exception 'Vous avez refusé le droit à l''image dans ce GN : changez d''abord ce choix dans « Mon inscription »';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists trombi_droit_image on public.participations;
+create trigger trombi_droit_image before update of trombi_accord on public.participations
+  for each row execute function public.trombi_selon_droit_image();
+
+-- ---------- Signalements de photos ----------
+create table if not exists public.signalements_photos (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  auteur uuid references public.profiles(id) on delete set null,
+  type text not null default 'photo' check (type in ('photo', 'lien')),
+  -- chemin de la photo (type photo) ou adresse du lien d'archive (type lien)
+  cible text not null,
+  motif text not null check (char_length(motif) between 1 and 1000),
+  statut text not null default 'nouveau' check (statut in ('nouveau', 'retiree', 'gardee')),
+  reponse text check (char_length(reponse) <= 1000),
+  created_at timestamptz not null default now(),
+  traite_le timestamptz,
+  traite_par uuid references public.profiles(id) on delete set null
+);
+create index if not exists signalements_photos_gn on public.signalements_photos(gn_id, statut);
+create index if not exists signalements_photos_auteur on public.signalements_photos(auteur);
+alter table public.signalements_photos enable row level security;
+drop policy if exists "signalements photos: lecture" on public.signalements_photos;
+create policy "signalements photos: lecture" on public.signalements_photos for select
+  using (auteur = auth.uid() or public.is_mjplus(gn_id));
+-- écriture seulement par signaler_photo et traiter_signalement_photo
+
+-- À chaque enregistrement de la page souvenir : les photos et liens signalés (en attente) restent masqués,
+-- et les liens d'archives sont vérifiés (adresses web seulement, 10 au plus)
+create or replace function public.souvenir_signalements()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  photos jsonb := '[]';
+  liens jsonb := '[]';
+  x jsonb;
+  masque boolean;
+begin
+  if new.souvenir is null then
+    return new;
+  end if;
+  if jsonb_typeof(new.souvenir -> 'liens') = 'array' then
+    if jsonb_array_length(new.souvenir -> 'liens') > 10 then
+      raise exception 'Pas plus de 10 liens d''archives';
+    end if;
+    for x in select * from jsonb_array_elements(new.souvenir -> 'liens') loop
+      if coalesce(x ->> 'url', '') !~* '^https?://[^\s<>"]+$' or char_length(x ->> 'url') > 500 then
+        raise exception 'Lien d''archive invalide : l''adresse doit commencer par https://';
+      end if;
+      masque := exists (select 1 from public.signalements_photos s
+        where s.gn_id = new.id and s.statut = 'nouveau' and s.type = 'lien' and s.cible = x ->> 'url');
+      liens := liens || jsonb_build_array(jsonb_build_object('libelle', left(coalesce(nullif(trim(x ->> 'libelle'), ''), 'Photos du GN'), 100),
+                                                             'url', x ->> 'url', 'masquee', masque));
+    end loop;
+  end if;
+  if jsonb_typeof(new.souvenir -> 'photos') = 'array' then
+    for x in select * from jsonb_array_elements(new.souvenir -> 'photos') loop
+      masque := exists (select 1 from public.signalements_photos s
+        where s.gn_id = new.id and s.statut = 'nouveau' and s.type = 'photo' and s.cible = x ->> 'chemin');
+      photos := photos || jsonb_build_array((x - 'masquee') || jsonb_build_object('masquee', masque));
+    end loop;
+  end if;
+  new.souvenir := new.souvenir || jsonb_build_object('photos', photos, 'liens', liens);
+  return new;
+end;
+$$;
+drop trigger if exists souvenir_signalements on public.gns;
+create trigger souvenir_signalements before insert or update of souvenir on public.gns
+  for each row execute function public.souvenir_signalements();
+
+-- Une personne connectée signale une photo (ou un lien d'archive) de la page souvenir d'un GN
+create or replace function public.signaler_photo(g uuid, t text, c text, m text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  s jsonb;
+  nom_gn text;
+  r record;
+begin
+  if auth.uid() is null then
+    raise exception 'Connectez-vous pour signaler une photo';
+  end if;
+  select souvenir, nom into s, nom_gn from public.gns where id = g and statut in ('publie', 'archive') and desactive_le is null;
+  if s is null then
+    raise exception 'Page souvenir introuvable';
+  end if;
+  m := trim(coalesce(m, ''));
+  if m = '' then
+    raise exception 'Expliquez en quelques mots ce qui ne va pas';
+  end if;
+  if t = 'photo' and not exists (select 1 from jsonb_array_elements(coalesce(s -> 'photos', '[]')) x where x ->> 'chemin' = c)
+     or t = 'lien' and not exists (select 1 from jsonb_array_elements(coalesce(s -> 'liens', '[]')) x where x ->> 'url' = c)
+     or t not in ('photo', 'lien') then
+    raise exception 'Cette photo n''est plus sur la page souvenir';
+  end if;
+  -- déjà signalé par la même personne et pas encore traité : rien à refaire
+  if exists (select 1 from public.signalements_photos where gn_id = g and cible = c and auteur = auth.uid() and statut = 'nouveau') then
+    return;
+  end if;
+  if (select count(*) from public.signalements_photos where auteur = auth.uid() and statut = 'nouveau') >= 20 then
+    raise exception 'Vous avez déjà 20 signalements en attente : l''orga doit d''abord les traiter';
+  end if;
+  insert into public.signalements_photos (gn_id, auteur, type, cible, motif) values (g, auth.uid(), t, c, left(m, 1000));
+  -- masque la photo tout de suite (voir souvenir_signalements)
+  update public.gns set souvenir = souvenir where id = g;
+  -- prévient les ORGA+ du GN
+  for r in select pa.user_id from public.participations pa where pa.gn_id = g and pa.role = 'mjplus' loop
+    perform public.ajouter_courriel(r.user_id, public.email_de(r.user_id),
+      'Photo signalée sur la page souvenir de ' || nom_gn,
+      'Une personne a signalé ' || case when t = 'photo' then 'une photo' else 'un lien d''archives photos' end
+        || ' de la page souvenir de ' || nom_gn || ' (droit à l''image). Elle est masquée en attendant votre décision : retirez-la ou remettez-la en ligne.',
+      'signalement_photo', public.lien_gn(g, 'souvenir'), 'Voir le signalement');
+  end loop;
+end;
+$$;
+revoke execute on function public.signaler_photo(uuid, text, text, text) from public, anon;
+grant execute on function public.signaler_photo(uuid, text, text, text) to authenticated;
+
+-- Un ORGA+ traite un signalement : retirer la photo (effacée du stockage) ou la garder (remise en ligne).
+-- La décision vaut pour tous les signalements en attente sur la même photo ; leurs auteurs sont prévenus.
+create or replace function public.traiter_signalement_photo(sid uuid, decision text, rep text default null)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  s public.signalements_photos;
+  nom_gn text;
+  r record;
+begin
+  select * into s from public.signalements_photos where id = sid;
+  if s.id is null or not public.is_mjplus(s.gn_id) then
+    raise exception 'Réservé aux ORGA+ de ce GN';
+  end if;
+  if decision not in ('retiree', 'gardee') then
+    raise exception 'Décision invalide';
+  end if;
+  rep := nullif(left(trim(coalesce(rep, '')), 1000), '');
+  if decision = 'gardee' and rep is null then
+    raise exception 'Expliquez en quelques mots pourquoi la photo reste en ligne';
+  end if;
+  for r in update public.signalements_photos
+    set statut = decision, reponse = rep, traite_le = now(), traite_par = auth.uid()
+    where gn_id = s.gn_id and cible = s.cible and statut = 'nouveau'
+    returning auteur
+  loop
+    if r.auteur is not null then
+      select nom into nom_gn from public.gns where id = s.gn_id;
+      perform public.ajouter_courriel(r.auteur, public.email_de(r.auteur),
+        'Votre signalement sur ' || nom_gn,
+        case when decision = 'retiree'
+          then 'L''orga de ' || nom_gn || ' a retiré ' || case when s.type = 'photo' then 'la photo' else 'le lien' end || ' que vous aviez signalé. Merci.'
+          else 'L''orga de ' || nom_gn || ' a examiné votre signalement et garde ' || case when s.type = 'photo' then 'la photo' else 'le lien' end || ' en ligne.' end
+        || coalesce(E'\n\nSa réponse : ' || rep, ''),
+        'signalement_photo', 'gn.html?g=' || (select slug from public.gns where id = s.gn_id) || '#souvenir', 'Voir la page souvenir');
+    end if;
+  end loop;
+  -- retire la photo ou le lien (le fichier est effacé par fichier_souvenir), puis recalcule les masques
+  update public.gns set souvenir = case
+      when decision <> 'retiree' then souvenir
+      when s.type = 'photo' then jsonb_set(souvenir, '{photos}', coalesce((select jsonb_agg(x) from jsonb_array_elements(souvenir -> 'photos') x where x ->> 'chemin' <> s.cible), '[]'))
+      else jsonb_set(souvenir, '{liens}', coalesce((select jsonb_agg(x) from jsonb_array_elements(souvenir -> 'liens') x where x ->> 'url' <> s.cible), '[]'))
+    end
+    where id = s.gn_id;
+end;
+$$;
+revoke execute on function public.traiter_signalement_photo(uuid, text, text) from public, anon;
+grant execute on function public.traiter_signalement_photo(uuid, text, text) to authenticated;

@@ -3,6 +3,7 @@ import { getApi } from './api.js?v=58';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
+  fmtDateCourte,
 } from './ui.js?v=58';
 
 const api = await getApi();
@@ -29,6 +30,71 @@ function enBref(ev, nb, nbPnj) {
   return cases.join('') + billet;
 }
 
+// Signalement d'une photo de la page souvenir (droit à l'image) : réservé aux personnes connectées
+async function brancherSignalements(ev, session) {
+  const zone = document.getElementById('souvenir-signalements');
+  const afficherMesSignalements = async () => {
+    if (!session) {
+      zone.innerHTML = '<p class="aide">Vous êtes sur une photo et ne souhaitez pas y être ? <a href="connexion.html">Connectez-vous</a> pour la signaler, ou écrivez à l\'orga par le <a href="contact.html">formulaire de contact</a>.</p>';
+      return;
+    }
+    const mes = await api.mesSignalementsPhotos(ev.id).catch(() => []);
+    const ETATS = { nouveau: 'masqué, en attente de l\'orga', retiree: 'retiré par l\'orga', gardee: 'gardé en ligne par l\'orga' };
+    zone.innerHTML = mes.length ? `<details class="mes-signalements"><summary>Mes signalements (${mes.length})</summary><ul>${mes.map((x) => `
+      <li>${esc(fmtDateCourte(x.created_at))} · ${x.type === 'lien' ? 'lien d\'archives' : 'photo'} : <strong>${esc(ETATS[x.statut] || x.statut)}</strong>${x.reponse ? `<br><small>Réponse de l'orga : ${esc(x.reponse)}</small>` : ''}</li>`).join('')}</ul></details>` : '';
+  };
+  await afficherMesSignalements();
+  document.getElementById('souvenir').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-signaler]');
+    if (!b) return;
+    e.preventDefault();
+    if (!session) {
+      toast('Connectez-vous pour signaler une photo (ou passez par le formulaire de contact).', 'erreur');
+      document.getElementById('souvenir-signalements').scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    const motif = await demanderMotifSignalement(b.dataset.signaler);
+    if (!motif) return;
+    try {
+      await api.signalerPhoto(ev.id, b.dataset.signaler, b.dataset.cible, motif);
+      (b.closest('figure') || b.closest('li'))?.remove();
+      toast('Merci : c\'est masqué en attendant que l\'orga décide. Vous serez prévenu par e-mail.');
+      await afficherMesSignalements();
+    } catch (err) {
+      toast(err.message, 'erreur');
+    }
+  });
+}
+
+function demanderMotifSignalement(type) {
+  const d = document.createElement('dialog');
+  d.className = 'dialogue';
+  d.innerHTML = `
+    <form method="dialog" class="formulaire">
+      <h2>Signaler ${type === 'lien' ? 'ce lien d\'archives' : 'cette photo'}</h2>
+      <p class="aide">${type === 'lien' ? 'Le lien' : 'La photo'} sera masqué${type === 'lien' ? '' : 'e'} tout de suite de cette page. Un ORGA+ du GN décidera de ${type === 'lien' ? 'le' : 'la'} retirer ou de ${type === 'lien' ? 'le' : 'la'} remettre, et vous préviendra.</p>
+      <div class="champ"><label for="motif-signalement">Pourquoi ? <span class="requis">*</span></label>
+        <textarea id="motif-signalement" name="motif" rows="4" maxlength="1000" required placeholder="J'y apparais et je n'ai pas donné mon accord / je suis reconnaissable au fond à gauche…"></textarea></div>
+      <div class="actions"><button type="button" class="bouton bouton-secondaire" value="annuler">Annuler</button><button class="bouton" value="ok">Signaler</button></div>
+    </form>`;
+  document.body.appendChild(d);
+  return new Promise((ok) => {
+    const form = d.querySelector('form');
+    d.querySelector('[value=annuler]').onclick = () => d.close('annuler');
+    form.onsubmit = (e) => {
+      if (e.submitter?.value !== 'ok') return;
+      e.preventDefault();
+      d.close('ok');
+    };
+    d.onclose = () => {
+      const r = d.returnValue === 'ok' ? form.motif.value.trim() : null;
+      d.remove();
+      ok(r);
+    };
+    d.showModal();
+  });
+}
+
 try {
   const ev = await gnDeLAdresse(api);
   if (!ev) throw Object.assign(new Error('GN introuvable'), { introuvable: true });
@@ -42,18 +108,6 @@ try {
   document.getElementById('hero-compte').textContent = compte === 'Événement passé' ? 'GN passé' : compte;
   document.getElementById('presentation-texte').innerHTML = texteEnParagraphes(ev.presentation) || '<p class="vide">Présentation à venir.</p>';
   document.getElementById('infos-texte').innerHTML = texteEnParagraphes(ev.infos_pratiques) || '<p class="vide">Les infos pratiques arrivent bientôt.</p>';
-
-  // Page souvenir (module) : une fois le GN terminé, mot de l'orga, photos et citations en haut de page
-  const souvenir = ev.souvenir;
-  if (mods.souvenir && souvenir?.publie && gnTermine(ev)) {
-    document.getElementById('souvenir').hidden = false;
-    document.getElementById('souvenir-texte').innerHTML = texteEnParagraphes(souvenir.texte || '');
-    document.getElementById('souvenir-photos').innerHTML = (souvenir.photos || []).filter((p) => p.url).map((p) => `
-      <figure><a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="${esc(p.url)}" alt="${esc(p.legende || 'Photo du GN')}" loading="lazy"></a>${p.legende ? `<figcaption>${esc(p.legende)}</figcaption>` : ''}</figure>`).join('');
-    document.getElementById('souvenir-citations').innerHTML = (souvenir.citations || []).map((c) => `
-      <blockquote><p>« ${esc(c.texte)} »</p>${c.auteur ? `<footer>${esc(c.auteur)}</footer>` : ''}</blockquote>`).join('');
-    document.getElementById('hero-compte').textContent = 'GN terminé · merci à toutes et à tous !';
-  }
 
   afficherEncarts(api, document.getElementById('encarts'));
   // association organisatrice, avec un lien vers sa page
@@ -79,6 +133,24 @@ try {
     document.getElementById('discord').hidden = false;
     document.getElementById('discord-lien').href = discord.url;
   }
+  // Page souvenir (module) : une fois le GN terminé, mot de l'orga, photos, archives et citations en haut de page.
+  // Les photos et liens signalés (droit à l'image) restent masqués tant qu'un ORGA+ n'a pas tranché.
+  const souvenir = ev.souvenir;
+  if (mods.souvenir && souvenir?.publie && gnTermine(ev)) {
+    document.getElementById('souvenir').hidden = false;
+    document.getElementById('souvenir-texte').innerHTML = texteEnParagraphes(souvenir.texte || '');
+    const boutonSignaler = (type, cible) => `<button type="button" class="lien lien-signaler" data-signaler="${esc(type)}" data-cible="${esc(cible)}" title="Cette photo ne respecte pas mon droit à l'image">⚑ Signaler</button>`;
+    document.getElementById('souvenir-photos').innerHTML = (souvenir.photos || []).filter((p) => p.url && !p.masquee).map((p) => `
+      <figure><a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="${esc(p.url)}" alt="${esc(p.legende || 'Photo du GN')}" loading="lazy"></a><figcaption>${esc(p.legende || '')} ${boutonSignaler('photo', p.chemin)}</figcaption></figure>`).join('');
+    const liens = (souvenir.liens || []).filter((l) => !l.masquee && /^https?:\/\//i.test(l.url || ''));
+    document.getElementById('souvenir-liens').innerHTML = liens.length ? `<h3>Archives photos</h3><ul>${liens.map((l) => `
+      <li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.libelle || 'Photos du GN')} ↗</a> ${boutonSignaler('lien', l.url)}</li>`).join('')}</ul>` : '';
+    document.getElementById('souvenir-citations').innerHTML = (souvenir.citations || []).map((c) => `
+      <blockquote><p>« ${esc(c.texte)} »</p>${c.auteur ? `<footer>${esc(c.auteur)}</footer>` : ''}</blockquote>`).join('');
+    document.getElementById('hero-compte').textContent = 'GN terminé · merci à toutes et à tous !';
+    brancherSignalements(ev, session);
+  }
+
   if (session) document.getElementById('lien-espace').textContent = niveauRole(session.profile.role) >= 1 ? 'Espace orga' : 'Mon espace';
   else document.getElementById('lien-espace').href = 'connexion.html';
 

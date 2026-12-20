@@ -765,3 +765,25 @@ span.vitrine-logo { font-size: 3rem; }
 .diff img { max-width: 120px; max-height: 80px; border-radius: 6px; }
 .hero-asso { margin: .4rem 0 0; opacity: .9; }
 .pastille { display: inline-block; width: .9em; height: .9em; border-radius: 50%; vertical-align: middle; border: 1px solid var(--bordure); }
+
+/* ---------- Lot M : droit à l'image, signalements, archives photos ---------- */
+.choix-droit-image { display: grid; gap: .5rem; border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
+.choix-droit-image .aide { margin: 0; }
+.galerie figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.lien-signaler { font-size: .8rem; color: var(--texte-doux); white-space: nowrap; }
+.lien-signaler:hover, .lien-signaler:focus-visible { color: var(--danger); }
+.souvenir-liens h3 { margin: 1.2rem 0 .4rem; font-size: 1.05rem; }
+.souvenir-liens ul, .liens-archives { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .5rem; }
+.souvenir-liens li { display: flex; flex-wrap: wrap; gap: .6rem; align-items: baseline; }
+.liens-archives small { word-break: break-all; }
+.mes-signalements { margin-top: 1rem; font-size: .9rem; color: var(--texte-doux); }
+.mes-signalements ul { padding-left: 1.2rem; }
+.galerie-edition figure.masquee img { opacity: .4; }
+.signalement { display: grid; grid-template-columns: minmax(120px, 200px) 1fr; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--bordure); }
+.signalement:first-of-type { border-top: 0; }
+.signalement blockquote { margin: .4rem 0; padding: .5rem .8rem; border-left: 3px solid var(--danger); background: var(--fond-champ); }
+.miniature-signalee { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--rayon); }
+.droits-image-liste { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: .3rem 0 1rem; }
+.droits-image-liste li { display: flex; align-items: center; gap: .4rem; }
+@media (max-width: 600px) { .signalement { grid-template-columns: 1fr; } }
+.galerie-edition figure > .badge { align-self: flex-start; }

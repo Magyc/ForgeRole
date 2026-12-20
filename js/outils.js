@@ -4,7 +4,7 @@
 import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
-  TYPES_LIEN, gnTermine,
+  TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage,
 } from './ui.js?v=58';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
@@ -579,9 +579,13 @@ export function creerOutils(ctx) {
     const sansPhoto = liste.filter((x) => !x.photo_url);
     const urls = sansPhoto.length ? await api.photoUrls(sansPhoto.map((x) => ({ id: x.user_id, photo_chemin: x.photo_chemin }))).catch(() => ({})) : {};
     const participe = ['joueur', 'pnj', 'mj', 'mjplus'].includes(moi().role) && !ctx.estSuperAdmin();
+    const refusImage = mod('droit_image') && moi().droit_image === 'non';
     vue.innerHTML = `
       <h1>Trombinoscope <span class="compteur">${liste.length}</span></h1>
-      ${participe ? `<section class="carte carte-accord">
+      ${participe && refusImage ? `<section class="carte carte-accord">
+        <p>Vous avez refusé le droit à l'image dans ce GN : vous n'apparaissez pas dans le trombinoscope. Pour y apparaître, changez d'abord ce choix dans <a href="#inscription">Mon inscription</a>.</p>
+      </section>` : ''}
+      ${participe && !refusImage ? `<section class="carte carte-accord">
         <label class="case"><input type="checkbox" id="accord-trombi"${moi().trombi_accord ? ' checked' : ''}> J'accepte d'apparaître dans le trombinoscope de ${esc(gn().nom)} (photo de profil, prénom, nom et nom de mon personnage), visible des inscrits de ce GN.</label>
         <p class="aide">Vous pouvez retirer votre accord à tout moment en décochant la case. ${moi().trombi_accord ? '' : 'Votre photo se règle dans votre <a href="#profil">profil</a>.'}</p>
       </section>` : ''}
@@ -696,12 +700,57 @@ export function creerOutils(ctx) {
   // ===================================================================
   //  Page souvenir (publique une fois le GN terminé)
   // ===================================================================
+  // Droit à l'image des participants (lot M) : qui a refusé, qui veut rester entre participants, qui n'a pas répondu
+  async function blocDroitsImage() {
+    const inscrits = (await api.listProfiles().catch(() => [])).filter((p) => ['joueur', 'pnj', 'mj', 'mjplus'].includes(p.role) && !p.liste_attente);
+    const groupes = { non: [], aucun: [], interne: [], oui: [] };
+    inscrits.forEach((p) => groupes[DROITS_IMAGE[p.droit_image] ? p.droit_image : 'aucun'].push(p));
+    const aVoir = [...groupes.non, ...groupes.aucun, ...groupes.interne];
+    const urls = aVoir.length ? await api.photoUrls(aVoir.map((p) => ({ id: p.id, photo_chemin: p.photo_chemin }))).catch(() => ({})) : {};
+    const personnes = (liste) => `<ul class="droits-image-liste">${liste.map((p) => `<li>${avatarHtml(p.photo_url || urls[p.id], nomDe(p))} <span>${esc(nomDe(p))} ${['mj', 'mjplus', 'pnj'].includes(p.role) ? badgeRole(p.role) : ''}</span></li>`).join('')}</ul>`;
+    return `<section class="carte" id="droits-image">
+        <h2>Droit à l'image des participants</h2>
+        <p class="aide">Avant de publier une photo, vérifiez que personne de reconnaissable n'a refusé. Pas de réponse = refus. Chacun peut changer d'avis à tout moment dans « Mon inscription ».</p>
+        <div class="tuiles">
+          <div class="tuile"><strong>${groupes.oui.length}</strong><span>${esc(DROITS_IMAGE.oui.court.toLowerCase())}</span></div>
+          <div class="tuile"><strong>${groupes.interne.length}</strong><span>entre participants seulement</span></div>
+          <div class="tuile"><strong>${groupes.non.length + groupes.aucun.length}</strong><span>refus ou sans réponse</span></div>
+        </div>
+        ${groupes.non.length ? `<h3>Refusent ${badgeDroitImage('non')}</h3>${personnes(groupes.non)}` : ''}
+        ${groupes.aucun.length ? `<h3>N'ont pas répondu ${badgeDroitImage(null)}</h3>${personnes(groupes.aucun)}` : ''}
+        ${groupes.interne.length ? `<h3>Pas de publication en public ${badgeDroitImage('interne')}</h3>${personnes(groupes.interne)}` : ''}
+      </section>`;
+  }
+
   async function vueSouvenir() {
     const ev = gn();
-    const s = { texte: '', publie: false, photos: [], citations: [], ...(ev.souvenir || {}) };
+    const s = { texte: '', publie: false, photos: [], citations: [], liens: [], ...(ev.souvenir || {}) };
     const adresse = `gn.html?g=${encodeURIComponent(ev.slug || '')}#souvenir`;
+    const [signalements, droits] = await Promise.all([api.listSignalementsPhotos().catch(() => []), mod('droit_image') ? blocDroitsImage() : '']);
+    const enAttente = signalements.filter((x) => x.statut === 'nouveau');
+    const traites = signalements.filter((x) => x.statut !== 'nouveau');
+    const cibleHtml = (x) => {
+      if (x.type === 'lien') return `<a href="${esc(x.cible)}" target="_blank" rel="noopener noreferrer">${esc(s.liens.find((l) => l.url === x.cible)?.libelle || x.cible)} ↗</a>`;
+      const ph = s.photos.find((p) => p.chemin === x.cible);
+      return ph?.url ? `<img class="miniature-signalee" src="${esc(ph.url)}" alt="${esc(ph.legende || 'Photo signalée')}">` : '<span class="vide">photo déjà retirée</span>';
+    };
+    const signalementsHtml = enAttente.length || traites.length ? `<section class="carte" id="signalements">
+        <h2>Photos signalées ${enAttente.length ? `<span class="compteur">${enAttente.length}</span>` : ''}</h2>
+        <p class="aide">Une photo ou un lien signalé est masqué de la page publique tout de suite. Retirez-le, ou remettez-le en ligne en expliquant pourquoi : la personne reçoit votre réponse par e-mail.</p>
+        ${enAttente.map((x) => `<article class="signalement">
+          <div class="signalement-cible">${cibleHtml(x)}</div>
+          <div class="signalement-corps">
+            <p><strong>${esc(x.auteur_nom)}</strong> · ${esc(fmtDateCourte(x.created_at))} · ${x.type === 'lien' ? 'lien d\'archives' : 'photo'}</p>
+            <blockquote>${esc(x.motif)}</blockquote>
+            <div class="champ"><label for="rep-${esc(x.id)}">Réponse (obligatoire pour garder la photo)</label><textarea id="rep-${esc(x.id)}" rows="2" maxlength="1000"></textarea></div>
+            <div class="actions"><button type="button" class="bouton bouton-danger" data-traiter="${esc(x.id)}" data-decision="retiree">Retirer ${x.type === 'lien' ? 'le lien' : 'la photo'}</button>
+              <button type="button" class="bouton bouton-secondaire" data-traiter="${esc(x.id)}" data-decision="gardee">Garder en ligne</button></div>
+          </div></article>`).join('') || '<p class="vide">Aucun signalement en attente.</p>'}
+        ${traites.length ? `<details><summary>Signalements traités (${traites.length})</summary><ul class="liste-simple">${traites.map((x) => `<li>${esc(fmtDateCourte(x.created_at))} · ${esc(x.auteur_nom)} : « ${esc(x.motif)} » → <strong>${x.statut === 'retiree' ? 'retiré' : 'gardé'}</strong>${x.reponse ? ` <small>(${esc(x.reponse)})</small>` : ''}</li>`).join('')}</ul></details>` : ''}
+      </section>` : '';
     vue.innerHTML = `
       <h1>Page souvenir</h1>
+      ${enAttente.length ? signalementsHtml : ''}
       <p class="aide">Une fois le GN terminé, la page publique du GN montre ce souvenir en haut : un mot de l'orga, des photos et des citations de joueurs (avec leur accord, depuis les <a href="#retours">retours</a>).
         ${s.publie && gnTermine(ev) ? `<a href="${esc(adresse)}" target="_blank" rel="noopener">Voir la page ↗</a>` : ''}</p>
       ${s.publie && !gnTermine(ev) ? '<p class="encart encart-discret">Publiée, mais visible seulement après le dernier jour du GN.</p>' : ''}
@@ -711,19 +760,67 @@ export function creerOutils(ctx) {
         <div class="actions"><button class="bouton" type="submit">Enregistrer</button></div>
       </form>
       <section class="carte"><h2>Photos <span class="compteur">${s.photos.length}</span></h2>
-        <p class="aide">Choisissez des photos où les personnes ont accepté d'apparaître. Elles sont réduites automatiquement.</p>
-        <div class="galerie galerie-edition">${s.photos.map((p, i) => `<figure><img src="${esc(p.url || '')}" alt="${esc(p.legende || '')}" loading="lazy">
+        <p class="aide">Choisissez des photos où les personnes reconnaissables ont accepté d'apparaître en public${mod('droit_image') ? ' (voir <a href="#souvenir" data-aller="droits-image">le droit à l\'image</a> plus bas)' : ''}. Elles sont réduites automatiquement.</p>
+        <div class="galerie galerie-edition">${s.photos.map((p, i) => `<figure${p.masquee ? ' class="masquee"' : ''}>${p.masquee ? '<span class="badge badge-vide">Signalée : masquée</span>' : ''}<img src="${esc(p.url || '')}" alt="${esc(p.legende || '')}" loading="lazy">
           <input data-legende="${i}" value="${esc(p.legende || '')}" placeholder="Légende" aria-label="Légende">
           <button type="button" class="lien lien-danger" data-retirer-photo="${i}">Retirer</button></figure>`).join('') || '<p class="vide">Aucune photo.</p>'}</div>
         <p><label class="bouton bouton-secondaire" for="sv-photos">+ Ajouter des photos</label><input id="sv-photos" type="file" accept="image/*" multiple hidden></p>
       </section>
+      <section class="carte" id="liens-archives"><h2>Archives photos <span class="compteur">${s.liens.length}</span></h2>
+        <p class="aide">Liens vers des albums en ligne (photographe, Google Photos, Flickr…), affichés sur la page souvenir publique. Vérifiez que ces albums respectent eux aussi le droit à l'image. 10 liens au plus.</p>
+        <ul class="liens-archives">${s.liens.map((l, i) => `<li>${l.masquee ? '<span class="badge badge-vide">Signalé : masqué</span> ' : ''}<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.libelle)} ↗</a> <small class="aide">${esc(l.url)}</small>
+          <button type="button" class="lien lien-danger" data-retirer-lien="${i}">Retirer</button></li>`).join('') || '<li class="vide">Aucun lien.</li>'}</ul>
+        ${s.liens.length < 10 ? `<form id="form-lien-archive" class="formulaire grille">
+          <div class="champ"><label for="la-libelle">Titre</label><input id="la-libelle" name="libelle" maxlength="100" placeholder="Album du photographe"></div>
+          <div class="champ"><label for="la-url">Adresse <span class="requis">*</span></label><input id="la-url" name="url" type="url" required pattern="https?://.+" placeholder="https://…"></div>
+          <div class="actions"><button class="bouton bouton-secondaire" type="submit">+ Ajouter le lien</button></div>
+        </form>` : ''}
+      </section>
       <section class="carte"><h2>Citations <span class="compteur">${s.citations.length}</span></h2>
         <ul class="citations-edition">${s.citations.map((c, i) => `<li><blockquote>« ${esc(c.texte)} »</blockquote><small>${esc(c.auteur || '')}</small> <button type="button" class="lien lien-danger" data-retirer-citation="${i}">Retirer</button></li>`).join('') || '<li class="vide">Aucune citation : ajoutez-en depuis les retours des joueurs.</li>'}</ul>
-      </section>`;
+      </section>
+      ${enAttente.length ? '' : signalementsHtml}
+      ${droits}`;
+    vue.querySelectorAll('[data-aller]').forEach((a) => {
+      a.onclick = (e) => { e.preventDefault(); document.getElementById(a.dataset.aller)?.scrollIntoView({ behavior: 'smooth' }); };
+    });
+    vue.querySelectorAll('[data-traiter]').forEach((b) => {
+      b.onclick = () => {
+        const sid = b.dataset.traiter;
+        const decision = b.dataset.decision;
+        const reponse = document.getElementById(`rep-${sid}`)?.value.trim() || '';
+        if (decision === 'gardee' && !reponse) { toast('Expliquez en quelques mots pourquoi la photo reste en ligne.', 'erreur'); return; }
+        if (decision === 'retiree' && !confirm('Retirer définitivement ? Une photo retirée est effacée du stockage.')) return;
+        action(b, async () => {
+          await api.traiterSignalementPhoto(sid, decision, reponse);
+          ctx.majGn({ souvenir: (await api.getEvent()).souvenir });
+          await vueSouvenir();
+        }, decision === 'retiree' ? 'Retiré de la page souvenir.' : 'Remis en ligne.');
+      };
+    });
+    vue.querySelectorAll('[data-retirer-lien]').forEach((b) => {
+      b.onclick = () => action(b, async () => {
+        await enregistrer({ liens: s.liens.filter((_, j) => j !== Number(b.dataset.retirerLien)) });
+        await vueSouvenir();
+      }, 'Lien retiré.');
+    });
+    const formLien = document.getElementById('form-lien-archive');
+    if (formLien) {
+      formLien.onsubmit = (e) => {
+        e.preventDefault();
+        const url = formLien.url.value.trim();
+        if (!/^https?:\/\/[^\s<>"]+$/i.test(url)) { toast('L\'adresse doit commencer par https://', 'erreur'); return; }
+        action(e.submitter, async () => {
+          await enregistrer({ liens: [...s.liens, { libelle: formLien.libelle.value.trim() || 'Photos du GN', url }] });
+          await vueSouvenir();
+        }, 'Lien ajouté.');
+      };
+    }
     const enregistrer = async (maj) => {
       const nouveau = { ...s, ...maj };
       await api.saveEvent({ souvenir: nouveau });
-      ctx.majGn({ souvenir: nouveau });
+      // relu depuis le serveur : adresses des photos et photos masquées après un signalement
+      ctx.majGn({ souvenir: (await api.getEvent().catch(() => ({ souvenir: nouveau }))).souvenir || nouveau });
     };
     const form = document.getElementById('form-souvenir');
     form.onsubmit = (e) => {

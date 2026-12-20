@@ -56,7 +56,7 @@ function choisir(d, cles) {
 
 // Assemble le profil général, les infos personnelles (si on a le droit de les voir)
 // et la participation au GN courant (rôle, inscription validée)
-function fusion(profil, coord, part) {
+function fusion(profil, coord, part, droitImage = null) {
   if (!profil) return profil;
   const { id, ...reste } = coord || {};
   return {
@@ -69,6 +69,9 @@ function fusion(profil, coord, part) {
     inscrit_le: part?.created_at || null,
     droits: part?.droits || {},
     trombi_accord: !!part?.trombi_accord,
+    // droit à l'image dans ce GN : 'oui', 'interne', 'non' ou null (pas de réponse = refus)
+    droit_image: droitImage?.choix || null,
+    droit_image_le: droitImage?.choisi_le || null,
     infos_visibles: !!coord,
   };
 }
@@ -171,12 +174,13 @@ export async function create(url, key, { r2 = '' } = {}) {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) return null;
       const uid = session.user.id;
-      const [p, c, pa] = await Promise.all([
+      const [p, c, pa, di] = await Promise.all([
         sb.from('profiles').select('*').eq('id', uid).single(),
         sb.from('coordonnees').select('*').eq('id', uid).maybeSingle(),
         gn ? sb.from('participations').select('*').eq('gn_id', gn).eq('user_id', uid).maybeSingle() : { data: null },
+        gn ? sb.from('droits_image').select('choix, choisi_le').eq('gn_id', gn).eq('user_id', uid).maybeSingle() : { data: null },
       ]);
-      const profile = fusion(check(p), check(c) || { email: session.user.email }, check(pa));
+      const profile = fusion(check(p), check(c) || { email: session.user.email }, check(pa), di.error ? null : di.data);
       return { user: { id: uid, email: session.user.email }, profile };
     },
     async signIn(email, password) {
@@ -276,8 +280,9 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     // Inscription comme joueur ou PNJ (code : GN sur invitation).
     // Renvoie { liste_attente } : vrai s'il n'y avait plus de place
-    async rejoindreGn(id, { role = 'joueur', code = null } = {}) {
+    async rejoindreGn(id, { role = 'joueur', code = null, droit_image = null } = {}) {
       const attente = check(await sb.rpc('rejoindre_gn', { g: id, r: role, code_saisi: code }));
+      if (droit_image) check(await sb.rpc('regler_droit_image', { g: id, c: droit_image }));
       return { liste_attente: !!attente };
     },
     // Code d'invitation du GN courant (ORGA+ seulement)
@@ -291,6 +296,10 @@ export async function create(url, key, { r2 = '' } = {}) {
     async quitterGn() {
       check(await sb.from('participations').delete().eq('gn_id', G()).eq('user_id', await uid()));
       this.choisirGn(null);
+    },
+    // Droit à l'image dans le GN courant ('oui', 'interne' ou 'non'), modifiable à tout moment
+    async setDroitImage(choix) {
+      check(await sb.rpc('regler_droit_image', { g: G(), c: choix }));
     },
     async saveMaParticipation(d) {
       check(await sb.from('participations').update({ remarques_gn: d.remarques_gn ?? null }).eq('gn_id', G()).eq('user_id', await uid()));
@@ -316,7 +325,14 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     async saveEvent(d) {
       const { logo_url, banniere_url, ...champs } = d;
-      if (champs.souvenir) champs.souvenir = { ...champs.souvenir, photos: (champs.souvenir.photos || []).map(({ chemin, legende }) => ({ chemin, legende })) };
+      // (le serveur recalcule lui-même quelles photos sont masquées après un signalement)
+      if (champs.souvenir) {
+        champs.souvenir = {
+          ...champs.souvenir,
+          photos: (champs.souvenir.photos || []).map(({ chemin, legende }) => ({ chemin, legende })),
+          liens: (champs.souvenir.liens || []).map(({ libelle, url }) => ({ libelle, url })),
+        };
+      }
       oublierEvent();
       check(await sb.from('gns').update(champs).eq('id', G()));
     },
@@ -355,22 +371,25 @@ export async function create(url, key, { r2 = '' } = {}) {
       const parts = check(await sb.from('participations').select('*').eq('gn_id', G()));
       const ids = parts.map((x) => x.user_id);
       if (!ids.length) return [];
-      const [p, c] = await Promise.all([
+      const [p, c, di] = await Promise.all([
         sb.from('profiles').select('*').in('id', ids).order('nom', { ascending: true, nullsFirst: false }),
         sb.from('coordonnees').select('*').in('id', ids),
+        sb.from('droits_image').select('user_id, choix, choisi_le').eq('gn_id', G()),
       ]);
       const coords = new Map(check(c).map((y) => [y.id, y]));
       const partDe = new Map(parts.map((y) => [y.user_id, y]));
-      return check(p).map((x) => fusion({ ...x, super_admin: false }, coords.get(x.id), partDe.get(x.id)));
+      const droitDe = new Map((di.error ? [] : di.data).map((y) => [y.user_id, y]));
+      return check(p).map((x) => fusion({ ...x, super_admin: false }, coords.get(x.id), partDe.get(x.id), droitDe.get(x.id)));
     },
     async getProfile(id) {
-      const [p, c, pa] = await Promise.all([
+      const [p, c, pa, di] = await Promise.all([
         sb.from('profiles').select('*').eq('id', id).maybeSingle(),
         sb.from('coordonnees').select('*').eq('id', id).maybeSingle(),
         sb.from('participations').select('*').eq('gn_id', G()).eq('user_id', id).maybeSingle(),
+        sb.from('droits_image').select('choix, choisi_le').eq('gn_id', G()).eq('user_id', id).maybeSingle(),
       ]);
       const profil = check(p);
-      return profil ? fusion({ ...profil, super_admin: false }, check(c), check(pa)) : null;
+      return profil ? fusion({ ...profil, super_admin: false }, check(c), check(pa), di.error ? null : di.data) : null;
     },
     async saveProfile(id, d) {
       const pub = choisir(d, CHAMPS_PUBLICS);
@@ -496,12 +515,13 @@ export async function create(url, key, { r2 = '' } = {}) {
     async exporterMesDonnees() {
       const u = await uid();
       const de = async (table, col) => check(await sb.from(table).select('*').eq(col, u));
-      const [profil, coordonnees, participations, personnages, fiches_pnj, bg, taches_faites, demandes] = await Promise.all([
+      const [profil, coordonnees, participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos] = await Promise.all([
         de('profiles', 'id'), de('coordonnees', 'id'), de('participations', 'user_id'), de('personnages', 'joueur_id'),
         de('fiches_pnj', 'user_id'), de('bg_fichiers', 'joueur_id'), de('taches_faites', 'joueur_id'),
         sb.from('demandes').select('id, motif, sujet, message, statut, gn_id, created_at, demande_messages(texte, de_la_forge, created_at)').eq('user_id', u).then(check),
+        de('droits_image', 'user_id'), de('signalements_photos', 'auteur'),
       ]);
-      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes };
+      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos };
     },
     // Place prise sur le stockage gratuit (super admin) ; null si les fichiers restent dans Supabase
     // Chiffres clés de ForgeRôle (super admin)
@@ -903,6 +923,29 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     async listRetours() {
       return check(await sb.rpc('retours_gn', { g: G() }));
+    },
+    // Signalement d'une photo (type 'photo', cible = chemin) ou d'un lien d'archive (type 'lien', cible = adresse)
+    // de la page souvenir d'un GN : masquée tout de suite, en attendant la décision d'un ORGA+
+    async signalerPhoto(gnId, type, cible, motif) {
+      check(await sb.rpc('signaler_photo', { g: gnId, t: type, c: cible, m: motif }));
+    },
+    async mesSignalementsPhotos(gnId) {
+      const u = await uid();
+      if (!u) return [];
+      return check(await sb.from('signalements_photos').select('*').eq('gn_id', gnId).eq('auteur', u).order('created_at', { ascending: false }));
+    },
+    // Signalements du GN courant (ORGA+), avec le nom de leur auteur
+    async listSignalementsPhotos() {
+      const liste = check(await sb.from('signalements_photos').select('*').eq('gn_id', G()).order('created_at', { ascending: false }));
+      const ids = [...new Set(liste.map((x) => x.auteur).filter(Boolean))];
+      const noms = ids.length ? check(await sb.from('profiles').select('id, prenom, nom').in('id', ids)) : [];
+      const nomDe = new Map(noms.map((p) => [p.id, `${p.prenom || ''} ${p.nom || ''}`.trim()]));
+      return liste.map((x) => ({ ...x, auteur_nom: nomDe.get(x.auteur) || (x.auteur ? 'Compte ForgeRôle' : 'Compte supprimé') }));
+    },
+    // decision : 'retiree' (photo retirée et effacée) ou 'gardee' (remise en ligne, réponse obligatoire)
+    async traiterSignalementPhoto(id, decision, reponse) {
+      check(await sb.rpc('traiter_signalement_photo', { sid: id, decision, rep: reponse || null }));
+      oublierEvent();
     },
     // Page souvenir : photos rangées dans le bucket public documents, sous <GN>/souvenir/
     async uploadSouvenirPhoto(blob) {

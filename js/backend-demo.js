@@ -289,6 +289,7 @@ function lotJ(db) {
       publie: true, photos: [],
       texte: 'Une nuit, un manoir, un testament et beaucoup de mensonges. Merci aux invités de Kerlann pour leur jeu, leurs costumes et leurs alibis douteux. On se retrouve pour la suite !',
       citations: [{ texte: 'Le meilleur dîner empoisonné de ma vie. Les révélations du deuxième acte m\'ont scotchée.', auteur: 'Alice' }],
+      liens: [{ libelle: 'Album complet du photographe', url: 'https://example.org/album-kerlann', masquee: false }],
     };
   }
   const joueurs = (db.participations || []).filter((x) => x.gn_id === CHRONO && x.role === 'joueur' && !x.liste_attente)
@@ -312,6 +313,13 @@ function lotJ(db) {
   }));
   (db.participations || []).forEach((x) => { if (x.gn_id === CHRONO && joueurs.slice(0, 8).includes(x.user_id)) x.trombi_accord = true; });
   (db.participations || []).forEach((x) => { if (x.gn_id === 'gn-veille' && x.user_id === 'demo-alice') x.trombi_accord = true; });
+  // droit à l'image : quelques réponses variées (les autres n'ont pas encore répondu = refus)
+  (db.participations || []).forEach((x) => {
+    const k = joueurs.indexOf(x.user_id);
+    if (x.gn_id === CHRONO && k >= 0) Object.assign(x, { droit_image: ['oui', 'oui', 'interne', 'oui', 'non', 'oui', 'interne', 'oui', 'oui'][k] || null, droit_image_le: maintenant() });
+    if (x.gn_id === 'gn-veille' && x.user_id === 'demo-alice') Object.assign(x, { droit_image: 'oui', droit_image_le: maintenant() });
+  });
+  (db.participations || []).forEach((x) => { if (x.droit_image === 'non') x.trombi_accord = false; });
   db.retours = [{ id: id(), gn_id: 'gn-veille', user_id: 'demo-alice', note: 5, anonyme: false, citation_ok: true, created_at: maintenant(), updated_at: maintenant(),
     reponses: { aime: 'Le meilleur dîner empoisonné de ma vie. Les révélations du deuxième acte m\'ont scotchée.', ameliorer: 'Un peu plus de lumière dans le grand salon.', revenir: 'Oui sans hésiter' } }];
 }
@@ -708,6 +716,15 @@ function ageA(naissance, date) {
 
 const copie = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
 
+// Droit à l'image (lot M) et photos signalées de la page souvenir (masquées tant qu'un ORGA+ n'a pas tranché)
+const DROITS_IMAGE = ['oui', 'interne', 'non'];
+function masquerSignales(db, g) {
+  if (!g?.souvenir) return;
+  const enAttente = (type, cible) => (db.signalements_photos || []).some((s) => s.gn_id === g.id && s.statut === 'nouveau' && s.type === type && s.cible === cible);
+  g.souvenir.photos = (g.souvenir.photos || []).map((p) => ({ ...p, masquee: enAttente('photo', p.chemin) }));
+  g.souvenir.liens = (g.souvenir.liens || []).map((l) => ({ libelle: (l.libelle || '').trim().slice(0, 100) || 'Photos du GN', url: l.url, masquee: enAttente('lien', l.url) }));
+}
+
 // Qui reçoit une lettre d'infos (comme envoyer_lettre dans la vraie base)
 function destinatairesLettre(db, g, cible) {
   return db.profiles.filter((p) => {
@@ -742,6 +759,7 @@ export function create() {
     return {
       ...p, role: roleDe(db, p), inscription_valide_le: part?.inscription_valide_le || null, inscription_valide_par: part?.inscription_valide_par || null,
       liste_attente: !!part?.liste_attente, remarques_gn: part?.remarques_gn || '', inscrit_le: part?.created_at || null, droits: part?.droits || {}, trombi_accord: !!part?.trombi_accord,
+      droit_image: part?.droit_image || null, droit_image_le: part?.droit_image_le || null,
     };
   };
   const moi = () => {
@@ -933,7 +951,7 @@ export function create() {
       const db = lireDb();
       return copie(db.gns.find((g) => g.slug === slug && gnVisible(db, g)) || null);
     },
-    async rejoindreGn(gid, { role = 'joueur', code = null } = {}) {
+    async rejoindreGn(gid, { role = 'joueur', code = null, droit_image = null } = {}) {
       const db = lireDb();
       const p = moiBrut();
       if (!p) throw new Error('Connectez-vous d\'abord.');
@@ -956,6 +974,7 @@ export function create() {
         part = { gn_id: gid, user_id: p.id, role, created_at: maintenant(), liste_attente: !!places && nbJoueurs(db, gid, role) >= places };
         db.participations.push(part);
       }
+      if (droit_image && DROITS_IMAGE.includes(droit_image)) Object.assign(part, { droit_image, droit_image_le: maintenant() });
       ecrireDb(db);
       return { liste_attente: !!part.liste_attente };
     },
@@ -971,6 +990,16 @@ export function create() {
       db.referents = (db.referents || []).filter((r) => !(r.gn_id === G() && (r.mj_id === uid || r.joueur_id === uid)));
       ecrireDb(db);
       this.choisirGn(null);
+    },
+    // Droit à l'image (comme regler_droit_image) : un refus sort aussi du trombinoscope
+    async setDroitImage(choix) {
+      if (!DROITS_IMAGE.includes(choix)) throw new Error('Choix de droit à l\'image invalide.');
+      const db = lireDb();
+      const part = participation(db, moiBrut()?.id);
+      if (!part) throw new Error('Vous ne participez pas à ce GN.');
+      if (part.droit_image !== choix) Object.assign(part, { droit_image: choix, droit_image_le: maintenant() });
+      if (choix === 'non') part.trombi_accord = false;
+      ecrireDb(db);
     },
     async saveMaParticipation(d) {
       const db = lireDb();
@@ -1008,7 +1037,13 @@ export function create() {
         || (('annees_ecoulees' in champs) && Number(champs.annees_ecoulees || 0) !== Number(g.annees_ecoulees || 0))) {
         if (!moiBrut()?.super_admin) throw new Error('Seul le super admin indique de quel GN celui-ci est la suite.');
       }
+      if (champs.souvenir) {
+        const liens = champs.souvenir.liens || [];
+        if (liens.length > 10) throw new Error('Pas plus de 10 liens d\'archives.');
+        if (liens.some((l) => !/^https?:\/\/[^\s<>"]+$/i.test(l.url || ''))) throw new Error('Lien d\'archive invalide : l\'adresse doit commencer par https://');
+      }
       Object.assign(g, champs, statut ? { statut } : {}, slug ? { slug } : {});
+      masquerSignales(db, g);
       ecrireDb(db);
     },
 
@@ -1434,6 +1469,7 @@ export function create() {
       return {
         exporte_le: maintenant(), profil: p, participations: de('participations', 'user_id'), personnages: de('personnages', 'joueur_id'),
         fiches_pnj: de('fiches_pnj', 'user_id'), bg: de('bg_fichiers', 'joueur_id'), taches_faites: de('taches_faites', 'joueur_id'),
+        signalements_photos: de('signalements_photos', 'auteur'),
         demandes: de('demandes', 'user_id').map(({ notes_internes, ...d }) => ({ ...d, messages: (db.demande_messages || []).filter((m) => m.demande_id === d.id) })),
       };
     },
@@ -2200,6 +2236,7 @@ export function create() {
       const db = lireDb();
       const part = participation(db, moiBrut()?.id);
       if (!part) throw new Error('Vous ne participez pas à ce GN.');
+      if (oui && !part.trombi_accord && part.droit_image === 'non' && db.gns.find((x) => x.id === gn)?.modules?.droit_image !== false) throw new Error('Vous avez refusé le droit à l\'image dans ce GN : changez d\'abord ce choix dans « Mon inscription ».');
       part.trombi_accord = !!oui;
       ecrireDb(db);
     },
@@ -2238,6 +2275,53 @@ export function create() {
         return { id: r.id, auteur: r.anonyme ? null : `${pr.prenom || ''} ${pr.nom || ''}`.trim(), role: r.anonyme ? null : participation(db, r.user_id)?.role || null,
           note: r.note ?? null, reponses: r.reponses || {}, anonyme: !!r.anonyme, citation_ok: !!r.citation_ok, created_at: r.created_at };
       }).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    // Signalements de photos de la page souvenir (comme signaler_photo / traiter_signalement_photo)
+    async signalerPhoto(gid, type, cible, motif) {
+      const p = moiBrut();
+      if (!p) throw new Error('Connectez-vous pour signaler une photo.');
+      const db = lireDb();
+      const g = db.gns.find((x) => x.id === gid && ['publie', 'archive'].includes(x.statut) && !x.desactive_le);
+      if (!g?.souvenir) throw new Error('Page souvenir introuvable.');
+      motif = String(motif || '').trim();
+      if (!motif) throw new Error('Expliquez en quelques mots ce qui ne va pas.');
+      const present = type === 'photo' ? (g.souvenir.photos || []).some((x) => x.chemin === cible) : type === 'lien' && (g.souvenir.liens || []).some((x) => x.url === cible);
+      if (!present) throw new Error('Cette photo n\'est plus sur la page souvenir.');
+      db.signalements_photos ||= [];
+      if (db.signalements_photos.some((x) => x.gn_id === gid && x.cible === cible && x.auteur === p.id && x.statut === 'nouveau')) return;
+      db.signalements_photos.push({ id: id(), gn_id: gid, auteur: p.id, type, cible, motif: motif.slice(0, 1000), statut: 'nouveau', created_at: maintenant() });
+      masquerSignales(db, g);
+      ecrireDb(db);
+    },
+    async mesSignalementsPhotos(gid) {
+      const u = moiBrut()?.id;
+      return copie((lireDb().signalements_photos || []).filter((x) => x.gn_id === gid && x.auteur === u)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    async listSignalementsPhotos() {
+      exigerMjPlus();
+      const db = lireDb();
+      return copie((db.signalements_photos || []).filter(duGn)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((x) => {
+        const pr = db.profiles.find((y) => y.id === x.auteur);
+        return { ...x, auteur_nom: pr ? `${pr.prenom || ''} ${pr.nom || ''}`.trim() : 'Compte supprimé' };
+      });
+    },
+    async traiterSignalementPhoto(sid, decision, reponse) {
+      exigerMjPlus();
+      const db = lireDb();
+      const s = (db.signalements_photos || []).find((x) => x.id === sid && duGn(x));
+      if (!s) throw new Error('Signalement introuvable.');
+      if (!['retiree', 'gardee'].includes(decision)) throw new Error('Décision invalide.');
+      reponse = String(reponse || '').trim().slice(0, 1000) || null;
+      if (decision === 'gardee' && !reponse) throw new Error('Expliquez en quelques mots pourquoi la photo reste en ligne.');
+      db.signalements_photos.filter((x) => duGn(x) && x.cible === s.cible && x.statut === 'nouveau')
+        .forEach((x) => Object.assign(x, { statut: decision, reponse, traite_le: maintenant(), traite_par: moiBrut()?.id }));
+      const g = db.gns.find((x) => x.id === G());
+      if (decision === 'retiree' && g.souvenir) {
+        if (s.type === 'photo') g.souvenir.photos = (g.souvenir.photos || []).filter((x) => x.chemin !== s.cible);
+        else g.souvenir.liens = (g.souvenir.liens || []).filter((x) => x.url !== s.cible);
+      }
+      masquerSignales(db, g);
+      ecrireDb(db);
     },
     // Page souvenir : en démo, la photo est gardée dans le navigateur
     async uploadSouvenirPhoto(blob) {

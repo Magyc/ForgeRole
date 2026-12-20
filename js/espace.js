@@ -7,7 +7,7 @@ import {
   AMBIANCES, MODULES, modulesActifs, appliquerApparence, marqueHtml, estOrgaRole, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
-  GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine,
+  GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage,
 } from './ui.js?v=58';
 import { creerOutils } from './outils.js?v=58';
 import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=58';
@@ -368,6 +368,7 @@ async function vueAccueilJoueur() {
       ${ev.lieu ? `<p>📍 ${esc(ev.lieu)}</p>` : ''}
     </section>
     ${mod('retours') && gnTermine(ev) ? `<div class="encart encart-ok">Le jeu est passé : merci ! Donnez votre avis à l'orga en quelques minutes. <a class="bouton bouton-petit" href="#retour">Mon retour sur le jeu</a></div>` : ''}
+    ${moi().droit_image || !mod('droit_image') ? '' : '<div class="encart encart-attention">Droit à l\'image : dites à l\'orga ce qu\'elle peut faire des photos où vous apparaissez. <a class="bouton bouton-petit" href="#inscription">Choisir</a></div>'}
     <p>Vos ORGA référents : ${nomsReferents(refs)}</p>
     ${carteDiscordHtml(discord)}
     <section class="carte"${mod('taches') ? '' : ' hidden'}>
@@ -1201,9 +1202,10 @@ async function vueFicheJoueur(id) {
       </form>` : `<p>${nomsReferents(refs)}</p>`}
     </section>` : ''}
 
-    ${['joueur', 'pnj'].includes(p.role) && Object.keys(suivi).length ? `<section class="carte">
+    ${['joueur', 'pnj'].includes(p.role) ? `<section class="carte">
       <h2>Suivi</h2>
       <ul class="liste-simple">
+        ${mod('droit_image') ? `<li>Droit à l'image : ${badgeDroitImage(p.droit_image)}${p.droit_image_le ? ` <small class="aide">depuis le ${esc(fmtDateCourte(p.droit_image_le))}</small>` : ''}</li>` : ''}
         ${'paiement' in suivi ? `<li><a href="#paiements">Paiement</a> : ${outils.badgePaiement(suivi.paiement)} ${esc(outils.euros(suivi.paiement.paye))} payé${suivi.paiement.du != null ? ` sur ${esc(outils.euros(suivi.paiement.du))}` : ''}</li>` : ''}
         ${'logistique' in suivi ? `<li><a href="#logistique">Logistique</a> : ${suivi.logistique ? `${esc(outils.texteLogistique(suivi.logistique))}${(suivi.logistique.repas || []).length ? ` · ${suivi.logistique.repas.length} repas` : ''}${suivi.logistique.remarques ? `<br><small>${esc(suivi.logistique.remarques)}</small>` : ''}` : '<span class="vide">pas encore remplie</span>'}</li>` : ''}
         ${'nbLiens' in suivi && !estPnj ? `<li><a href="#liens">Liens entre persos</a> : ${suivi.nbLiens}</li>` : ''}
@@ -2425,6 +2427,13 @@ async function vueInscription() {
       ${mod('logistique') ? '<p>Repas, couchage, covoiturage : remplissez la page <a href="#logistique">Venir au GN</a>.</p>' : ''}
     </section>
     ${await outils.monPaiementHtml()}
+    ${mod('droit_image') ? `<form id="form-droit-image" class="formulaire carte">
+      <h2>Droit à l'image ${badgeDroitImage(p.droit_image)}</h2>
+      ${p.droit_image ? '' : '<p class="encart encart-attention">Vous n\'avez pas encore répondu : tant que vous ne choisissez pas, l\'orga considère que vous refusez.</p>'}
+      ${choixDroitImageHtml(p.droit_image, 'di', { titre: false })}
+      ${p.droit_image_le ? `<p class="aide">Choix enregistré le ${esc(fmtDateCourte(p.droit_image_le))}. Si une photo publiée ne respecte pas votre choix, signalez-la sur la page souvenir du GN : elle est masquée tout de suite.</p>` : ''}
+      <div class="actions"><button class="bouton" type="submit">Enregistrer mon choix</button></div>
+    </form>` : ''}
     <form id="form-inscription" class="formulaire carte">
       <h2>Remarques pour l'orga de ce GN</h2>
       <div class="champ"><label for="i-rem">Covoiturage, contraintes, envies de jeu, personnes avec qui vous venez…</label>
@@ -2440,6 +2449,11 @@ async function vueInscription() {
   form.onsubmit = (e) => {
     e.preventDefault();
     action(form.querySelector('[type=submit]'), () => api.saveMaParticipation(lireFormulaire(form)), 'Remarques enregistrées.');
+  };
+  const formImage = document.getElementById('form-droit-image');
+  if (formImage) formImage.onsubmit = (e) => {
+    e.preventDefault();
+    action(e.submitter, async () => { await api.setDroitImage(formImage.droit_image.value); await vueInscription(); }, 'Choix de droit à l\'image enregistré.');
   };
   document.getElementById('quitter').onclick = (e) => {
     if (!confirm(`Quitter ${gnCourant.nom} ? Votre fiche de personnage dans ce GN ne sera plus accessible.`)) return;
@@ -3780,7 +3794,7 @@ if (brutInscrire) {
   try {
     const deja = (await api.listGns()).find((g) => g.id === aInscrire);
     if (deja && !deja.inscrit && deja.statut === 'publie') {
-      const r = await api.rejoindreGn(aInscrire, { role: demande.role || 'joueur', code: demande.code || null });
+      const r = await api.rejoindreGn(aInscrire, { role: demande.role || 'joueur', code: demande.code || null, droit_image: demande.droit_image || null });
       toast(r?.liste_attente ? `Inscription à ${deja.nom} enregistrée en liste d'attente.` : `Vous êtes inscrit à ${deja.nom} ! Un ORGA+ validera votre inscription.`);
       location.hash = 'inscription';
     }
