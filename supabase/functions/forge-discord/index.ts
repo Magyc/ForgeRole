@@ -593,18 +593,22 @@ async function traiter(t: any, finAvant: number) {
     case 'mp': {
       const d = await gnDiscord(t.gn_id);
       if (!d?.messages_prives || !moduleActif(d.gns)) return;
-      const discordId = await compteDiscord(t.user_id);
-      if (!discordId) return;
+      const { data: c } = await sb.from('discord_comptes').select('discord_id, messages_prives').eq('user_id', t.user_id).maybeSingle();
+      if (!c?.messages_prives) return;
+      const discordId = c.discord_id as string;
       const lien = `${site}/espace.html?gn=${encodeURIComponent(d.gns.slug)}`;
       const nom = t.donnees.nom ? `« ${court(t.donnees.nom, 100)} »` : '';
       const m: Record<string, any> = {
+        inscription: { title: '🎉 Inscription validée', description: `Votre inscription à ${d.gns.nom} est validée par l'équipe orga. Bienvenue dans le jeu !`, url: `${lien}#accueil` },
+        document_demande: { title: '📎 Document à envoyer', description: `L'équipe orga vous demande un document : ${nom}.${t.donnees.echeance ? `\nÀ envoyer avant le ${dateFr(t.donnees.echeance)}.` : ''}`, url: `${lien}#envois` },
         fiche: { title: '✅ Fiche de personnage validée', description: `Votre fiche ${nom} est validée par l'équipe orga.`, url: `${lien}#personnage` },
         bg: { title: '📜 Votre BG est disponible', description: `Votre BG ${nom} est prêt à lire dans votre espace.`, url: `${lien}#bg` },
         document: { title: '⚠️ Document refusé', description: `Votre document ${nom} a été refusé par l'équipe orga.${t.donnees.motif ? `\nMotif : ${court(t.donnees.motif, 500)}` : ''}\nVous pouvez en déposer un nouveau.`, url: `${lien}#envois` },
       };
       const e = m[t.donnees.sujet];
       if (!e) return;
-      await messagePrive(discordId, { embeds: [{ ...e, color: couleur(d.gns.accent), footer: { text: `${d.gns.nom} · ForgeRôle` } }] });
+      e.description += `\n\n*Message automatique de ForgeRôle : merci de ne pas y répondre, utilisez le site. Pour ne plus recevoir ces messages : [Mon profil](${site}/espace.html#profil) > Compte Discord.*`;
+      await messagePrive(discordId, { embeds: [{ ...e, color: couleur(d.gns.accent), footer: { text: `${d.gns.nom} · message automatique, ne pas répondre` } }] });
       return;
     }
     case 'alerte_orga': {

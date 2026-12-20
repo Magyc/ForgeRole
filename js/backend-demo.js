@@ -2181,6 +2181,7 @@ export function create() {
     async discordRetour() { throw new Error('Le bot Discord ne fonctionne pas en démo.'); },
     async getMonDiscord() { return null; },
     async delierDiscord() {},
+    async discordMessagesPrives() {},
     async discordSalons() { return { salons: [] }; },
     async discordConfigurer() { throw new Error('Le bot Discord ne fonctionne pas en démo.'); },
     async discordSynchroniser() {},

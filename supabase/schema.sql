@@ -6101,12 +6101,21 @@ drop trigger if exists protege_gn_discord_suite on public.gn_discord;
 create trigger protege_gn_discord_suite before insert or update on public.gn_discord for each row execute function public.protege_gn_discord_suite();
 
 -- Message privé à un joueur (s'il a lié son compte et que le GN l'autorise)
+-- chacun peut refuser les messages privés du bot (Mon profil > Compte Discord)
+alter table public.discord_comptes add column if not exists messages_prives boolean not null default true;
+create or replace function public.discord_mp_choix(oui boolean)
+returns void
+language sql security definer set search_path = public
+as $$ update public.discord_comptes set messages_prives = coalesce(oui, true) where user_id = auth.uid(); $$;
+revoke execute on function public.discord_mp_choix(boolean) from public, anon;
+grant execute on function public.discord_mp_choix(boolean) to authenticated;
+
 create or replace function public.discord_mp(g uuid, u uuid, quoi text, d jsonb default '{}'::jsonb)
 returns void
 language plpgsql security definer set search_path = public
 as $$
 begin
-  if exists (select 1 from public.discord_comptes where user_id = u)
+  if exists (select 1 from public.discord_comptes where user_id = u and messages_prives)
      and public.discord_gn_actif(g)
      and exists (select 1 from public.gn_discord where gn_id = g and messages_prives) then
     perform public.discord_ajouter('mp', g, u, d || jsonb_build_object('sujet', quoi));
@@ -6245,3 +6254,48 @@ end;
 $$;
 revoke execute on function public.discord_annonce_forge(text, text) from public, anon;
 grant execute on function public.discord_annonce_forge(text, text) to authenticated;
+
+-- Messages privés : inscription validée, document demandé par l'orga
+create or replace function public.discord_inscription_validee()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.inscription_valide_le is not null and old.inscription_valide_le is null and new.role in ('joueur', 'pnj') then
+    perform public.discord_mp(new.gn_id, new.user_id, 'inscription');
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_inscription_validee on public.participations;
+create trigger discord_inscription_validee after update of inscription_valide_le on public.participations
+  for each row execute function public.discord_inscription_validee();
+
+create or replace function public.discord_document_demande()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  p record;
+  debut date := (select date_debut from public.gns where id = new.gn_id);
+begin
+  if not public.discord_gn_actif(new.gn_id) then return null; end if;
+  for p in
+    select pa.user_id from public.participations pa
+      left join public.coordonnees c on c.id = pa.user_id
+    where pa.gn_id = new.gn_id and pa.role in ('joueur', 'pnj') and not pa.liste_attente
+      and case new.pour
+            when 'joueurs' then pa.role = 'joueur'
+            when 'pnj' then pa.role = 'pnj'
+            when 'mineurs' then c.date_naissance is null or age(coalesce(debut, current_date), c.date_naissance) < interval '18 years'
+            else true end
+  loop
+    perform public.discord_mp(new.gn_id, p.user_id, 'document_demande',
+      jsonb_build_object('nom', new.titre, 'echeance', new.echeance));
+  end loop;
+  return null;
+end;
+$$;
+drop trigger if exists discord_document_demande on public.documents_demandes;
+create trigger discord_document_demande after insert on public.documents_demandes
+  for each row execute function public.discord_document_demande();

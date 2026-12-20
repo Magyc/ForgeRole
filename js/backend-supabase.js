@@ -874,8 +874,9 @@ export async function create(url, key, { r2 = '' } = {}) {
       return this.discordAppel('retour', { code, etat, redirect_uri: pageDuSite('discord.html') });
     },
     async getMonDiscord() {
-      return check(await sb.from('discord_comptes').select('pseudo, lie_le').eq('user_id', await uid()).maybeSingle());
+      return check(await sb.from('discord_comptes').select('pseudo, lie_le, messages_prives').eq('user_id', await uid()).maybeSingle());
     },
+    async discordMessagesPrives(oui) { check(await sb.rpc('discord_mp_choix', { oui: !!oui })); },
     async delierDiscord() { return this.discordAppel('delier'); },
     async discordSalons(g = G()) { return this.discordAppel('salons', { gn: g }); },
     async discordConfigurer(reglages, g = G()) { return this.discordAppel('configurer', { gn: g, ...reglages }); },

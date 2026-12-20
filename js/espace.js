@@ -968,11 +968,14 @@ async function dessinerDiscordProfil() {
   zone.innerHTML = lie
     ? `<p>Lié au compte Discord <strong>${esc(lie.pseudo)}</strong> depuis le ${esc(fmtDateCourte(lie.lie_le))}.</p>
        <p class="aide">Sur les Discord des GN où vous êtes inscrit(e) et qui utilisent le bot ForgeRôle, vos rôles (Joueur, PNJ, Orga, groupe…) suivent vos inscriptions. Vous pouvez aussi taper <code>/mes-taches</code> ou <code>/mon-perso</code> sur ces serveurs (réponse visible de vous seul).</p>
+       <label class="case"><input type="checkbox" id="discord-mp"${lie.messages_prives !== false ? ' checked' : ''}> Recevoir les messages privés du bot (inscription validée, document demandé ou refusé, fiche validée, BG disponible)</label>
        <p><button type="button" class="bouton bouton-secondaire bouton-petit" id="discord-relier">Changer de compte Discord</button>
        <button type="button" class="lien lien-danger" id="discord-delier">Délier</button></p>`
     : `<p class="aide">Facultatif. Liez votre compte Discord pour recevoir automatiquement vos rôles sur le Discord des GN (et sur celui de ForgeRôle), et utiliser les commandes du bot. ForgeRôle ne garde que votre identifiant et votre pseudo Discord, jamais vos messages ni vos serveurs.</p>
        <p><button type="button" class="bouton bouton-secondaire" id="discord-relier">Lier mon compte Discord</button></p>`;
   document.getElementById('discord-relier').onclick = (e) => action(e.target, async () => { location.href = await api.discordLien('compte'); });
+  const mp = document.getElementById('discord-mp');
+  if (mp) mp.onchange = () => action(mp, () => api.discordMessagesPrives(mp.checked), mp.checked ? 'Messages privés activés.' : 'Vous ne recevrez plus de messages privés du bot.');
   const delier = document.getElementById('discord-delier');
   if (delier) {
     delier.onclick = (e) => {
@@ -2235,7 +2238,7 @@ async function dessinerBotDiscord(discord, ev) {
         <small>Alertes : fiche à valider, document reçu, question d'un joueur. Choisissez un salon que seuls les orgas voient.</small></div>
       <div class="champ">
         <label class="case"><input type="checkbox" name="messages_prives"${discord.messages_prives !== false ? ' checked' : ''}> Messages privés aux joueurs</label>
-        <small>Fiche validée, BG disponible, document refusé (avec le motif). Seulement à ceux qui ont lié leur compte.</small>
+        <small>Inscription validée, document demandé ou refusé (avec le motif), fiche validée, BG disponible. Seulement à ceux qui ont lié leur compte et ne les ont pas refusés dans leur profil.</small>
         <label class="case"><input type="checkbox" name="evenement"${discord.evenement !== false ? ' checked' : ''}> Événement Discord du GN</label>
         <small>Créé et tenu à jour (dates, lieu) dans l'onglet Événements du serveur, une fois le GN publié.</small>
       </div>
