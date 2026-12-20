@@ -2231,6 +2231,14 @@ async function dessinerBotDiscord(discord, ev) {
         <small>Chaque matin, les tâches dont l'échéance est dans 3 jours.</small></div>
       <div class="champ"><label for="bot-accueil">Salon d'accueil</label><select id="bot-accueil" name="salon_accueil">${options(discord.salon_accueil)}</select>
         <small>Le bot y poste un message avec le bouton « Recevoir mes rôles » (les nouveaux arrivants cliquent dessus).</small></div>
+      <div class="champ"><label for="bot-orga">Salon des orgas</label><select id="bot-orga" name="salon_orga">${options(discord.salon_orga)}</select>
+        <small>Alertes : fiche à valider, document reçu, question d'un joueur. Choisissez un salon que seuls les orgas voient.</small></div>
+      <div class="champ">
+        <label class="case"><input type="checkbox" name="messages_prives"${discord.messages_prives !== false ? ' checked' : ''}> Messages privés aux joueurs</label>
+        <small>Fiche validée, BG disponible, document refusé (avec le motif). Seulement à ceux qui ont lié leur compte.</small>
+        <label class="case"><input type="checkbox" name="evenement"${discord.evenement !== false ? ' checked' : ''}> Événement Discord du GN</label>
+        <small>Créé et tenu à jour (dates, lieu) dans l'onglet Événements du serveur, une fois le GN publié.</small>
+      </div>
       <div class="champ">
         <label class="case"><input type="checkbox" name="roles_groupes"${discord.roles_groupes ? ' checked' : ''}> Un rôle par groupe ou faction</label>
         <small>Seulement les groupes non secrets. Les rôles suivent les changements de groupes.</small>
@@ -2254,6 +2262,7 @@ async function dessinerBotDiscord(discord, ev) {
     e.preventDefault();
     action(e.submitter, () => api.discordConfigurer({
       salon_annonces: f.salon_annonces.value, salon_rappels: f.salon_rappels.value, salon_accueil: f.salon_accueil.value,
+      salon_orga: f.salon_orga.value, messages_prives: f.messages_prives.checked, evenement: f.evenement.checked,
       roles_groupes: f.roles_groupes.checked, mentions: f.mentions.checked,
     }, ev.id), 'Réglages du bot enregistrés.');
   };

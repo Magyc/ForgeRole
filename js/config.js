@@ -37,6 +37,7 @@ export const DEMO_SUR = ['github.io', 'localhost', '127.0.0.1'];
 export const TURNSTILE_SITE_KEY = VERSION_TEST ? '' : TURNSTILE_PROD;
 export const DISCORD_APP_ID = VERSION_TEST ? DISCORD_APP_TEST : DISCORD_APP_PROD;
 // Droits demandés à l'invitation du bot : sur le Discord d'un GN, voir les salons, écrire, intégrer des liens,
-// lire l'historique, mentionner les rôles, gérer les rôles ; sur celui de ForgeRôle, administrateur (il crée salons et rôles)
-export const DISCORD_PERMISSIONS_GN = '268651520';
+// lire l'historique, mentionner les rôles, gérer les rôles, gérer et créer les événements ;
+// sur celui de ForgeRôle, administrateur (il crée salons et rôles)
+export const DISCORD_PERMISSIONS_GN = '17601044630528';
 export const DISCORD_PERMISSIONS_FORGE = '8';

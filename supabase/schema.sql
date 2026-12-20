@@ -5726,7 +5726,7 @@ language plpgsql security definer set search_path = public
 as $$
 begin
   -- une même demande de rôles déjà en attente suffit
-  if quoi in ('roles', 'compte', 'roles_gn') and exists (
+  if quoi in ('roles', 'compte', 'roles_gn', 'evenement') and exists (
        select 1 from public.discord_file f where f.quoi = discord_ajouter.quoi and f.essais = 0 and f.reserve_le is null
          and f.gn_id is not distinct from g and f.user_id is not distinct from u) then
     return;
@@ -6072,3 +6072,161 @@ exception when others then
 end;
 $$;
 -- ===== fin Discord
+
+-- ===== Discord, suite : messages privés, alertes orga, événements Discord, partenaires
+-- options du bot d'un GN (toutes écrites par la fonction serveur)
+alter table public.gn_discord add column if not exists messages_prives boolean not null default true;
+alter table public.gn_discord add column if not exists salon_orga text check (salon_orga ~ '^[0-9]{5,25}$');
+alter table public.gn_discord add column if not exists evenement boolean not null default true;
+alter table public.gn_discord add column if not exists evenement_id text;
+alter table public.gns add column if not exists discord_evenement_id text;   -- événement sur le serveur ForgeRôle
+alter table public.partenaires add column if not exists discord_le timestamptz;
+
+create or replace function public.protege_gn_discord_suite()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is null then return new; end if;
+  if tg_op = 'INSERT' then
+    new.messages_prives := true; new.salon_orga := null; new.evenement := true; new.evenement_id := null;
+  else
+    new.messages_prives := old.messages_prives; new.salon_orga := old.salon_orga;
+    new.evenement := old.evenement; new.evenement_id := old.evenement_id;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists protege_gn_discord_suite on public.gn_discord;
+create trigger protege_gn_discord_suite before insert or update on public.gn_discord for each row execute function public.protege_gn_discord_suite();
+
+-- Message privé à un joueur (s'il a lié son compte et que le GN l'autorise)
+create or replace function public.discord_mp(g uuid, u uuid, quoi text, d jsonb default '{}'::jsonb)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if exists (select 1 from public.discord_comptes where user_id = u)
+     and public.discord_gn_actif(g)
+     and exists (select 1 from public.gn_discord where gn_id = g and messages_prives) then
+    perform public.discord_ajouter('mp', g, u, d || jsonb_build_object('sujet', quoi));
+  end if;
+end;
+$$;
+revoke execute on function public.discord_mp(uuid, uuid, text, jsonb) from public, anon, authenticated;
+
+-- Alerte dans le salon orga du GN
+create or replace function public.discord_alerte_orga(g uuid, d jsonb)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if public.discord_gn_actif(g) and exists (select 1 from public.gn_discord where gn_id = g and salon_orga is not null) then
+    perform public.discord_ajouter('alerte_orga', g, null, d);
+  end if;
+end;
+$$;
+revoke execute on function public.discord_alerte_orga(uuid, jsonb) from public, anon, authenticated;
+
+-- Fiche de perso : envoyée (alerte orga) ou validée (message au joueur)
+create or replace function public.discord_fiche()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.statut = 'soumis' and old.statut is distinct from 'soumis' then
+    perform public.discord_alerte_orga(new.gn_id, jsonb_build_object('sujet', 'fiche', 'nom', coalesce(new.nom, '')));
+  elsif new.statut = 'valide' and old.statut is distinct from 'valide' then
+    perform public.discord_mp(new.gn_id, new.joueur_id, 'fiche', jsonb_build_object('nom', coalesce(new.nom, '')));
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_fiche on public.personnages;
+create trigger discord_fiche after update of statut on public.personnages for each row execute function public.discord_fiche();
+
+-- BG visible du joueur (double validation)
+create or replace function public.discord_bg()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.valide_referent_le is not null and new.valide_mjplus_le is not null
+     and (old.valide_referent_le is null or old.valide_mjplus_le is null) then
+    perform public.discord_mp(new.gn_id, new.joueur_id, 'bg', jsonb_build_object('nom', new.nom));
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_bg on public.bg_fichiers;
+create trigger discord_bg after update of valide_referent_le, valide_mjplus_le on public.bg_fichiers for each row execute function public.discord_bg();
+
+-- Documents à envoyer : reçu (alerte orga), refusé (message au joueur, avec le motif)
+create or replace function public.discord_document()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  titre text := (select titre from public.documents_demandes where id = new.demande_id);
+begin
+  if tg_op = 'INSERT' or (new.statut = 'recu' and old.chemin is distinct from new.chemin) then
+    perform public.discord_alerte_orga(new.gn_id, jsonb_build_object('sujet', 'document', 'nom', coalesce(titre, '')));
+  elsif new.statut = 'refuse' and old.statut is distinct from 'refuse' then
+    perform public.discord_mp(new.gn_id, new.user_id, 'document', jsonb_build_object('nom', coalesce(titre, ''), 'motif', coalesce(new.motif, '')));
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_document on public.documents_recus;
+create trigger discord_document after insert or update on public.documents_recus for each row execute function public.discord_document();
+
+-- Question d'un joueur aux orgas du GN
+create or replace function public.discord_question()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.gn_id is not null then
+    perform public.discord_alerte_orga(new.gn_id, jsonb_build_object('sujet', 'question', 'nom', left(coalesce(new.sujet, ''), 150)));
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_question on public.demandes;
+create trigger discord_question after insert on public.demandes for each row execute function public.discord_question();
+
+-- Événement Discord du GN : créé ou mis à jour quand le GN est publié ou change de dates, de lieu ou de nom
+create or replace function public.discord_evenement_gn()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.statut <> 'brouillon' and new.date_debut is not null
+     and (old.date_debut is distinct from new.date_debut or old.date_fin is distinct from new.date_fin
+          or old.lieu is distinct from new.lieu or old.nom is distinct from new.nom or old.statut is distinct from new.statut
+          or old.desactive_le is distinct from new.desactive_le)
+     and (public.discord_forge_actif() or public.discord_gn_actif(new.id)) then
+    perform public.discord_ajouter('evenement', new.id);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_evenement_gn on public.gns;
+create trigger discord_evenement_gn after update on public.gns for each row execute function public.discord_evenement_gn();
+
+-- Nouveau partenaire ou nouvelle vitrine en ligne : annoncé une fois dans #partenaires-et-assos
+create or replace function public.discord_partenaire()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.actif and new.slug is not null and new.discord_le is null and public.discord_forge_actif() then
+    update public.partenaires set discord_le = now() where id = new.id;
+    perform public.discord_ajouter('partenaire', null, null, jsonb_build_object('partenaire', new.id));
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_partenaire on public.partenaires;
+create trigger discord_partenaire after insert or update of actif, slug on public.partenaires for each row execute function public.discord_partenaire();
+-- ===== fin Discord, suite
