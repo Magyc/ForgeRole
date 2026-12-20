@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=66';
+import { getApi } from './api.js?v=67';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=66';
-import { creerOutils } from './outils.js?v=66';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=66';
-import { creerZip } from './zip.js?v=66';
-import { creerSecurite } from './securite.js?v=66';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=66';
-import { creerInscriptions } from './inscriptions.js?v=66';
+} from './ui.js?v=67';
+import { creerOutils } from './outils.js?v=67';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=67';
+import { creerZip } from './zip.js?v=67';
+import { creerSecurite } from './securite.js?v=67';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=67';
+import { creerInscriptions } from './inscriptions.js?v=67';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -410,6 +410,10 @@ const VERIFICATIONS = {
   bg_recu: ['Automatique : BG reçu (validé)', '#bg'],
 };
 
+// Module BG désactivé : les tâches « BG reçu » sont mises de côté (elles reviennent si on le réactive)
+const tachesDuGn = () => api.listTaches().then((l) => (mod('bg') ? l : l.filter((t) => t.verification !== 'bg_recu')));
+const verificationsDuGn = () => Object.entries(VERIFICATIONS).filter(([k]) => k !== 'bg_recu' || mod('bg'));
+
 // ctx : { profil, perso, nbBg, faites (Set des tâches cochées) }
 function tacheFaite(t, ctx) {
   switch (t.verification) {
@@ -438,7 +442,7 @@ function echeanceHtml(date, fait) {
 async function vueAccueilJoueur() {
   const [ev, annonces, perso, bgs, refs, taches, faites, discord, groupes] = await Promise.all([
     api.getEvent(), api.listAnnonces(), api.getPersonnage(moi().id), api.listBg(moi().id), mesReferents(),
-    api.listTaches(), api.listTachesFaites(), api.getDiscord().catch(() => null), groupesDuGn(),
+    tachesDuGn(), api.listTachesFaites(), api.getDiscord().catch(() => null), groupesDuGn(),
   ]);
   const ctx = {
     profil: moi(), perso, nbBg: bgs.length,
@@ -1182,7 +1186,7 @@ function alertePoints(j, budget) {
 
 async function vueJoueurs(filtreInitial) {
   const [{ profils, joueurs, pnjs, budget, suivi }, taches, faites, appartenances] = await Promise.all([
-    chargerTout(), api.listTaches(), api.listTachesFaites(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
+    chargerTout(), tachesDuGn(), api.listTachesFaites(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
   ]);
   const mjs = profils.filter((p) => estOrgaRole(p.role));
   const tous = joueurs;
@@ -1267,7 +1271,7 @@ async function vueJoueurs(filtreInitial) {
     </div>
     <div class="tableau-conteneur">
       <table class="tableau">
-        <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="referents">ORGA référents</th><th data-tri="perso">Personnage</th><th data-tri="bg">BG</th>${avecConsentement(suivi) ? '<th data-tri="consentement">Charte · image</th>' : ''}${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
+        <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="referents">ORGA référents</th><th data-tri="perso">Personnage</th>${mod('bg') ? '<th data-tri="bg">BG</th>' : ''}${avecConsentement(suivi) ? '<th data-tri="consentement">Charte · image</th>' : ''}${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
         <tbody id="lignes"></tbody>
       </table>
     </div>
@@ -1320,10 +1324,10 @@ async function vueJoueurs(filtreInitial) {
         <td>${j.referents.length ? j.referents.map((o) => esc(nomComplet(o))).join('<br>') : '<span class="vide">—</span>'}</td>
         <td>${j.perso?.nom ? esc(j.perso.nom) + '<br>' : ''}${j.perso?.archetype ? `<small>${esc(j.perso.archetype)}</small><br>` : ''}${badgeStatut(j.perso?.statut)}
           ${j.perso && j.perso.statut !== 'brouillon' ? `<br>${etatValidations(j.perso)}` : ''} ${alertePoints(j, budget)}</td>
-        <td>${j.nbBg ? `${j.nbBg} fichier(s)${j.bgAValider ? `<br><span class="badge badge-soumis">${j.bgAValider} à valider</span>` : ''}` : '—'}</td>
+        ${mod('bg') ? `<td>${j.nbBg ? `${j.nbBg} fichier(s)${j.bgAValider ? `<br><span class="badge badge-soumis">${j.bgAValider} à valider</span>` : ''}` : '—'}</td>` : ''}
         ${avecConsentement(suivi) ? `<td>${consentementCelluleHtml(j, suivi)}</td>` : ''}
         ${avecSuivi ? `<td>${suiviCelluleHtml(j, suivi)}</td>` : ''}
-      </tr>`).join('') : `<tr><td colspan="${(plus ? 6 : 4) + (avecSuivi ? 1 : 0) + (avecConsentement(suivi) ? 1 : 0)}" class="vide">Aucun joueur trouvé.</td></tr>`;
+      </tr>`).join('') : `<tr><td colspan="${(plus ? 5 : 3) + (mod('bg') ? 1 : 0) + (avecSuivi ? 1 : 0) + (avecConsentement(suivi) ? 1 : 0)}" class="vide">Aucun joueur trouvé.</td></tr>`;
   }
   dessiner();
   document.getElementById('recherche').oninput = dessiner;
@@ -1367,7 +1371,7 @@ function csvJoueurs(joueurs) {
     ...champsFiche(gnCourant).map((c) => [c.libelle, (j) => j.perso?.champs?.[c.cle] ?? j.perso?.[c.cle]]),
     ['ORGA référents', (j) => j.referents.map(nomComplet).join(', ')], ['Inscription validée', (j) => (j.inscription_valide_le ? 'oui' : 'non')],
     ['Statut perso', (j) => STATUTS_PERSO[j.perso?.statut] || ''], ['Points utilisés', (j) => j.perso?.points ?? ''], ['Note dépassement', (j) => j.secret?.note_points],
-    ['BG fournis', (j) => j.nbBg],
+    ...(mod('bg') ? [['BG fournis', (j) => j.nbBg]] : []),
     ...(joueurs.some((j) => j.paiement) ? [['Paiement', (j) => (j.paiement ? outils.ETATS_PAIEMENT[j.paiement.etat][0] : '')], ['Payé (€)', (j) => j.paiement?.paye ?? ''], ['Attendu (€)', (j) => j.paiement?.du ?? '']] : []),
     ...(joueurs.some((j) => 'logistique' in j) ? [['Logistique', (j) => outils.texteLogistique(j.logistique)]] : []),
     ...(joueurs.some((j) => 'nbLiens' in j) ? [['Liens', (j) => j.nbLiens]] : []),
@@ -2120,7 +2124,7 @@ async function vueCompetences() {
 // ---------------------------------------------------------------------
 async function vueTaches() {
   const [taches, faites, { joueurs }, groupes, appartenances] = await Promise.all([
-    api.listTaches(), api.listTachesFaites(), chargerTout(), groupesDuGn(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
+    tachesDuGn(), api.listTachesFaites(), chargerTout(), groupesDuGn(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
   ]);
   const ctxDe = (j) => ({
     profil: j, perso: j.perso, nbBg: j.nbBgValides,
@@ -2160,7 +2164,7 @@ async function vueTaches() {
         <div class="champ pleine"><label for="t-titre">Titre</label><input id="t-titre" name="titre" required placeholder="Ex. : Envoyer l'autorisation parentale"></div>
         <div class="champ pleine"><label for="t-desc">Description (facultatif)</label><input id="t-desc" name="description"></div>
         <div class="champ"><label for="t-verif">Comment savoir si c'est fait ?</label>
-          <select id="t-verif" name="verification">${Object.entries(VERIFICATIONS).map(([k, [l]]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+          <select id="t-verif" name="verification">${verificationsDuGn().map(([k, [l]]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
         <div class="champ"><label for="t-ech">Échéance (facultatif)</label><input id="t-ech" name="echeance" type="date"></div>
         <div class="champ"><label for="t-ordre">Ordre d'affichage</label><input id="t-ordre" name="ordre" type="number" value="${(Math.max(0, ...taches.map((t) => t.ordre)) + 1)}"></div>
         ${champCibleHtml(groupes, 't')}
@@ -4057,7 +4061,7 @@ async function ecranChoixGn(gns) {
               ${p.vivant === false ? '<span class="badge badge-mort">Mort</span>' : '<span class="badge badge-ok">Vivant</span>'}</p>`
               : `<p>Votre rôle : <strong>${esc(ROLES[g.mon_role])}</strong></p>`}
           </div>
-          <button type="button" class="bouton bouton-secondaire" data-entrer="${esc(g.id)}">Revoir ${p ? 'ma fiche et mon BG' : 'ce GN'}</button>
+          <button type="button" class="bouton bouton-secondaire" data-entrer="${esc(g.id)}">Revoir ${p ? (modulesActifs(g).bg ? 'ma fiche et mon BG' : 'ma fiche') : 'ce GN'}</button>
         </article>`;
       }).join('')}</div>` : ''}`;
   vue.querySelectorAll('[data-entrer]').forEach((b) => {
