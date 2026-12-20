@@ -1,10 +1,10 @@
 // Page dédiée d'un partenaire ou d'une association (vitrine.html?v=adresse).
 // Avec &apercu=1, ses gérants (et le super admin) voient leur brouillon avant validation.
-import { getApi } from './api.js?v=56';
+import { getApi } from './api.js?v=57';
 import {
   esc, bandeauDemo, toast, texteEnParagraphes, datesEvenement, CATEGORIES_PARTENAIRE, encartActif,
   TYPES_EVENEMENT, trierEvenements, appliquerApparence,
-} from './ui.js?v=56';
+} from './ui.js?v=57';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -75,7 +75,7 @@ function dessiner(v, { gns = [], brouillon = null } = {}) {
       <div class="hero-contenu vitrine-tete">
         ${v.logo_url ? `<img class="vitrine-logo" src="${esc(v.logo_url)}" alt="">` : `<span class="vitrine-logo encart-initiale" aria-hidden="true">${esc(v.nom.slice(0, 1))}</span>`}
         <div>
-          <p class="surtitre">${asso ? 'Association' : esc(CATEGORIES_PARTENAIRE[v.categorie] || 'Partenaire')}${sponsor ? ' · Partenaire' : ''}</p>
+          <p class="surtitre">${asso ? 'Association' : esc(CATEGORIES_PARTENAIRE[v.categorie] || 'Partenaire')}</p>
           <h1>${esc(v.nom)}</h1>
           ${v.accroche ? `<p class="sous-titre">${esc(v.accroche)}</p>` : ''}
           ${boutons ? `<p class="vitrine-boutons">${boutons}</p>` : ''}
