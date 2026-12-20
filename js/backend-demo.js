@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=74';
+import { erreurMotDePasse } from './motdepasse.js?v=75';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -197,7 +197,7 @@ function autresGn(db) {
     },
     {
       id: OPUS2, slug: 'chronophages-2', statut: 'brouillon', nom: 'Chronophages II', sous_titre: 'Projet en préparation',
-      points_competences: 10, presentation: 'Brouillon : visible seulement du super admin et de l\'équipe de ce GN.',
+      points_competences: 10, presentation: 'Brouillon : visible seulement de l’admin ForgeRôle et de l\'équipe de ce GN.',
       suite_de: CHRONO, annees_ecoulees: 3,
     },
   );
@@ -803,7 +803,7 @@ export function create() {
   const gereVitrine = (db, v) => !!(db.vitrine_gerants || []).some((x) => x.vitrine_id === v && x.user_id === moiBrut()?.id);
   const avecImagesVitrine = (v) => (v ? { ...v, logo_chemin: v.logo_chemin || v.logo_url || null, logo_url: v.logo_chemin || v.logo_url || null, banniere_url: v.banniere_chemin || null, photos_urls: (v.contenu?.photos || []).map((c) => ({ chemin: c, url: c })) } : v);
   const exigerSuperAdmin = () => {
-    if (!moiBrut()?.super_admin) throw new Error('Réservé au super admin.');
+    if (!moiBrut()?.super_admin) throw new Error('Réservé à l’admin ForgeRôle.');
   };
   // Lot N : qui lit les signalements bien-être du GN courant (ses référents ; sans référent, ses ORGA+)
   const traiteBienetre = (db) => {
@@ -825,7 +825,7 @@ export function create() {
     if (!x || (x.user_id !== moiBrut()?.id && !traiteDemande(x))) throw new Error('Accès refusé.');
   };
   const exigerAdmin = () => {
-    if (niveau() < 3) throw new Error('Réservé au super admin.');
+    if (niveau() < 3) throw new Error('Réservé à l’admin ForgeRôle.');
   };
   // Responsabilités données par l'ORGA+ à un ORGA (les ORGA+ les ont toutes)
   const aDroit = (d) => niveau() >= 2 || (moi()?.role === 'mj' && !!participation(lireDb(), moi().id)?.droits?.[d]);
@@ -902,7 +902,7 @@ export function create() {
       return db.profiles.filter((p) => !p.id.startsWith('demo-j')).map((p) => {
         const roles = db.participations.filter((x) => x.user_id === p.id)
           .map((x) => `${{ joueur: 'joueur', pnj: 'PNJ', mj: 'ORGA', mjplus: 'ORGA+' }[x.role]} ${db.gns.find((g) => g.id === x.gn_id)?.nom || ''}`);
-        return { email: p.email, rang: rang(p), nom: `${p.prenom || ''} ${p.nom || ''}`.trim(), description: p.super_admin ? 'Super admin' : roles.join(' · ') };
+        return { email: p.email, rang: rang(p), nom: `${p.prenom || ''} ${p.nom || ''}`.trim(), description: p.super_admin ? 'Admin ForgeRôle' : roles.join(' · ') };
       }).sort((a, b) => b.rang - a.rang);
     },
 
@@ -956,13 +956,13 @@ export function create() {
       const p = moiBrut();
       if (!p) throw new Error('Connectez-vous d\'abord.');
       if (p.super_admin && !db.profiles.some((x) => x.super_admin && x.id !== p.id)) {
-        throw new Error('Vous êtes le seul super admin : nommez-en un autre avant de supprimer votre compte.');
+        throw new Error('Vous êtes le seul admin ForgeRôle : nommez-en un autre avant de supprimer votre compte.');
       }
       const auj = new Date().toISOString().slice(0, 10);
       const bloquant = db.gns.find((g) => g.statut !== 'archive' && !g.desactive_le && (g.date_fin || g.date_debut || '9999') >= auj
         && db.participations.some((x) => x.gn_id === g.id && x.user_id === p.id && x.role === 'mjplus')
         && !db.participations.some((x) => x.gn_id === g.id && x.user_id !== p.id && x.role === 'mjplus'));
-      if (bloquant) throw new Error(`Vous êtes l'ORGA+ principal de « ${bloquant.nom} », un GN en cours : demandez au super admin de nommer un autre ORGA+ avant de supprimer votre compte.`);
+      if (bloquant) throw new Error(`Vous êtes l'ORGA+ principal de « ${bloquant.nom} », un GN en cours : demandez à l’admin ForgeRôle de nommer un autre ORGA+ avant de supprimer votre compte.`);
       effacerCompte(db, p.id);
       ecrireDb(db);
       localStorage.removeItem(CLE_SESSION);
@@ -1041,7 +1041,7 @@ export function create() {
       const part = participation(db, uid);
       // comme la base réelle : le dernier ORGA+ ne quitte pas son GN (le super admin nomme d'abord un remplaçant)
       if (part?.role === 'mjplus' && !moiBrut()?.super_admin && !db.participations.some((x) => x.gn_id === G() && x.role === 'mjplus' && x.user_id !== uid)) {
-        throw new Error('Vous êtes le seul ORGA+ de ce GN : demandez au super admin de nommer un autre ORGA+ avant de le quitter');
+        throw new Error('Vous êtes le seul ORGA+ de ce GN : demandez à l’admin ForgeRôle de nommer un autre ORGA+ avant de le quitter');
       }
       db.participations = db.participations.filter((x) => x !== part);
       db.referents = (db.referents || []).filter((r) => !(r.gn_id === G() && (r.mj_id === uid || r.joueur_id === uid)));
@@ -1381,7 +1381,7 @@ export function create() {
       if ((statut && statut !== g.statut) || (slug && slug !== g.slug)) exigerAdmin();
       if ((('suite_de' in champs) && (champs.suite_de || null) !== (g.suite_de || null))
         || (('annees_ecoulees' in champs) && Number(champs.annees_ecoulees || 0) !== Number(g.annees_ecoulees || 0))) {
-        if (!moiBrut()?.super_admin) throw new Error('Seul le super admin indique de quel GN celui-ci est la suite.');
+        if (!moiBrut()?.super_admin) throw new Error('Seul l’admin ForgeRôle indique de quel GN celui-ci est la suite.');
       }
       if (champs.souvenir) {
         const liens = champs.souvenir.liens || [];
@@ -1585,7 +1585,7 @@ export function create() {
       if (niveau() < 3) {
         exigerMjPlus();
         if (g !== gn || !part || !role || role === 'mjplus' || part.role === 'mjplus' || userId === moi()?.id) {
-          throw new Error('Seul un super admin nomme les ORGA+ ; un ORGA+ choisit les ORGA parmi les inscrits.');
+          throw new Error('Seul l’admin ForgeRôle nomme les ORGA+ ; un ORGA+ choisit les ORGA parmi les inscrits.');
         }
       }
       // quitter l'équipe orga : plus de responsabilités ni de joueurs suivis (comme la base réelle)
@@ -1740,7 +1740,7 @@ export function create() {
       const db = lireDb();
       const p = moiBrut();
       if (oui && !p?.super_admin && participation(db, p?.id, gid)?.role !== 'mjplus') throw new Error('Réservé aux ORGA+ de ce GN.');
-      if (!oui && !p?.super_admin) throw new Error('Seul le super admin réactive un GN.');
+      if (!oui && !p?.super_admin) throw new Error('Seul l’admin ForgeRôle réactive un GN.');
       const g = db.gns.find((x) => x.id === gid);
       g.desactive_le = oui ? maintenant() : null;
       g.desactive_par = oui ? p.id : null;
@@ -2109,7 +2109,7 @@ export function create() {
     async creerGnAsso(asso, nom, slug) {
       const db = lireDb();
       const a = db.partenaires.find((p) => p.id === asso);
-      if (!a || a.genre !== 'association' || !a.peut_creer_gn || !gereVitrine(db, asso)) throw new Error('Votre association n\'a pas le droit de créer des GN : demandez-le au super admin.');
+      if (!a || a.genre !== 'association' || !a.peut_creer_gn || !gereVitrine(db, asso)) throw new Error('Votre association n\'a pas le droit de créer des GN : demandez-le à l’admin ForgeRôle.');
       if (!nom?.trim()) throw new Error('Le nom du GN est obligatoire.');
       if (!/^[a-z0-9-]+$/.test(slug || '')) throw new Error('Adresse invalide : lettres minuscules, chiffres et tirets seulement.');
       if (db.gns.some((g) => g.slug === slug)) throw new Error('Cette adresse est déjà prise par un autre GN.');
@@ -2124,7 +2124,7 @@ export function create() {
       const g = db.gns.find((x) => x.id === gid);
       const a = g && db.partenaires.find((p) => p.id === g.association_id);
       if (!a?.peut_creer_gn || !gereVitrine(db, a.id) || !['brouillon', 'publie'].includes(statut) || !['brouillon', 'publie'].includes(g.statut)) {
-        throw new Error('Seul un super admin publie, archive ou renomme l\'adresse d\'un GN.');
+        throw new Error('Seul l’admin ForgeRôle publie, archive ou renomme l\'adresse d\'un GN.');
       }
       g.statut = statut;
       ecrireDb(db);
@@ -2194,7 +2194,7 @@ export function create() {
 
     async setSuperAdmin(userId, oui) {
       exigerAdmin();
-      if (userId === moi().id) throw new Error('Vous ne pouvez pas changer votre propre statut de super admin.');
+      if (userId === moi().id) throw new Error('Vous ne pouvez pas changer votre propre statut d’admin ForgeRôle.');
       const db = lireDb();
       db.profiles.find((p) => p.id === userId).super_admin = !!oui;
       ecrireDb(db);

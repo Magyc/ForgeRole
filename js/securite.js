@@ -3,7 +3,7 @@
 import {
   esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN,
   MODELE_CHARTE, blocsCharte, charteHtml, MOMENTS_SIGNALEMENT, STATUTS_SIGNALEMENT,
-} from './ui.js?v=74';
+} from './ui.js?v=75';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, gn (GN ouvert) }
 export function creerSecurite(ctx) {
@@ -128,7 +128,7 @@ export function creerSecurite(ctx) {
     const nb = liste.filter((s) => s.statut === 'nouveau').length;
     vue.innerHTML = `
       <h1>Signalements bien-être ${nb ? `<span class="compteur">${nb}</span>` : ''}</h1>
-      <p class="aide">Ces messages sont confidentiels : seuls ${referents.length ? 'les référents bien-être du GN' : 'les ORGA+ du GN (aucun référent n\'est nommé)'} les lisent. Le super admin de ForgeRôle n'y a pas accès. Ils sont effacés un an après la fin du GN.</p>
+      <p class="aide">Ces messages sont confidentiels : seuls ${referents.length ? 'les référents bien-être du GN' : 'les ORGA+ du GN (aucun référent n\'est nommé)'} les lisent. L’admin ForgeRôle n'y a pas accès. Ils sont effacés un an après la fin du GN.</p>
       ${moiRef ? `<form id="form-contact-ref" class="formulaire carte">
         <div class="champ"><label for="ref-contact">Comment vous joindre (visible des inscrits du GN)</label>
           <input id="ref-contact" name="contact" maxlength="500" value="${esc(moiRef.contact || '')}" placeholder="Ex. : tente bleue près de l'accueil, ou 06… pendant le jeu">

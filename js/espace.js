@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=74';
+import { getApi } from './api.js?v=75';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=74';
-import { creerOutils } from './outils.js?v=74';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=74';
-import { creerZip } from './zip.js?v=74';
-import { creerSecurite } from './securite.js?v=74';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=74';
-import { creerInscriptions } from './inscriptions.js?v=74';
+} from './ui.js?v=75';
+import { creerOutils } from './outils.js?v=75';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=75';
+import { creerZip } from './zip.js?v=75';
+import { creerSecurite } from './securite.js?v=75';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=75';
+import { creerInscriptions } from './inscriptions.js?v=75';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -643,7 +643,7 @@ async function vueProfil() {
     <section class="carte zone-danger">
       <h2>Supprimer mon compte</h2>
       <p>Votre profil, vos infos personnelles, vos personnages, vos fiches PNJ et vos inscriptions dans tous les GN seront <strong>effacés définitivement</strong>.</p>
-      <p class="aide">Si vous êtes le seul ORGA+ d'un GN en cours, demandez d'abord au super admin de nommer un autre ORGA+.</p>
+      <p class="aide">Si vous êtes le seul ORGA+ d'un GN en cours, demandez d'abord à l’admin ForgeRôle de nommer un autre ORGA+.</p>
       <button type="button" class="bouton bouton-danger" id="suppr-compte">Supprimer mon compte</button>
     </section>`;
   const fl = document.getElementById('form-lettres');
@@ -1961,7 +1961,7 @@ async function vueEvenement() {
 
     <section class="carte zone-danger">
       <h2>Désactiver ce GN</h2>
-      <p>Le GN disparaît de ForgeRôle pour tout le monde (joueurs, PNJ et ORGA). <strong>Rien n'est effacé</strong> : seul le super admin peut le réactiver ou le supprimer définitivement.</p>
+      <p>Le GN disparaît de ForgeRôle pour tout le monde (joueurs, PNJ et ORGA). <strong>Rien n'est effacé</strong> : seul l’admin ForgeRôle peut le réactiver ou le supprimer définitivement.</p>
       <button type="button" class="bouton bouton-danger" id="desactiver-gn">Désactiver ce GN</button>
     </section>`;
   brancherOnglets();
@@ -1973,7 +1973,7 @@ async function vueEvenement() {
     action(e.submitter, () => api.saveDiscord({ url, public: fd.public.checked }), url ? 'Lien Discord enregistré.' : 'Lien Discord retiré.');
   };
   document.getElementById('desactiver-gn').onclick = (e) => {
-    if (!confirm(`Désactiver « ${ev.nom} » ? Il ne sera plus visible de personne, vous compris. Seul le super admin pourra le réactiver.`)) return;
+    if (!confirm(`Désactiver « ${ev.nom} » ? Il ne sera plus visible de personne, vous compris. Seul l’admin ForgeRôle pourra le réactiver.`)) return;
     action(e.target, async () => {
       await api.desactiverGn(ev.id, true);
       if (estSuperAdmin()) { await vueEvenement(); return; }
@@ -2497,8 +2497,8 @@ async function vueCloture() {
 
     <section class="carte${clos ? '' : ' zone-danger'}">
       <h2>3. Clôturer le GN</h2>
-      ${clos ? '<p>Le GN est clôturé. Seul le super admin peut le rouvrir.</p>'
-        : `<p>Le GN passe dans les « GN passés » de ForgeRôle. Joueurs, PNJ et ORGA peuvent tout relire mais plus rien modifier ; les ORGA+ gardent la main. Seul le super admin peut le rouvrir.</p>
+      ${clos ? '<p>Le GN est clôturé. Seul l’admin ForgeRôle peut le rouvrir.</p>'
+        : `<p>Le GN passe dans les « GN passés » de ForgeRôle. Joueurs, PNJ et ORGA peuvent tout relire mais plus rien modifier ; les ORGA+ gardent la main. Seul l’admin ForgeRôle peut le rouvrir.</p>
       ${fini ? '' : '<p class="encart encart-attention">Attention : la date de fin du jeu n\'est pas encore passée.</p>'}
       <button type="button" class="bouton bouton-danger" id="cloturer">Clôturer ${esc(ev.nom)}</button>`}
     </section>`;
@@ -2600,12 +2600,12 @@ const CHAMPS_JOURNAL = {
 async function vueJournal() {
   const [lignes, profils] = await Promise.all([api.listJournal(), api.listProfiles()]);
   const noms = new Map(profils.map((p) => [p.id, nomComplet(p)]));
-  const qui = (uid) => (uid ? noms.get(uid) || 'Super admin ou ancien membre' : '—');
+  const qui = (uid) => (uid ? noms.get(uid) || 'Admin ForgeRôle ou ancien membre' : '—');
   const champsTexte = (champs) => [...new Set((champs || []).map((c) => (c in CHAMPS_JOURNAL ? CHAMPS_JOURNAL[c] : c)).filter(Boolean))].join(', ');
   const types = [...new Set(lignes.map((l) => l.table_nom))];
   vue.innerHTML = `
     <h1>Journal <span class="compteur">${lignes.length}</span></h1>
-    <p class="aide">Ce que les ORGA, les ORGA+ et le super admin ont fait dans ce GN, du plus récent au plus ancien (500 dernières actions). Rempli automatiquement, il ne peut pas être modifié.</p>
+    <p class="aide">Ce que les ORGA, les ORGA+ et l’admin ForgeRôle ont fait dans ce GN, du plus récent au plus ancien (500 dernières actions). Rempli automatiquement, il ne peut pas être modifié.</p>
     <div class="filtres">
       <select id="j-type" aria-label="Type d'action"><option value="">Tout</option>${types.map((t) => `<option value="${esc(t)}">${esc(TABLES_JOURNAL[t] || t)}</option>`).join('')}</select>
       <select id="j-auteur" aria-label="Auteur"><option value="">Tous les orgas</option>${[...new Set(lignes.map((l) => l.auteur))].map((a) => `<option value="${esc(a || '')}">${esc(qui(a))}</option>`).join('')}</select>
@@ -2669,7 +2669,7 @@ async function vueEquipe() {
     ${mod('equipe') ? ongletsHtml('equipe', [['orga', 'ORGA et responsabilités'], ['publique', 'Page publique']]) : ''}
     <section class="carte" data-panneau="orga">
       <h2>Les ORGA de ce GN</h2>
-      <p class="aide">Choisissez vos ORGA parmi les personnes déjà inscrites à ce GN (joueurs ou PNJ). Seul le super admin nomme les ORGA+.</p>
+      <p class="aide">Choisissez vos ORGA parmi les personnes déjà inscrites à ce GN (joueurs ou PNJ). Seul l’admin ForgeRôle nomme les ORGA+.</p>
       <p class="aide">Par défaut, un ORGA suit les joueurs dont il est référent, valide leurs fiches et BG et dépose des documents. Cochez ce que vous voulez lui confier en plus ; les ORGA+ ont toujours tout.</p>
       <ul class="liste-equipe">${orgas.map((o) => `<li>
         <div>${esc(nomComplet(o))} ${badgeRole(o.role)}
@@ -2956,7 +2956,7 @@ async function vueSite() {
       <h3>Entretien RGPD</h3>
       <ul class="aide">
         <li>Santé, régime et contact d'urgence : effacés 3 mois après le dernier GN de la personne, sauf si elle est inscrite à un GN en cours ou à venir, ou les a mis à jour il y a moins de 3 mois.</li>
-        <li>Comptes sans connexion depuis 2 ans : e-mail de rappel un mois avant, dernier rappel 7 jours avant, puis suppression. Jamais pour un super admin ni pour un compte inscrit à un GN en cours ou à venir ; une connexion annule tout.</li>
+        <li>Comptes sans connexion depuis 2 ans : e-mail de rappel un mois avant, dernier rappel 7 jours avant, puis suppression. Jamais pour un admin ForgeRôle ni pour un compte inscrit à un GN en cours ou à venir ; une connexion annule tout.</li>
       </ul>
       <p class="aide">En mode réel, cet entretien tourne seul chaque nuit et envoie aussi les rappels de tâches (3 jours avant l'échéance). Le suivi des comptes relancés est dans <a href="#comptes">Comptes</a>.</p>
       <button type="button" class="bouton bouton-secondaire" id="rgpd">Lancer l'entretien maintenant</button>
@@ -3960,7 +3960,7 @@ async function vueAdmin(recherche) {
     <div class="tuiles">
       <div class="tuile"><span class="tuile-valeur">${comptes.length}</span><span class="tuile-libelle">comptes</span></div>
       <div class="tuile"><span class="tuile-valeur">${orgas}</span><span class="tuile-libelle">organisateurs (ORGA ou ORGA+ d'au moins un GN)</span></div>
-      <div class="tuile"><span class="tuile-valeur">${comptes.filter((c) => c.super_admin).length}</span><span class="tuile-libelle">super admin</span></div>
+      <div class="tuile"><span class="tuile-valeur">${comptes.filter((c) => c.super_admin).length}</span><span class="tuile-libelle">admin(s) ForgeRôle</span></div>
       <div class="tuile"><span class="tuile-valeur">${sansGn}</span><span class="tuile-libelle">inscrits à aucun GN</span></div>
       <div class="tuile"><span class="tuile-valeur">${jamais}</span><span class="tuile-libelle">jamais connectés</span></div>
       <div class="tuile"><span class="tuile-valeur">${nonConfirmes}</span><span class="tuile-libelle">emails non confirmés</span></div>
@@ -3971,12 +3971,12 @@ async function vueAdmin(recherche) {
       <input type="search" id="recherche" placeholder="Rechercher un nom ou un email…" aria-label="Rechercher" value="${esc(recherche || '')}">
       <select id="filtre-role" aria-label="Filtrer"><option value="">Tous les comptes</option>
         <optgroup label="Par GN">${tous.map((g) => `<option value="gn:${esc(g.id)}">${esc(g.nom)}</option>`).join('')}</optgroup>
-        <option value="orga">Organisateurs</option><option value="aucun">Inscrits à aucun GN</option><option value="super">Super admin</option></select>
+        <option value="orga">Organisateurs</option><option value="aucun">Inscrits à aucun GN</option><option value="super">Admin ForgeRôle</option></select>
       <button type="button" class="bouton bouton-secondaire" id="export-comptes">Exporter les comptes</button>
     </div>
     <div class="tableau-conteneur">
       <table class="tableau">
-        <thead><tr><th data-tri="nom">Nom</th><th data-tri="email">Email</th><th data-tri="gns">GN et rôles</th><th data-tri="super">Super admin</th><th data-tri="inscrit">Inscrit le</th><th data-tri="connexion">Dernière connexion</th><th>Actions</th></tr></thead>
+        <thead><tr><th data-tri="nom">Nom</th><th data-tri="email">Email</th><th data-tri="gns">GN et rôles</th><th data-tri="super">Admin ForgeRôle</th><th data-tri="inscrit">Inscrit le</th><th data-tri="connexion">Dernière connexion</th><th>Actions</th></tr></thead>
         <tbody id="lignes"></tbody>
       </table>
     </div>
@@ -3985,7 +3985,7 @@ async function vueAdmin(recherche) {
       <h2>Qui peut faire quoi ?</h2>
       <div class="tableau-conteneur">
         <table class="tableau tableau-droits">
-          <thead><tr><th></th><th>ORGA</th><th>ORGA+</th><th>Super admin</th></tr></thead>
+          <thead><tr><th></th><th>ORGA</th><th>ORGA+</th><th>Admin ForgeRôle</th></tr></thead>
           <tbody>${DROITS.map(([l, ...d]) => `<tr><td>${esc(l)}</td>${d.map((v) => `<td>${v === true ? '✔' : v ? esc(v) : '—'}</td>`).join('')}</tr>`).join('')}</tbody>
         </table>
       </div>
@@ -4024,7 +4024,7 @@ async function vueAdmin(recherche) {
         <td>${esc(nomComplet(c))}${cEstMoi ? ' <small>(vous)</small>' : ''}</td>
         <td>${esc(c.email)}${c.email_confirmed_at ? '' : '<br><span class="badge badge-soumis">non confirmé</span>'}</td>
         <td>${p.length ? p.map((x) => `${esc(nomGn(x.gn_id))} <span class="badge${estOrgaRole(x.role) ? ' badge-mj' : ''}">${esc(ROLES_GN[x.role])}</span>`).join('<br>') : '<span class="vide">aucun</span>'}</td>
-        <td><input type="checkbox" class="choix-super" aria-label="${esc(nomComplet(c))} est super admin"${c.super_admin ? ' checked' : ''}${cEstMoi ? ' disabled' : ''}></td>
+        <td><input type="checkbox" class="choix-super" aria-label="${esc(nomComplet(c))} est admin ForgeRôle"${c.super_admin ? ' checked' : ''}${cEstMoi ? ' disabled' : ''}></td>
         <td>${esc(fmtDateCourte(c.created_at))}</td>
         <td>${esc(dateHeure(c.last_sign_in_at))}${relanceDe.has(c.id) ? `<br><span class="badge badge-attente" title="Relancé le ${esc(fmtDateCourte(relanceDe.get(c.id).relance1_le))}">Suppression prévue le ${esc(fmtDateCourte(relanceDe.get(c.id).suppression_prevue + 'T12:00:00'))}</span>` : ''}</td>
         <td class="actions-ligne">
@@ -4040,8 +4040,8 @@ async function vueAdmin(recherche) {
       sup.onchange = () => {
         const oui = sup.checked;
         const msg = oui
-          ? `Nommer ${nomComplet(c)} super admin ? Cette personne aura tous les droits sur tous les GN et sur les comptes.`
-          : `Retirer le statut de super admin à ${nomComplet(c)} ?`;
+          ? `Nommer ${nomComplet(c)} admin ForgeRôle ? Cette personne aura tous les droits sur tous les GN et sur les comptes.`
+          : `Retirer le statut d’admin ForgeRôle à ${nomComplet(c)} ?`;
         if (!confirm(msg)) { sup.checked = !oui; return; }
         action(sup, async () => { await api.setSuperAdmin(c.id, oui); c.super_admin = oui; }, 'Statut modifié.')
           .then(() => { sup.checked = !!c.super_admin; });
@@ -4069,7 +4069,7 @@ async function vueAdmin(recherche) {
   filtre.onchange = dessiner;
   document.getElementById('export-comptes').onclick = () => {
     const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lignes = [['Prénom', 'Nom', 'Email', 'GN et rôles', 'Super admin', 'Inscrit le', 'Dernière connexion'].map(cell).join(';'),
+    const lignes = [['Prénom', 'Nom', 'Email', 'GN et rôles', 'Admin ForgeRôle', 'Inscrit le', 'Dernière connexion'].map(cell).join(';'),
       ...comptes.map((c) => [c.prenom, c.nom, c.email, gnsDe(c).map((x) => `${nomGn(x.gn_id)} (${ROLES_GN[x.role]})`).join(', '), c.super_admin ? 'oui' : '', fmtDateCourte(c.created_at), dateHeure(c.last_sign_in_at)].map(cell).join(';'))];
     telechargerCsv(lignes.join('\r\n'), 'comptes');
   };

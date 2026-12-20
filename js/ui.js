@@ -355,7 +355,7 @@ export const ROLES = {
   pnj: 'PNJ',
   mj: 'ORGA',
   mjplus: 'ORGA+',
-  admin: 'Super admin',
+  admin: 'Admin ForgeRôle',
 };
 // Rôles qu'on peut avoir dans un GN (le super admin est global)
 export const ROLES_GN = { joueur: 'Joueur', pnj: 'PNJ', mj: 'ORGA', mjplus: 'ORGA+' };

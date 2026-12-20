@@ -312,10 +312,10 @@ as $$
 begin
   if auth.uid() is not null and new.super_admin is distinct from old.super_admin then
     if not public.is_super_admin() then
-      raise exception 'Seul un super admin peut nommer un super admin';
+      raise exception 'Seul l’admin ForgeRôle peut nommer un admin ForgeRôle';
     end if;
     if new.id = auth.uid() then
-      raise exception 'Vous ne pouvez pas changer votre propre statut de super admin';
+      raise exception 'Vous ne pouvez pas changer votre propre statut d’admin ForgeRôle';
     end if;
   end if;
   new.updated_at := now();
@@ -447,7 +447,7 @@ begin
   -- seul le super admin nomme ou retire un ORGA+
   if new.role is distinct from old.role
      and not (public.is_mjplus(new.gn_id) and old.role <> 'mjplus' and new.role <> 'mjplus' and new.user_id <> auth.uid()) then
-    raise exception 'Seul un super admin nomme les ORGA+ ; un ORGA+ choisit les ORGA parmi les inscrits';
+    raise exception 'Seul l’admin ForgeRôle nomme les ORGA+ ; un ORGA+ choisit les ORGA parmi les inscrits';
   end if;
   -- la personne elle-même peut seulement remettre sa validation à zéro (quand elle modifie ses infos)
   if (new.inscription_valide_le, new.inscription_valide_par) is distinct from (old.inscription_valide_le, old.inscription_valide_par)
@@ -477,7 +477,7 @@ begin
   if tg_op = 'DELETE' then
     if pg_trigger_depth() = 1 and auth.uid() = old.user_id and old.role = 'mjplus' and not public.is_super_admin()
        and not exists (select 1 from public.participations o where o.gn_id = old.gn_id and o.role = 'mjplus' and o.user_id <> old.user_id) then
-      raise exception 'Vous êtes le seul ORGA+ de ce GN : demandez au super admin de nommer un autre ORGA+ avant de le quitter';
+      raise exception 'Vous êtes le seul ORGA+ de ce GN : demandez à l’admin ForgeRôle de nommer un autre ORGA+ avant de le quitter';
     end if;
     delete from public.referents where gn_id = old.gn_id and (mj_id = old.user_id or joueur_id = old.user_id);
     return old;
@@ -522,20 +522,20 @@ begin
      -- association autorisée à créer ses GN : elle publie (ou repasse en brouillon) les siens
      and not (new.slug = old.slug and old.statut in ('brouillon', 'publie') and new.statut in ('brouillon', 'publie')
               and public.asso_publie(old.association_id)) then
-    raise exception 'Seul un super admin publie, archive ou renomme l''adresse d''un GN';
+    raise exception 'Seul l’admin ForgeRôle publie, archive ou renomme l''adresse d''un GN';
   end if;
   if auth.uid() is not null and not public.is_super_admin()
      and new.association_id is distinct from old.association_id then
-    raise exception 'Seul le super admin rattache un GN à une association';
+    raise exception 'Seul l’admin ForgeRôle rattache un GN à une association';
   end if;
   if auth.uid() is not null and not public.is_super_admin()
      and (new.suite_de, new.annees_ecoulees) is distinct from (old.suite_de, old.annees_ecoulees) then
-    raise exception 'Seul le super admin indique de quel GN celui-ci est la suite';
+    raise exception 'Seul l’admin ForgeRôle indique de quel GN celui-ci est la suite';
   end if;
   if auth.uid() is not null and not public.is_super_admin()
      and coalesce(current_setting('forge.desactivation', true), '') <> 'ok'
      and (new.desactive_le, new.desactive_par) is distinct from (old.desactive_le, old.desactive_par) then
-    raise exception 'Pour désactiver un GN, utilisez le bouton prévu ; seul le super admin le réactive';
+    raise exception 'Pour désactiver un GN, utilisez le bouton prévu ; seul l’admin ForgeRôle le réactive';
   end if;
   new.updated_at := now();
   return new;
@@ -1280,7 +1280,7 @@ language plpgsql stable security definer set search_path = public
 as $$
 begin
   if not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   return query
     select p.id, u.email::text, p.prenom, p.nom, p.super_admin, pa.role, p.created_at, u.last_sign_in_at, u.email_confirmed_at
@@ -1301,7 +1301,7 @@ language plpgsql security definer set search_path = public
 as $$
 begin
   if not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   if cible = auth.uid() then
     raise exception 'Vous ne pouvez pas supprimer votre propre compte';
@@ -1327,7 +1327,7 @@ begin
       and not exists (select 1 from public.participations o where o.gn_id = g.id and o.role = 'mjplus' and o.user_id <> auth.uid())
     limit 1;
   if nom_gn is not null then
-    raise exception 'Vous êtes l''ORGA+ principal de « % », un GN en cours : demandez au super admin de nommer un autre ORGA+ avant de supprimer votre compte', nom_gn;
+    raise exception 'Vous êtes l''ORGA+ principal de « % », un GN en cours : demandez à l’admin ForgeRôle de nommer un autre ORGA+ avant de supprimer votre compte', nom_gn;
   end if;
   delete from auth.users where id = auth.uid();
 end;
@@ -1345,7 +1345,7 @@ begin
     raise exception 'Réservé aux ORGA+ de ce GN';
   end if;
   if not oui and not public.is_super_admin() then
-    raise exception 'Seul le super admin réactive un GN';
+    raise exception 'Seul l’admin ForgeRôle réactive un GN';
   end if;
   perform set_config('forge.desactivation', 'ok', true);
   update public.gns set desactive_le = case when oui then now() end, desactive_par = case when oui then auth.uid() end where id = g;
@@ -1421,7 +1421,7 @@ declare
   n int;
 begin
   if auth.uid() is not null and not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   update public.coordonnees c set sante = null, regime = null, urgence_nom = null, urgence_telephone = null
   where (c.sante is not null or c.regime is not null or c.urgence_nom is not null or c.urgence_telephone is not null)
@@ -1496,7 +1496,7 @@ declare
   quand date;
 begin
   if auth.uid() is not null and not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   -- la personne s'est reconnectée (ou s'est inscrite à un GN) : on oublie la relance
   delete from public.relances_inactivite ri using auth.users u
@@ -1564,7 +1564,7 @@ declare
   n int;
 begin
   if auth.uid() is not null and not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   n := public.nettoyage_rgpd();
   -- demandes de contact et journal des orgas : pas gardés plus longtemps qu'utile
@@ -1659,7 +1659,7 @@ declare
   nouvel uuid;
 begin
   if not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   if source = cible then
     raise exception 'Le GN source et le GN cible sont identiques';
@@ -2457,7 +2457,7 @@ language plpgsql stable security definer set search_path = public
 as $$
 begin
   if not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   return public.stockage_utilise() || public.stockage_limites();
 end;
@@ -2509,7 +2509,7 @@ declare
   il_y_a_30j timestamptz := now() - interval '30 days';
 begin
   if not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   return jsonb_build_object(
     'comptes', jsonb_build_object(
@@ -2714,7 +2714,7 @@ begin
   end if;
   if g is null then
     if not public.is_super_admin() then
-      raise exception 'Réservé au super admin';
+      raise exception 'Réservé à l’admin ForgeRôle';
     end if;
     if cible not in ('abonnes', 'tous') then
       raise exception 'Destinataires inconnus';
@@ -3565,7 +3565,7 @@ declare
   d jsonb;
 begin
   if not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   select * into b from public.vitrine_brouillons where vitrine_id = v for update;
   if b.vitrine_id is null then
@@ -3592,7 +3592,7 @@ language plpgsql security definer set search_path = public
 as $$
 begin
   if not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   motif := trim(coalesce(motif, ''));
   if motif = '' then
@@ -3659,7 +3659,7 @@ declare
 begin
   if not exists (select 1 from public.partenaires p where p.id = asso and p.genre = 'association' and p.peut_creer_gn)
      or not public.gere_vitrine(asso) then
-    raise exception 'Votre association n''a pas le droit de créer des GN : demandez-le au super admin';
+    raise exception 'Votre association n''a pas le droit de créer des GN : demandez-le à l’admin ForgeRôle';
   end if;
   nom := trim(coalesce(nom, ''));
   if nom = '' then
@@ -4086,7 +4086,7 @@ declare
   n int;
 begin
   if auth.uid() is not null and not public.is_super_admin() then
-    raise exception 'Réservé au super admin';
+    raise exception 'Réservé à l’admin ForgeRôle';
   end if;
   delete from public.signalements_bienetre s using public.gns g
   where g.id = s.gn_id
