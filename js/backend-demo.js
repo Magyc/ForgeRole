@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=72';
+import { erreurMotDePasse } from './motdepasse.js?v=73';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -1023,7 +1023,7 @@ export function create() {
       let part = participation(db, p.id, gid);
       if (!part) {
         const places = role === 'pnj' ? g.places_pnj : g.places_max;
-        if (places && nbJoueurs(db, gid, role) >= places && g.modules?.attente === false) throw new Error(`Ce GN est complet côté ${role === 'pnj' ? 'PNJ' : 'joueurs'} : les inscriptions sont fermées.`);
+        if (places && nbJoueurs(db, gid, role) >= places && g.modules?.attente !== true) throw new Error(`Ce GN est complet côté ${role === 'pnj' ? 'PNJ' : 'joueurs'} : les inscriptions sont fermées.`);
         part = { gn_id: gid, user_id: p.id, role, created_at: maintenant(), liste_attente: !inv && !!places && nbJoueurs(db, gid, role) >= places };
         if (inv?.valider) Object.assign(part, { inscription_valide_le: maintenant(), inscription_valide_par: inv.invite_par });
         db.participations.push(part);

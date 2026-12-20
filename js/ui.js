@@ -456,9 +456,9 @@ export const MODULES = [
   ['documents', 'Documents publics', 'Règles et documents à lire sur la page du GN.'],
   ['pnj', 'PNJ', 'Inscriptions comme PNJ, page PNJ et fiche PNJ pour les ORGA.'],
   ['securite', 'Charte et bien-être', 'Charte et règlement à accepter pour s\'inscrire, référents bien-être et signalements confidentiels.'],
-  ['attente', 'Liste d\'attente', 'Quand le GN est complet, les nouvelles inscriptions passent en liste d\'attente. Désactivée : un GN complet refuse les inscriptions.'],
+  ['attente', 'Liste d\'attente', 'Quand le GN est complet, les nouvelles inscriptions passent en liste d\'attente. Désactivée : un GN complet refuse les inscriptions.', false],
   // lot O : inscriptions
-  ['tablees', 'Groupes d\'amis', 'Les inscrits invitent leurs amis par un lien ; les orgas voient qui vient avec qui (écriture des persos, couchage, covoiturage).'],
+  ['tablees', 'Groupes d\'amis', 'Les inscrits invitent leurs amis par un lien ; les orgas voient qui vient avec qui (écriture des persos, couchage, covoiturage).', false],
   ['faq', 'FAQ', 'Questions fréquentes écrites par l\'orga, sur la page publique du GN et dans l\'espace des inscrits.'],
   ['groupes', 'Groupes et factions', 'Les orgas répartissent joueurs et PNJ en groupes et factions (secrets ou non), et leur réservent des annonces, documents et tâches.'],
   ['droit_image', 'Droit à l\'image', 'Chacun choisit à l\'inscription ce que l\'orga peut faire des photos où il apparaît (publier, garder entre participants, refuser) ; les ORGA+ voient les choix avant de publier.'],

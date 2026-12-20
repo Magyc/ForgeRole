@@ -425,7 +425,8 @@ begin
       end if;
     end if;
     -- module « liste d'attente » désactivé : un GN complet refuse les inscriptions
-    if new.liste_attente and g.modules ->> 'attente' = 'false' then
+    -- (désactivé par défaut depuis le 20/12 : il faut que l'ORGA+ l'ait coché)
+    if new.liste_attente and coalesce((g.modules ->> 'attente')::boolean, false) = false then
       raise exception 'Ce GN est complet : les inscriptions sont fermées';
     end if;
     return new;
@@ -4415,7 +4416,7 @@ create or replace function public.tablees_ouvertes(g uuid)
 returns boolean
 language sql stable security definer set search_path = public
 as $$
-  select public.module_actif(g, 'tablees', true) and not public.gn_clos(g)
+  select public.module_actif(g, 'tablees') and not public.gn_clos(g)
     and exists (select 1 from public.gns where id = g and desactive_le is null);
 $$;
 
@@ -4456,7 +4457,7 @@ as $$
          exists (select 1 from public.tablee_membres m where m.tablee_id = t.id and m.user_id = auth.uid())
   from public.tablees t join public.gns g on g.id = t.gn_id
   left join public.profiles pr on pr.id = t.cree_par
-  where t.jeton = j and public.gn_visible(t.gn_id) and public.module_actif(t.gn_id, 'tablees', true);
+  where t.jeton = j and public.gn_visible(t.gn_id) and public.module_actif(t.gn_id, 'tablees');
 $$;
 
 create or replace function public.rejoindre_tablee(j uuid)
@@ -4511,7 +4512,7 @@ as $$
                 join public.participations p on p.gn_id = m.gn_id and p.user_id = m.user_id
                 where m.tablee_id = t.id))
   from public.tablee_membres moi join public.tablees t on t.id = moi.tablee_id
-  where moi.gn_id = g and moi.user_id = auth.uid() and public.module_actif(g, 'tablees', true);
+  where moi.gn_id = g and moi.user_id = auth.uid() and public.module_actif(g, 'tablees');
 $$;
 
 -- Un membre renomme son groupe ou change le lien (l'ancien ne marche plus)
@@ -5144,3 +5145,14 @@ begin
     execute format('create trigger journal after insert or update or delete on public.%I for each row execute function public.journaliser()', t);
   end loop;
 end $$;
+
+
+-- 20/12 : « Liste d'attente » et « Groupes d'amis » passent désactivés par défaut.
+-- Les GN qui s'en servent déjà (quelqu'un en liste d'attente, ou un groupe d'amis créé) les gardent activés.
+-- Rejouable sans risque : un GN où le module est désactivé ne peut plus avoir ni l'un ni l'autre.
+update public.gns g set modules = coalesce(g.modules, '{}'::jsonb) || '{"attente": true}'::jsonb
+  where g.modules ->> 'attente' is null
+    and exists (select 1 from public.participations p where p.gn_id = g.id and p.liste_attente);
+update public.gns g set modules = coalesce(g.modules, '{}'::jsonb) || '{"tablees": true}'::jsonb
+  where g.modules ->> 'tablees' is null
+    and exists (select 1 from public.tablees t where t.gn_id = g.id);
