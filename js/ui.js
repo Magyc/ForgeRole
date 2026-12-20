@@ -84,7 +84,7 @@ export function texteEnParagraphes(t) {
 
 // Les 12 comptes fictifs de supabase/donnees-test.sql (mot de passe commun TestForge2026)
 const COMPTES_TEST = [
-  ['Camille Durand', 'camille.durand', 'ORGA+ de Valmont et des Cendres du Nord, ORGA sur Chronophages'],
+  ['Camille Durand', 'camille.durand', 'ORGA+ de Valmont et des Cendres du Nord, ORGA sur Chronophages, gère l\'asso Les Compagnons de Valmont'],
   ['Lucas Martin', 'lucas.martin', 'ORGA de Valmont, référent d\'Inès, Hugo et Léa'],
   ['Inès Bernard', 'ines.bernard', 'Joueuse Valmont, fiche validée'],
   ['Hugo Petit', 'hugo.petit', 'Joueur Valmont, fiche soumise'],
@@ -93,7 +93,7 @@ const COMPTES_TEST = [
   ['Chloé Moreau', 'chloe.moreau', 'Joueuse Valmont (en attente de validation) et Chronophages'],
   ['Théo Simon', 'theo.simon', 'Joueur Valmont (en attente de validation) et Chronophages'],
   ['Manon Laurent', 'manon.laurent', 'Joueuse Chronophages'],
-  ['Jules Lefebvre', 'jules.lefebvre', 'Joueur Chronophages'],
+  ['Jules Lefebvre', 'jules.lefebvre', 'Joueur Chronophages, gère la vitrine Atelier Fer & Cuir'],
   ['Sarah Michel', 'sarah.michel', 'PNJ Valmont'],
   ['Adam Garcia', 'adam.garcia', 'PNJ Valmont'],
 ].map(([nom, id, role]) => ({ nom, role, email: `${id}@forgerole-test.invalid` }));
@@ -710,6 +710,23 @@ const aujourdhui = () => new Date().toISOString().slice(0, 10);
 // Encart payé (forfait annuel) encore en cours
 export const encartActif = (p) => !!(p?.actif !== false && p?.encart_jusqu_au && p.encart_jusqu_au >= aujourdhui());
 
+// Page dédiée d'un partenaire ou d'une association sur ForgeRôle
+export const lienVitrine = (p) => (p?.slug ? `vitrine.html?v=${encodeURIComponent(p.slug)}` : 'partenaires.html');
+export const GENRES_VITRINE = { partenaire: 'Partenaire', association: 'Association' };
+// Événements où un partenaire sera présent
+export const TYPES_EVENEMENT = {
+  festival: 'Festival', gn: 'GN', salon: 'Salon ou convention', fete: 'Fête médiévale ou historique', marche: 'Marché', autre: 'Autre',
+};
+// Événements à venir (triés) et passés (les plus récents d'abord)
+export function trierEvenements(liste) {
+  const auj = new Date().toISOString().slice(0, 10);
+  const fin = (e) => e.date_fin || e.date_debut;
+  return {
+    a_venir: (liste || []).filter((e) => fin(e) >= auj).sort((a, b) => a.date_debut.localeCompare(b.date_debut)),
+    passes: (liste || []).filter((e) => fin(e) < auj).sort((a, b) => b.date_debut.localeCompare(a.date_debut)),
+  };
+}
+
 // Lien vers le site d'un partenaire : « sponsored » pour un encart payé, jamais de suivi
 export function lienPartenaire(p, texte, classe = '') {
   if (!/^https?:\/\//.test(p.site_url || '')) return '';
@@ -729,7 +746,7 @@ export function encartsPartenairesHtml(partenaires, n = 2) {
           <strong>${esc(p.nom)}</strong>
           <small>${esc(CATEGORIES_PARTENAIRE[p.categorie] || '')}${p.ville ? ` · ${esc(p.ville)}` : ''}</small>
           ${p.accroche ? `<p>${esc(p.accroche)}</p>` : ''}
-          ${lienPartenaire(p, 'Découvrir ↗')}
+          <a href="${esc(lienVitrine(p))}">Découvrir</a>
         </div>
       </article>`).join('')}</div>`;
 }

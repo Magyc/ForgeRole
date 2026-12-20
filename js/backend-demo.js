@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=54';
+import { erreurMotDePasse } from './motdepasse.js?v=55';
 
 const CLE_DB = 'forge-demo-db-v13';
 const CLE_GN = 'forge-gn';
@@ -336,6 +336,7 @@ function donneesDeDepart() {
   // un compte sur trois a demandé la lettre d'infos de ForgeRôle
   db.profiles.forEach((p, i) => { if (i % 3 === 0) p.lettres_forge = true; });
   lotJ(db);
+  lotL(db);
   return db;
 }
 
@@ -563,6 +564,60 @@ function partenairesDeDepart() {
   ];
 }
 
+// Vitrines (lot L) : adresses des pages, gérants d'exemple, un brouillon soumis, une asso qui crée ses GN
+function slugDe(nom, pris) {
+  const base = nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'vitrine';
+  let essai = base;
+  for (let n = 2; pris.has(essai); n++) essai = `${base}-${n}`;
+  pris.add(essai);
+  return essai;
+}
+function lotL(db) {
+  db.lotl = true;
+  db.partenaires ||= [];
+  const pris = new Set(db.partenaires.map((p) => p.slug).filter(Boolean));
+  db.partenaires.forEach((p) => {
+    p.slug ||= slugDe(p.nom, pris);
+    p.genre ||= p.categorie === 'association' ? 'association' : 'partenaire';
+    p.contenu ||= {};
+  });
+  db.vitrine_gerants ||= [];
+  db.vitrine_brouillons ||= [];
+  const dans = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const atelier = db.partenaires.find((p) => p.nom === 'Atelier Fer & Cuir');
+  if (atelier && db.profiles.some((p) => p.id === 'demo-alice')) {
+    atelier.contenu = { zone: 'Auvergne-Rhône-Alpes, envoi partout en France' };
+    db.vitrine_gerants.push({ vitrine_id: atelier.id, user_id: 'demo-alice', created_at: maintenant() });
+    const { id: _i, slug, genre, actif, encart_jusqu_au, created_at, peut_creer_gn, ...publie } = atelier;
+    db.vitrine_brouillons.push({
+      vitrine_id: atelier.id, statut: 'soumis', soumis_le: maintenant(), soumis_par: 'demo-alice', updated_at: maintenant(),
+      donnees: {
+        ...publie, accroche: 'Armures, sacoches et accessoires en cuir, sur mesure depuis 2012',
+        contenu: {
+          zone: 'Auvergne-Rhône-Alpes, envoi partout en France',
+          liens: [{ libelle: 'Instagram', url: 'https://instagram.com/exemple' }],
+          evenements: [
+            { titre: 'Fête médiévale de Pérouges', type: 'fete', date_debut: dans(120), date_fin: dans(121), lieu: 'Pérouges (01)' },
+            { titre: 'Les Brumes d\'Arvel', type: 'gn', date_debut: dans(60), lieu: 'Stand sur le camp', description: 'Réparations et retouches pendant le jeu.' },
+          ],
+        },
+      },
+    });
+  }
+  const fede = db.partenaires.find((p) => p.genre === 'association');
+  if (fede && db.profiles.some((p) => p.id === 'demo-mjplus')) {
+    fede.peut_creer_gn = true;
+    fede.contenu = {
+      zone: 'Bretagne et Pays de la Loire',
+      bureau: [{ nom: 'Théo Brunel', role: 'Président' }, { nom: 'Léa Dumas', role: 'Secrétaire' }],
+      email_contact: 'contact@fede-ouest.exemple', adhesion_url: 'https://www.helloasso.com/exemple',
+      evenements: [{ titre: 'Week-end formation sécurité', type: 'autre', date_debut: dans(45), lieu: 'Rennes' }],
+    };
+    db.vitrine_gerants.push({ vitrine_id: fede.id, user_id: 'demo-mjplus', created_at: maintenant() });
+    (db.gns || []).filter((g) => g.id === 'gn-brumes' || g.id === 'gn-veille').forEach((g) => { g.association_id = fede.id; });
+  }
+}
+
 function lireDb() {
   try {
     const brut = localStorage.getItem(CLE_DB);
@@ -577,6 +632,11 @@ function lireDb() {
       if (!db.partenaires) {
         db.partenaires = partenairesDeDepart();
         db.gn_discord = [{ gn_id: db.gns?.[0]?.id, url: 'https://discord.gg/exemple', public: true }];
+        localStorage.setItem(CLE_DB, JSON.stringify(db));
+      }
+      // démo commencée avant les vitrines (lot L)
+      if (!db.lotl) {
+        lotL(db);
         localStorage.setItem(CLE_DB, JSON.stringify(db));
       }
       return db;
@@ -701,6 +761,8 @@ export function create() {
     if (niveau() < 2) throw new Error('Réservé aux ORGA+.');
   };
   // super admin, indépendamment du GN ouvert
+  const gereVitrine = (db, v) => !!(db.vitrine_gerants || []).some((x) => x.vitrine_id === v && x.user_id === moiBrut()?.id);
+  const avecImagesVitrine = (v) => (v ? { ...v, logo_chemin: v.logo_chemin || v.logo_url || null, logo_url: v.logo_chemin || v.logo_url || null, banniere_url: v.banniere_chemin || null, photos_urls: (v.contenu?.photos || []).map((c) => ({ chemin: c, url: c })) } : v);
   const exigerSuperAdmin = () => {
     if (!moiBrut()?.super_admin) throw new Error('Réservé au super admin.');
   };
@@ -1428,6 +1490,9 @@ export function create() {
           encarts: n('partenaires', (x) => x.actif && (x.encart_jusqu_au || '') >= aujourdhui),
           encarts_bientot_finis: n('partenaires', (x) => x.actif && (x.encart_jusqu_au || '') >= aujourdhui
             && x.encart_jusqu_au <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)),
+          associations: n('partenaires', (x) => x.actif && x.genre === 'association'),
+          gerants: new Set((db.vitrine_gerants || []).map((x) => x.user_id)).size,
+          a_valider: n('vitrine_brouillons', (x) => x.statut === 'soumis'),
         },
         lettres_abonnes: n('profiles', (p) => p.lettres_forge),
         stockage: await this.etatStockage(),
@@ -1447,26 +1512,171 @@ export function create() {
     // ----- Partenaires (annuaire public, géré par le super admin) -----
     async listPartenaires() {
       const sa = !!moiBrut()?.super_admin;
-      return copie((lireDb().partenaires || []).filter((x) => x.actif || sa)).sort((a, b) => a.nom.localeCompare(b.nom));
+      const db = lireDb();
+      return copie((db.partenaires || []).filter((x) => x.actif || sa || gereVitrine(db, x.id))).sort((a, b) => a.nom.localeCompare(b.nom)).map(avecImagesVitrine);
     },
     async savePartenaire(d, logo) {
       exigerSuperAdmin();
+      if (d.slug !== undefined && d.slug !== null && d.slug !== '' && !/^[a-z0-9-]{2,80}$/.test(d.slug)) throw new Error('Adresse de vitrine invalide : lettres minuscules, chiffres et tirets.');
+      if (d.slug && (lireDb().partenaires || []).some((x) => x.slug === d.slug && x.id !== d.id)) throw new Error('Cette adresse de vitrine est déjà prise.');
       if (!d.nom?.trim()) throw new Error('Le nom est obligatoire.');
       if (d.site_url && !/^https?:\/\//.test(d.site_url)) throw new Error('Le site doit commencer par https://');
       const champs = { ...d };
-      if (logo) champs.logo_url = await lireFichier(logo);
-      else if (logo === null) champs.logo_url = null;
+      if (logo) champs.logo_url = champs.logo_chemin = await lireFichier(logo);
+      else if (logo === null) champs.logo_url = champs.logo_chemin = null;
       const db = lireDb();
       db.partenaires ||= [];
       const existant = champs.id && db.partenaires.find((x) => x.id === champs.id);
-      if (existant) Object.assign(existant, champs);
-      else db.partenaires.push({ ...champs, id: id(), created_at: maintenant() });
+      const pris = new Set(db.partenaires.filter((x) => x.id !== champs.id).map((x) => x.slug));
+      if (!champs.slug) champs.slug = existant?.slug || slugDe(champs.nom, pris);
+      const nouveau = existant || { genre: 'partenaire', contenu: {}, id: id(), created_at: maintenant() };
+      Object.assign(nouveau, champs, { id: nouveau.id });
+      if (!existant) db.partenaires.push(nouveau);
       ecrireDb(db);
+      return nouveau.id;
     },
     async deletePartenaire(pid) {
       exigerSuperAdmin();
       const db = lireDb();
       db.partenaires = (db.partenaires || []).filter((x) => x.id !== pid);
+      db.vitrine_gerants = (db.vitrine_gerants || []).filter((x) => x.vitrine_id !== pid);
+      db.vitrine_brouillons = (db.vitrine_brouillons || []).filter((x) => x.vitrine_id !== pid);
+      (db.gns || []).forEach((g) => { if (g.association_id === pid) g.association_id = null; });
+      ecrireDb(db);
+    },
+
+    // ----- Vitrines : page dédiée d'un partenaire ou d'une association -----
+    // en démo, les images sont gardées directement (data:) à la place d'un chemin
+    urlImage: (c) => c || null,
+    async getVitrine(slug) {
+      const db = lireDb();
+      const v = (db.partenaires || []).find((x) => x.slug === slug);
+      if (!v || !(v.actif || moiBrut()?.super_admin || gereVitrine(db, v.id))) return null;
+      return avecImagesVitrine(copie(v));
+    },
+    async mesVitrines() {
+      const db = lireDb();
+      const u = moiBrut()?.id;
+      const ids = (db.vitrine_gerants || []).filter((x) => x.user_id === u).map((x) => x.vitrine_id);
+      return copie((db.partenaires || []).filter((p) => ids.includes(p.id))).sort((a, b) => a.nom.localeCompare(b.nom))
+        .map((v) => ({ ...avecImagesVitrine(v), brouillon: copie((db.vitrine_brouillons || []).find((b) => b.vitrine_id === v.id) || null) }));
+    },
+    async getBrouillonVitrine(v) {
+      const db = lireDb();
+      if (!gereVitrine(db, v) && !moiBrut()?.super_admin) throw new Error('Accès refusé.');
+      const b = (db.vitrine_brouillons || []).find((x) => x.vitrine_id === v);
+      return b ? { ...copie(b), donnees: avecImagesVitrine(copie(b.donnees)) } : null;
+    },
+    async enregistrerVitrine(v, d, soumettre = false) {
+      const db = lireDb();
+      if (!gereVitrine(db, v) && !moiBrut()?.super_admin) throw new Error('Seuls les gérants de cette vitrine peuvent la modifier.');
+      const { logo_url, banniere_url, photos_urls, ...donnees } = d;
+      if (!donnees.nom?.trim()) throw new Error('Le nom est obligatoire.');
+      const url = /^https?:\/\/\S+$/;
+      const c = donnees.contenu || {};
+      if (donnees.site_url && !url.test(donnees.site_url)) throw new Error('Le site doit commencer par https://');
+      if ((c.liens || []).some((l) => !url.test(l.url || ''))) throw new Error('Chaque lien doit commencer par https://');
+      if ((c.evenements || []).some((e) => !e.titre?.trim() || !e.date_debut)) throw new Error('Chaque événement a besoin d\'un titre et d\'une date de début.');
+      if ((c.bureau || []).some((m) => !m.nom?.trim())) throw new Error('Chaque membre du bureau a besoin d\'un nom.');
+      db.vitrine_brouillons ||= [];
+      const ancien = db.vitrine_brouillons.find((x) => x.vitrine_id === v);
+      const b = {
+        vitrine_id: v, donnees, statut: soumettre ? 'soumis' : 'brouillon', motif_refus: soumettre ? null : ancien?.motif_refus || null,
+        soumis_le: soumettre ? maintenant() : null, soumis_par: soumettre ? moiBrut().id : null, updated_at: maintenant(),
+      };
+      if (ancien) Object.assign(ancien, b);
+      else db.vitrine_brouillons.push(b);
+      ecrireDb(db);
+      return b.statut;
+    },
+    async abandonnerVitrine(v) {
+      const db = lireDb();
+      if (!gereVitrine(db, v) && !moiBrut()?.super_admin) throw new Error('Accès refusé.');
+      db.vitrine_brouillons = (db.vitrine_brouillons || []).filter((x) => x.vitrine_id !== v);
+      ecrireDb(db);
+    },
+    async deposerImageVitrine(v, image) {
+      if (!gereVitrine(lireDb(), v) && !moiBrut()?.super_admin) throw new Error('Accès refusé.');
+      return lireFichier(image);
+    },
+    async listVitrinesAValider() {
+      exigerSuperAdmin();
+      const db = lireDb();
+      return copie((db.vitrine_brouillons || []).filter((b) => b.statut === 'soumis'))
+        .map((b) => ({ ...b, donnees: avecImagesVitrine(b.donnees), vitrine: avecImagesVitrine(copie(db.partenaires.find((p) => p.id === b.vitrine_id))) }));
+    },
+    async validerVitrine(v) {
+      exigerSuperAdmin();
+      const db = lireDb();
+      const b = (db.vitrine_brouillons || []).find((x) => x.vitrine_id === v);
+      if (!b) throw new Error('Rien à valider pour cette vitrine.');
+      const p = db.partenaires.find((x) => x.id === v);
+      ['nom', 'categorie', 'ville', 'site_url', 'accroche', 'description', 'logo_chemin', 'banniere_chemin', 'accent', 'contenu']
+        .forEach((k) => { p[k] = b.donnees[k] ?? null; });
+      p.logo_url = p.logo_chemin || null;
+      p.contenu ||= {};
+      p.valide_le = maintenant();
+      db.vitrine_brouillons = db.vitrine_brouillons.filter((x) => x !== b);
+      ecrireDb(db);
+    },
+    async refuserVitrine(v, motif) {
+      exigerSuperAdmin();
+      if (!motif?.trim()) throw new Error('Indiquez le motif du refus : le gérant en a besoin pour corriger.');
+      const db = lireDb();
+      const b = (db.vitrine_brouillons || []).find((x) => x.vitrine_id === v && x.statut === 'soumis');
+      if (!b) throw new Error('Cette vitrine n\'attend pas de validation.');
+      Object.assign(b, { statut: 'refuse', motif_refus: motif.trim(), traite_le: maintenant() });
+      ecrireDb(db);
+    },
+    async listGerants() {
+      exigerSuperAdmin();
+      return copie(lireDb().vitrine_gerants || []);
+    },
+    async ajouterGerant(v, userId) {
+      exigerSuperAdmin();
+      const db = lireDb();
+      db.vitrine_gerants ||= [];
+      if (!db.vitrine_gerants.some((x) => x.vitrine_id === v && x.user_id === userId)) db.vitrine_gerants.push({ vitrine_id: v, user_id: userId, created_at: maintenant() });
+      ecrireDb(db);
+    },
+    async retirerGerant(v, userId) {
+      exigerSuperAdmin();
+      const db = lireDb();
+      db.vitrine_gerants = (db.vitrine_gerants || []).filter((x) => !(x.vitrine_id === v && x.user_id === userId));
+      ecrireDb(db);
+    },
+    async gnsAssociation(a) {
+      const db = lireDb();
+      return copie((db.gns || []).filter((g) => g.association_id === a && ['publie', 'archive'].includes(g.statut) && !g.desactive_le))
+        .map((g) => ({ ...g, souvenir: g.statut === 'archive' && !!g.modules?.souvenir }))
+        .sort((x, y) => (y.date_debut || '').localeCompare(x.date_debut || ''));
+    },
+    async gnsDeMonAsso(a) {
+      const db = lireDb();
+      if (!gereVitrine(db, a) && !moiBrut()?.super_admin) return [];
+      return copie((db.gns || []).filter((g) => g.association_id === a));
+    },
+    async creerGnAsso(asso, nom, slug) {
+      const db = lireDb();
+      const a = db.partenaires.find((p) => p.id === asso);
+      if (!a || a.genre !== 'association' || !a.peut_creer_gn || !gereVitrine(db, asso)) throw new Error('Votre association n\'a pas le droit de créer des GN : demandez-le au super admin.');
+      if (!nom?.trim()) throw new Error('Le nom du GN est obligatoire.');
+      if (!/^[a-z0-9-]+$/.test(slug || '')) throw new Error('Adresse invalide : lettres minuscules, chiffres et tirets seulement.');
+      if (db.gns.some((g) => g.slug === slug)) throw new Error('Cette adresse est déjà prise par un autre GN.');
+      const g = { id: id(), nom: nom.trim(), slug, statut: 'brouillon', points_competences: 10, modules: {}, association_id: asso, created_at: maintenant() };
+      db.gns.push(g);
+      db.participations.push({ gn_id: g.id, user_id: moiBrut().id, role: 'mjplus', inscription_valide_le: maintenant(), created_at: maintenant() });
+      ecrireDb(db);
+      return g.id;
+    },
+    async publierGnAsso(gid, statut) {
+      const db = lireDb();
+      const g = db.gns.find((x) => x.id === gid);
+      const a = g && db.partenaires.find((p) => p.id === g.association_id);
+      if (!a?.peut_creer_gn || !gereVitrine(db, a.id) || !['brouillon', 'publie'].includes(statut) || !['brouillon', 'publie'].includes(g.statut)) {
+        throw new Error('Seul un super admin publie, archive ou renomme l\'adresse d\'un GN.');
+      }
+      g.statut = statut;
       ecrireDb(db);
     },
 

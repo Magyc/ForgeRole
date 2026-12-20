@@ -717,3 +717,51 @@ mark { background: var(--accent-clair); color: inherit; padding: 0 .1em; border-
 @media (max-width: 760px) { .recherche-menu { min-width: 180px; margin: 0; } }
 .tableau-paiements td { white-space: nowrap; } .tableau-paiements td:first-child { white-space: normal; min-width: 9rem; }
 .suivi { display: inline-block; line-height: 1.7; white-space: nowrap; }
+
+/* ----- Vitrines : page dédiée d'un partenaire ou d'une association ----- */
+.hero-vitrine { text-align: left; padding: 3.5rem 1.5rem 3rem; }
+.vitrine-tete { max-width: 1000px; margin: 0 auto; display: flex; gap: 1.5rem; align-items: center; }
+.vitrine-tete h1 { margin: 0 0 .2em; font-size: clamp(2rem, 5vw, 3rem); }
+.vitrine-logo { width: 110px; height: 110px; flex: none; border-radius: 14px; object-fit: contain; background: rgba(255,255,255,.06); }
+span.vitrine-logo { font-size: 3rem; }
+.vitrine-boutons { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
+.vitrine-corps { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 2rem; align-items: start; }
+.vitrine-cote .carte { margin: 0 0 1rem; }
+.vitrine-cote h2 { font-size: 1rem; text-transform: uppercase; letter-spacing: .1em; color: var(--texte-doux); margin: 0 0 .6rem; }
+.infos-vitrine { margin: 0; display: grid; gap: .5rem; }
+.infos-vitrine dt { font-size: .75rem; text-transform: uppercase; letter-spacing: .1em; color: var(--texte-doux); }
+.infos-vitrine dd { margin: 0; overflow-wrap: anywhere; }
+.liens-vitrine { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.liste-evenements { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .6rem; }
+.evenement { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1rem; padding: .8rem 1rem; border: 1px solid var(--bordure); border-radius: var(--rayon); background: var(--fond-carte); }
+.evenement-date { font-weight: 600; color: var(--accent); }
+.evenement-date::first-letter { text-transform: uppercase; }
+.evenement p { margin: .3rem 0 0; color: var(--texte-doux); }
+.evenement .etiquette { margin-left: .4rem; }
+.bandeau-apercu { margin: 0; padding: .7rem 1.5rem; background: var(--attention); color: #17120a; text-align: center; }
+.bandeau-apercu a { color: inherit; }
+.partenaire-lien { color: inherit; text-decoration: none; }
+.partenaire-lien:hover h3 { text-decoration: underline; }
+@media (max-width: 760px) {
+  .vitrine-corps { grid-template-columns: 1fr; }
+  .vitrine-tete { flex-direction: column; text-align: center; }
+  .vitrine-boutons { justify-content: center; }
+  .evenement { grid-template-columns: 1fr; gap: .3rem; }
+}
+
+/* ----- Ma vitrine (édition par les gérants) et validation ----- */
+.lignes-edition { display: grid; gap: .6rem; margin: .5rem 0; }
+.ligne-edition { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: flex-end; padding: .7rem; border: 1px solid var(--bordure); border-radius: var(--rayon); }
+.ligne-edition .champ { margin: 0; flex: 1 1 150px; min-width: 0; }
+.ligne-edition .large { flex-basis: calc(100% - 7rem); }
+.photos-edition { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .6rem; }
+.photos-edition figure { margin: 0; display: grid; gap: .3rem; }
+.photos-edition img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; }
+.diff { width: 100%; border-collapse: collapse; }
+.diff th, .diff td { text-align: left; vertical-align: top; padding: .5rem; border-bottom: 1px solid var(--bordure); }
+.diff td { width: 42%; overflow-wrap: anywhere; white-space: pre-line; }
+.diff .avant { color: var(--texte-doux); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.25); }
+.diff .apres { color: var(--ok); }
+.diff img { max-width: 120px; max-height: 80px; border-radius: 6px; }
+.hero-asso { margin: .4rem 0 0; opacity: .9; }
+.pastille { display: inline-block; width: .9em; height: .9em; border-radius: 50%; vertical-align: middle; border: 1px solid var(--bordure); }

@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=54';
+import { getApi } from './api.js?v=55';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -7,10 +7,11 @@ import {
   AMBIANCES, MODULES, modulesActifs, appliquerApparence, marqueHtml, estOrgaRole, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
-} from './ui.js?v=54';
-import { creerOutils } from './outils.js?v=54';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=54';
-import { creerZip } from './zip.js?v=54';
+  GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine,
+} from './ui.js?v=55';
+import { creerOutils } from './outils.js?v=55';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=55';
+import { creerZip } from './zip.js?v=55';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -162,6 +163,7 @@ const MENU_FORGE = [
     ['jeux', 'Mes jeux', false],
     ['profil', 'Mon profil', false],
     ['mes-demandes', 'Mes demandes', false],
+    ['ma-vitrine', 'Ma vitrine', false],
   ]],
   ['Administration', [
     ['tableau', 'Tableau de bord', true],
@@ -171,13 +173,17 @@ const MENU_FORGE = [
     ['site', 'Réglages du site', true],
   ]],
   ['Vitrine', [
-    ['partenaires', 'Partenaires', true],
+    ['partenaires', 'Partenaires et assos', true],
+    ['vitrines', 'Vitrines à valider', true],
     ['lettres', 'Lettre d\'infos', true],
   ]],
 ];
 const PAGES_FORGE = MENU_FORGE.flatMap(([, liens]) => liens);
-const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: vueProfil, 'mes-demandes': (id) => vueMesDemandes(id), tableau: vueTableau, gns: vueGns, site: vueSite, demandes: (id) => vueDemandes(id), comptes: vueAdmin, partenaires: (id) => vuePartenaires(id), lettres: vueLettres };
+const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: vueProfil, 'mes-demandes': (id) => vueMesDemandes(id), tableau: vueTableau, gns: vueGns, site: vueSite, demandes: (id) => vueDemandes(id), comptes: vueAdmin, partenaires: (id) => vuePartenaires(id), lettres: vueLettres,
+  'ma-vitrine': (id) => vueMaVitrine(id), vitrines: (id) => vueVitrinesAValider(id) };
 let nbDemandesNouvelles = 0; // affiché à côté de « Demandes » dans le menu du super admin
+let nbVitrinesAValider = 0; // à côté de « Vitrines à valider » (super admin)
+let mesVitrines = []; // vitrines de partenaire ou d'association que je gère (menu « Ma vitrine »)
 let nbQuestionsNouvelles = 0; // à côté de « Questions des joueurs » dans le menu d'un GN
 
 const estSuperAdmin = () => !!session.profile.super_admin;
@@ -186,7 +192,7 @@ let ficheDePnj = false; // la fiche ouverte (#joueur/…) est celle d'un PNJ
 function dessinerMenu(courante) {
   const lien = ([id, libelle]) => {
     const actif = id === courante || (courante === 'joueur' && id === (ficheDePnj ? 'pnjs' : 'joueurs'));
-    const nb = { demandes: nbDemandesNouvelles, 'questions-orga': nbQuestionsNouvelles }[id];
+    const nb = { demandes: nbDemandesNouvelles, 'questions-orga': nbQuestionsNouvelles, vitrines: nbVitrinesAValider }[id];
     const compteur = nb ? ` <span class="compteur" title="Nouvelles demandes">${nb}</span>` : '';
     return `<a href="#${id}"${actif ? ' class="actif" aria-current="page"' : ''}>${esc(libelle)}${compteur}</a>`;
   };
@@ -208,7 +214,7 @@ function dessinerMenu(courante) {
     else html = (moi().role === 'pnj' ? MENU_PNJ : MENU_JOUEUR).filter(avecModule).map(lien).join('');
   } else {
     // le super admin traite les demandes reçues : il ne s'en écrit pas à lui-même
-    html = blocs(MENU_FORGE, ([id, , sa]) => (estSuperAdmin() ? id !== 'mes-demandes' : !sa));
+    html = blocs(MENU_FORGE, ([id, , sa]) => (id !== 'ma-vitrine' || mesVitrines.length) && (estSuperAdmin() ? id !== 'mes-demandes' : !sa));
   }
   document.getElementById('menu').innerHTML = html;
   document.querySelector('.espace-corps').classList.toggle('sans-menu', !html);
@@ -231,8 +237,13 @@ async function router() {
   if (VUES_FORGE[nom] || !gnCourant) {
     let cle = VUES_FORGE[nom] ? nom : 'jeux';
     if (PAGES_FORGE.find(([id]) => id === cle)[2] && !estSuperAdmin()) cle = 'jeux';
+    if (cle === 'ma-vitrine') mesVitrines = await api.mesVitrines().catch(() => []);
+    if (cle === 'ma-vitrine' && !mesVitrines.length) cle = 'jeux';
     if (estSuperAdmin()) {
-      nbDemandesNouvelles = await api.listDemandes().then((l) => l.filter((d) => d.statut === 'nouvelle').length).catch(() => 0);
+      [nbDemandesNouvelles, nbVitrinesAValider] = await Promise.all([
+        api.listDemandes().then((l) => l.filter((d) => d.statut === 'nouvelle').length).catch(() => 0),
+        api.listVitrinesAValider().then((l) => l.length).catch(() => 0),
+      ]);
     }
     dessinerMenu(cle);
     vue.innerHTML = '<p class="chargement">Chargement…</p>';
@@ -2485,6 +2496,7 @@ async function vueTableau() {
     s.courriels.en_echec && `<a href="#site">${nb(s.courriels.en_echec)} e-mail(s) en échec</a>`,
     tauxStockage >= st.alerte && `<a href="#site">stockage à ${Math.round(tauxStockage * 100)}\u00a0% de la limite gratuite</a>`,
     s.comptes.relances_inactivite && `<a href="#comptes">${nb(s.comptes.relances_inactivite)} compte(s) inactif(s) relancé(s)</a>`,
+    s.partenaires?.a_valider && `<a href="#vitrines">${nb(s.partenaires.a_valider)} vitrine(s) à valider</a>`,
     s.partenaires?.encarts_bientot_finis && `<a href="#partenaires">${nb(s.partenaires.encarts_bientot_finis)} encart(s) partenaire se termine(nt) dans moins d'un mois</a>`,
   ].filter(Boolean);
   const remplissage = (n, max) => (max ? `${nb(n)} / ${nb(max)}` : nb(n));
@@ -2509,7 +2521,7 @@ async function vueTableau() {
       ${tuile('Demandes à traiter', s.demandes.nouvelles + s.demandes.en_cours, `${nb(s.demandes.nouvelles)} nouvelle(s), ${nb(s.demandes.en_cours)} en cours`, '#demandes')}
       ${tuile('Questions aux orgas', s.demandes.questions_gn, 'ouvertes, tous GN confondus')}
       ${tuile('E-mails envoyés', s.courriels.envoyes_30j, `ces 30 derniers jours ; ${nb(s.courriels.en_attente)} en attente`, '#site')}
-      ${tuile('Partenaires', s.partenaires?.actifs, `dont ${nb(s.partenaires?.encarts)} avec un encart en cours`, '#partenaires')}
+      ${tuile('Partenaires et assos', s.partenaires?.actifs, `dont ${nb(s.partenaires?.associations)} association(s), ${nb(s.partenaires?.encarts)} encart(s) en cours, ${nb(s.partenaires?.gerants)} gérant(s)`, '#partenaires')}
       ${tuile('Abonnés à la lettre', s.lettres_abonnes, 'lettre d\'infos de ForgeRôle', '#lettres')}
       <a href="#site" class="stat-tuile"><span class="stat-titre">Stockage des fichiers</span>
         <strong class="stat-valeur">${Math.round(tauxStockage * 100)}\u00a0%</strong>
@@ -2601,25 +2613,30 @@ function etatEncart(p) {
 }
 
 async function vuePartenaires(ouvert) {
-  const liste = await api.listPartenaires();
+  const [liste, gerants, comptes, aValider] = await Promise.all([api.listPartenaires(), api.listGerants().catch(() => []),
+    api.listComptes(null).catch(() => []), api.listVitrinesAValider().catch(() => [])]);
+  const compte = (uid) => comptes.find((x) => x.id === uid) || {};
+  const gerantsDe = (pid) => gerants.filter((g) => g.vitrine_id === pid);
   let prerempli = null;
   try { prerempli = JSON.parse(sessionStorage.getItem('forge-partenaire-demande') || 'null'); } catch (e) { prerempli = null; }
   sessionStorage.removeItem('forge-partenaire-demande');
-  const choisi = ouvert === 'nouveau' ? { ...(prerempli || {}), actif: true, categorie: 'autre' } : liste.find((p) => p.id === ouvert) || null;
+  const choisi = ouvert === 'nouveau' ? { actif: true, categorie: 'autre', genre: 'partenaire', ...(prerempli || {}) } : liste.find((p) => p.id === ouvert) || null;
   const options = (sel) => Object.entries(CATEGORIES_PARTENAIRE).map(([k, l]) => `<option value="${k}"${sel === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
   vue.innerHTML = `
-    <h1>Partenaires</h1>
-    <p class="aide">Artisans, costumiers, lieux, boutiques, associations, affiliés : ils apparaissent dans l'<a href="partenaires.html" target="_blank">annuaire public</a>. Avec un <strong>encart</strong> (forfait annuel), ils sont aussi mis en avant, à tour de rôle, en bas des pages publiques (accueil, calendrier, pages des GN). Jamais dans les espaces joueurs ou orgas, et sans aucun cookie ni suivi des clics.</p>
-    ${choisi ? '' : '<p><a class="bouton" href="#partenaires/nouveau">Ajouter un partenaire</a></p>'}
+    <h1>Partenaires et associations</h1>
+    <p class="aide">Artisans, costumiers, lieux, boutiques, affiliés et associations : chacun a sa <strong>page dédiée</strong> et apparaît dans l'<a href="partenaires.html" target="_blank">annuaire public</a>. Donnez-leur un ou plusieurs <strong>gérants</strong> (comptes ForgeRôle) : ils modifient eux-mêmes leur page depuis « Ma vitrine », et vous validez chaque modification dans <a href="#vitrines">Vitrines à valider</a>${aValider.length ? ` <span class="compteur">${aValider.length}</span>` : ''}. Avec un <strong>encart</strong> (forfait annuel), un partenaire est aussi mis en avant, à tour de rôle, en bas des pages publiques. Jamais dans les espaces joueurs ou orgas, et sans aucun cookie ni suivi des clics.</p>
+    ${choisi ? '' : '<p><a class="bouton" href="#partenaires/nouveau">Ajouter un partenaire ou une association</a></p>'}
     ${choisi ? `
     <form id="form-partenaire" class="formulaire grille carte">
-      <h2 class="pleine">${choisi.id ? `Modifier « ${esc(choisi.nom)} »` : 'Nouveau partenaire'}</h2>
+      <h2 class="pleine">${choisi.id ? `Modifier « ${esc(choisi.nom)} »` : 'Nouvelle vitrine'}</h2>
+      <div class="champ"><label for="p-genre">Type</label><select id="p-genre" name="genre">${Object.entries(GENRES_VITRINE).map(([k, l]) => `<option value="${k}"${(choisi.genre || 'partenaire') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
       <div class="champ"><label for="p-nom">Nom <span class="requis">*</span></label><input id="p-nom" name="nom" value="${esc(choisi.nom || '')}" maxlength="120" required></div>
-      <div class="champ"><label for="p-cat">Catégorie</label><select id="p-cat" name="categorie">${options(choisi.categorie || 'autre')}</select></div>
+      <div class="champ" id="p-champ-cat"><label for="p-cat">Catégorie</label><select id="p-cat" name="categorie">${options(choisi.categorie || 'autre')}</select></div>
+      <div class="champ"><label for="p-slug">Adresse de la page</label><input id="p-slug" name="slug" value="${esc(choisi.slug || '')}" pattern="[a-z0-9\\-]{2,80}" placeholder="Tirée du nom si vide"><small class="aide">vitrine.html?v=…${choisi.slug ? ` · <a href="${esc(lienVitrine(choisi))}" target="_blank">voir la page</a>` : ''}</small></div>
       <div class="champ"><label for="p-ville">Ville ou région</label><input id="p-ville" name="ville" value="${esc(choisi.ville || '')}" maxlength="120"></div>
       <div class="champ"><label for="p-site">Site web</label><input id="p-site" name="site_url" type="url" value="${esc(choisi.site_url || '')}" placeholder="https://…"></div>
       <div class="champ pleine"><label for="p-accroche">Accroche</label><input id="p-accroche" name="accroche" value="${esc(choisi.accroche || '')}" maxlength="160" placeholder="Une phrase : ce qu'ils font"><small>Affichée dans l'encart (160 caractères maximum).</small></div>
-      <div class="champ pleine"><label for="p-desc">Présentation</label><textarea id="p-desc" name="description" rows="4" maxlength="2000">${esc(choisi.description || '')}</textarea></div>
+      <div class="champ pleine"><label for="p-desc">Présentation</label><textarea id="p-desc" name="description" rows="4" maxlength="5000">${esc(choisi.description || '')}</textarea></div>
       <div class="champ"><label for="p-logo">Logo</label>
         ${choisi.logo_url ? `<p class="apercu-image"><img src="${esc(choisi.logo_url)}" alt="Logo actuel" class="apercu-logo"> <label><input type="checkbox" name="retirer_logo"> Retirer</label></p>` : ''}
         <input id="p-logo" name="logo" type="file" accept="image/*"><small>Carré de préférence, réduit automatiquement.</small></div>
@@ -2628,40 +2645,80 @@ async function vuePartenaires(ouvert) {
         <button type="button" class="lien" id="p-un-an">Forfait d'un an à partir d'aujourd'hui</button></div>
         <small>Vide : présent dans l'annuaire seulement.</small></div>
       <div class="champ pleine"><label class="case"><input type="checkbox" name="actif"${choisi.actif !== false ? ' checked' : ''}> Visible dans l'annuaire</label></div>
+      <div class="champ pleine" id="p-champ-gn"><label class="case"><input type="checkbox" name="peut_creer_gn"${choisi.peut_creer_gn ? ' checked' : ''}> Cette association peut créer elle-même ses GN</label>
+        <small>Ses gérants créent des GN rattachés à l'association (en brouillon, avec eux comme ORGA+) et peuvent les publier.</small></div>
       <div class="actions pleine"><a class="bouton bouton-secondaire" href="#partenaires">Annuler</a><button class="bouton" type="submit">Enregistrer</button>
-        ${choisi.id ? '<button type="button" class="lien lien-danger" id="p-suppr">Supprimer ce partenaire</button>' : ''}</div>
-    </form>` : ''}
+        ${choisi.id ? '<button type="button" class="lien lien-danger" id="p-suppr">Supprimer</button>' : ''}</div>
+    </form>
+    ${choisi.id ? `
+    <section class="carte" id="p-gerants">
+      <h2>Gérants de la page</h2>
+      <p class="aide">Ils voient « Ma vitrine » dans leur menu et proposent des modifications, que vous validez.</p>
+      ${gerantsDe(choisi.id).length ? `<ul>${gerantsDe(choisi.id).map((g) => `<li>${esc(nomComplet(compte(g.user_id)) || '?')} <small class="aide">${esc(compte(g.user_id).email || '')}</small>
+        <button type="button" class="lien lien-danger" data-retirer-gerant="${esc(g.user_id)}">Retirer</button></li>`).join('')}</ul>` : '<p class="vide">Aucun gérant : vous êtes seul à pouvoir modifier cette page.</p>'}
+      <form id="form-gerant" class="formulaire en-ligne">
+        <select name="user_id" aria-label="Compte à nommer gérant" required><option value="">Choisir un compte…</option>${comptes.filter((x) => !gerantsDe(choisi.id).some((g) => g.user_id === x.id))
+          .sort((a, b) => nomComplet(a).localeCompare(nomComplet(b))).map((x) => `<option value="${esc(x.id)}"${choisi.gerant_propose === x.id ? ' selected' : ''}>${esc(nomComplet(x))} (${esc(x.email)})</option>`).join('')}</select>
+        <button class="bouton bouton-secondaire" type="submit">Nommer gérant</button>
+      </form>
+    </section>` : ''}` : ''}
     <div class="tableau-conteneur"><table class="tableau">
-      <thead><tr><th>Partenaire</th><th>Catégorie</th><th>Ville</th><th>Encart</th><th>Annuaire</th><th></th></tr></thead>
+      <thead><tr><th>Nom</th><th>Type</th><th>Ville</th><th>Gérants</th><th>Encart</th><th>Annuaire</th><th></th></tr></thead>
       <tbody>${liste.map((p) => `<tr${choisi?.id === p.id ? ' class="ligne-active"' : ''}>
-        <td><strong>${esc(p.nom)}</strong>${p.site_url ? ` <a href="${esc(p.site_url)}" target="_blank" rel="noopener" class="aide">site ↗</a>` : ''}</td>
-        <td>${esc(CATEGORIES_PARTENAIRE[p.categorie] || p.categorie)}</td>
+        <td><strong>${esc(p.nom)}</strong> <a href="${esc(lienVitrine(p))}" target="_blank" class="aide">page</a>${p.site_url ? ` · <a href="${esc(p.site_url)}" target="_blank" rel="noopener" class="aide">site ↗</a>` : ''}
+          ${aValider.some((b) => b.vitrine_id === p.id) ? `<br><a href="#vitrines/${esc(p.id)}" class="badge badge-attente">Modifications à valider</a>` : ''}</td>
+        <td>${p.genre === 'association' ? `Association${p.peut_creer_gn ? '<br><small class="aide">crée ses GN</small>' : ''}` : esc(CATEGORIES_PARTENAIRE[p.categorie] || p.categorie)}</td>
         <td>${esc(p.ville || '')}</td>
+        <td>${gerantsDe(p.id).map((g) => esc(nomComplet(compte(g.user_id)) || '?')).join('<br>') || '<span class="vide">—</span>'}</td>
         <td>${etatEncart(p)}</td>
         <td>${p.actif !== false ? '<span class="badge badge-valide">Visible</span>' : '<span class="badge badge-vide">Masqué</span>'}</td>
-        <td><a href="#partenaires/${esc(p.id)}">Modifier</a></td></tr>`).join('') || '<tr><td colspan="6" class="vide">Aucun partenaire pour l\'instant.</td></tr>'}</tbody>
+        <td><a href="#partenaires/${esc(p.id)}">Modifier</a></td></tr>`).join('') || '<tr><td colspan="7" class="vide">Aucun partenaire pour l\'instant.</td></tr>'}</tbody>
     </table></div>`;
   const form = document.getElementById('form-partenaire');
   if (!form) return;
-  if (prerempli) form.insertAdjacentHTML('afterbegin', '<p class="encart pleine">Fiche préremplie à partir de la demande de partenariat : relisez-la avant d\'enregistrer.</p>');
+  if (prerempli) form.insertAdjacentHTML('afterbegin', `<p class="encart pleine">Fiche préremplie à partir de la demande de partenariat : relisez-la avant d'enregistrer.${prerempli.gerant_propose ? ' Le demandeur a un compte : il deviendra gérant de la page.' : ''}</p>`);
+  // une association n'a pas de catégorie ; seule une association peut créer ses GN
+  const selonGenre = () => {
+    const asso = form.genre.value === 'association';
+    document.getElementById('p-champ-cat').hidden = asso;
+    document.getElementById('p-champ-gn').hidden = !asso;
+  };
+  form.genre.onchange = selonGenre;
+  selonGenre();
+  const formGerant = document.getElementById('form-gerant');
+  if (formGerant) {
+    formGerant.onsubmit = (e) => {
+      e.preventDefault();
+      action(e.submitter, async () => { await api.ajouterGerant(choisi.id, formGerant.user_id.value); await vuePartenaires(choisi.id); }, 'Gérant nommé : « Ma vitrine » apparaît dans son menu.');
+    };
+  }
+  vue.querySelectorAll('[data-retirer-gerant]').forEach((b) => {
+    b.onclick = () => {
+      if (!confirm('Retirer ce gérant ? Il ne pourra plus modifier la page.')) return;
+      action(b, async () => { await api.retirerGerant(choisi.id, b.dataset.retirerGerant); await vuePartenaires(choisi.id); }, 'Gérant retiré.');
+    };
+  });
   document.getElementById('p-un-an').onclick = () => { form.encart_jusqu_au.value = dansUnAn(); };
   form.onsubmit = (e) => {
     e.preventDefault();
     const d = lireFormulaire(form);
     const site = (d.site_url || '').trim();
     if (site && !/^https?:\/\//.test(site)) { toast('Le site doit commencer par https://', 'erreur'); return; }
+    const asso = d.genre === 'association';
     const champs = {
       ...(choisi.id ? { id: choisi.id } : {}),
-      nom: d.nom.trim(), categorie: d.categorie, ville: d.ville || null, site_url: site || null, accroche: d.accroche || null,
+      nom: d.nom.trim(), genre: d.genre, categorie: asso ? 'association' : d.categorie, ville: d.ville || null, site_url: site || null, accroche: d.accroche || null,
       description: d.description || null, encart_jusqu_au: d.encart_jusqu_au || null, actif: form.actif.checked,
+      slug: d.slug || choisi.slug || null, peut_creer_gn: asso && form.peut_creer_gn.checked,
     };
     action(e.submitter, async () => {
       let logo;
       if (form.retirer_logo?.checked) logo = null;
       if (form.logo.files[0]) logo = await redimensionnerImage(form.logo.files[0], 300, 'image/png');
-      await api.savePartenaire(champs, logo);
-      location.hash = '#partenaires';
-    }, 'Partenaire enregistré.');
+      const pid = await api.savePartenaire(champs, logo);
+      if (!choisi.id && choisi.gerant_propose && pid) await api.ajouterGerant(pid, choisi.gerant_propose);
+      location.hash = choisi.id ? '#partenaires' : `#partenaires/${pid}`;
+    }, 'Vitrine enregistrée.');
   };
   const suppr = document.getElementById('p-suppr');
   if (suppr) {
@@ -2670,6 +2727,340 @@ async function vuePartenaires(ouvert) {
       action(suppr, async () => { await api.deletePartenaire(choisi.id); location.hash = '#partenaires'; }, 'Partenaire supprimé.');
     };
   }
+}
+
+// ---------------------------------------------------------------------
+//  Vitrines : « Ma vitrine » (gérants d'un partenaire ou d'une association)
+//  et « Vitrines à valider » (super admin). Chaque modification est validée.
+// ---------------------------------------------------------------------
+const STATUTS_VITRINE = {
+  brouillon: ['Brouillon pas encore soumis', 'badge-vide'],
+  soumis: ['Soumis : en attente de validation', 'badge-attente'],
+  refuse: ['Refusé : à corriger puis soumettre à nouveau', 'badge-refuse'],
+};
+let vueMaVitrineLocale = null; // version modifiée à l'écran, pas encore enregistrée
+const CHAMPS_VERSION = ['nom', 'categorie', 'ville', 'site_url', 'accroche', 'description', 'logo_chemin', 'banniere_chemin', 'accent', 'contenu'];
+const versionEnLigne = (v) => Object.fromEntries(CHAMPS_VERSION.map((k) => [k, k === 'contenu' ? structuredClone(v.contenu || {}) : v[k] ?? null]));
+
+// Petites listes éditables (liens, événements, bureau) : une ligne par élément
+function lignesHtml(liste, champs) {
+  return (liste || []).map((x, i) => `
+    <div class="ligne-edition" data-i="${i}">
+      ${champs.map(([k, libelle, type = 'text', options]) => `
+        <div class="champ${type === 'long' ? ' large' : ''}"><label>${esc(libelle)}</label>
+          ${type === 'select'
+            ? `<select data-k="${k}">${Object.entries(options).map(([o, l]) => `<option value="${o}"${x[k] === o ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+            : `<input data-k="${k}" type="${type === 'long' ? 'text' : type}" value="${esc(x[k] || '')}"${type === 'long' ? ' maxlength="300"' : ''}>`}
+        </div>`).join('')}
+      <button type="button" class="lien lien-danger" data-retirer="${i}">Retirer</button>
+    </div>`).join('');
+}
+function lireLignes(conteneur) {
+  return [...conteneur.querySelectorAll('.ligne-edition')].map((ligne) => Object.fromEntries(
+    [...ligne.querySelectorAll('[data-k]')].map((el) => [el.dataset.k, el.value.trim()]).filter(([, val]) => val !== ''),
+  ));
+}
+
+async function vueMaVitrine(ouverte) {
+  if (!ouverte && mesVitrines.length > 1) {
+    vue.innerHTML = `
+      <h1>Mes vitrines</h1>
+      <p class="aide">Les pages que vous gérez sur ForgeRôle. Vos modifications sont publiées après validation par l'équipe de ForgeRôle.</p>
+      <div class="grille-partenaires">${mesVitrines.map((v) => `
+        <article class="carte partenaire">
+          <h3><a href="#ma-vitrine/${esc(v.id)}">${esc(v.nom)}</a></h3>
+          <small class="aide">${esc(GENRES_VITRINE[v.genre] || 'Partenaire')}</small>
+          ${v.brouillon ? `<p><span class="badge ${STATUTS_VITRINE[v.brouillon.statut][1]}">${esc(STATUTS_VITRINE[v.brouillon.statut][0])}</span></p>` : '<p class="aide">Aucune modification en cours.</p>'}
+        </article>`).join('')}</div>`;
+    return;
+  }
+  const v = mesVitrines.find((x) => x.id === ouverte) || mesVitrines[0];
+  const asso = v.genre === 'association';
+  const brouillon = await api.getBrouillonVitrine(v.id);
+  // version de travail : celle qu'on vient de modifier sans l'enregistrer (ajout de ligne ou d'image),
+  // sinon le brouillon s'il existe, sinon la version en ligne
+  const locale = vueMaVitrineLocale?.id === v.id ? vueMaVitrineLocale.donnees : null;
+  const d = locale || (brouillon ? structuredClone(brouillon.donnees) : versionEnLigne(v));
+  d.contenu ||= {};
+  const c = d.contenu;
+  c.photos ||= [];
+  const gnsAsso = asso ? await api.gnsDeMonAsso(v.id).catch(() => []) : [];
+  const etat = brouillon ? STATUTS_VITRINE[brouillon.statut] : null;
+  const options = Object.entries(CATEGORIES_PARTENAIRE).filter(([k]) => k !== 'association')
+    .map(([k, l]) => `<option value="${k}"${d.categorie === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  const lienPage = `vitrine.html?v=${encodeURIComponent(v.slug)}`;
+  const CHAMPS_LIEN = [['libelle', 'Texte du lien'], ['url', 'Adresse (https://…)', 'url']];
+  const CHAMPS_EVENEMENT = [['titre', 'Événement'], ['type', 'Type', 'select', TYPES_EVENEMENT], ['date_debut', 'Début', 'date'], ['date_fin', 'Fin', 'date'],
+    ['lieu', 'Lieu'], ['url', 'Lien (facultatif)', 'url'], ['description', 'En quelques mots (facultatif)', 'long']];
+  const CHAMPS_BUREAU = [['nom', 'Nom'], ['role', 'Rôle (président·e, trésorier·e…)']];
+
+  vue.innerHTML = `
+    ${mesVitrines.length > 1 ? '<p><a href="#ma-vitrine">← Mes vitrines</a></p>' : ''}
+    <h1>${asso ? 'Mon association' : 'Ma vitrine'} : ${esc(v.nom)}</h1>
+    <p class="aide">Votre page publique : <a href="${esc(lienPage)}" target="_blank">${esc(location.host)}/${esc(lienPage)}</a>.
+      Modifiez-la ici, regardez l'aperçu, puis soumettez-la : l'équipe de ForgeRôle valide chaque modification avant sa mise en ligne.
+      En attendant, les visiteurs voient la version actuelle.</p>
+    <div class="carte">
+      <p><strong>En ligne :</strong> ${v.valide_le ? `version validée le ${esc(fmtDateCourte(v.valide_le))}` : 'version créée par ForgeRôle'}${v.actif === false ? ' · <span class="badge badge-vide">masquée de l\'annuaire</span>' : ''}</p>
+      <p><strong>Modifications :</strong> ${etat ? `<span class="badge ${etat[1]}">${esc(etat[0])}</span>` : 'aucune en cours'}</p>
+      ${locale ? '<p class="encart encart-attention">Modifications pas encore enregistrées : pensez à « Enregistrer le brouillon ».</p>' : ''}
+      ${brouillon?.motif_refus ? `<div class="encart encart-attention"><strong>Motif du refus :</strong> ${texteEnParagraphes(brouillon.motif_refus)}</div>` : ''}
+    </div>
+    <form id="form-vitrine" class="formulaire grille carte">
+      <h2 class="pleine">Présentation</h2>
+      <div class="champ"><label for="mv-nom">Nom <span class="requis">*</span></label><input id="mv-nom" name="nom" value="${esc(d.nom || '')}" maxlength="120" required></div>
+      ${asso ? '' : `<div class="champ"><label for="mv-cat">Catégorie</label><select id="mv-cat" name="categorie">${options}</select></div>`}
+      <div class="champ"><label for="mv-ville">${asso ? 'Siège (ville)' : 'Ville'}</label><input id="mv-ville" name="ville" value="${esc(d.ville || '')}" maxlength="120"></div>
+      <div class="champ"><label for="mv-zone">Zone géographique</label><input id="mv-zone" name="zone" value="${esc(c.zone || '')}" maxlength="200" placeholder="Ex. : Bretagne, ou envoi partout en France"></div>
+      <div class="champ pleine"><label for="mv-accroche">Accroche</label><input id="mv-accroche" name="accroche" value="${esc(d.accroche || '')}" maxlength="160" placeholder="Une phrase : ce que vous faites"><small>Affichée sous le nom et dans les encarts (160 caractères maximum).</small></div>
+      <div class="champ pleine"><label for="mv-desc">${asso ? 'Présentation de l\'association' : 'Présentation'}</label><textarea id="mv-desc" name="description" rows="8" maxlength="5000">${esc(d.description || '')}</textarea><small>Laissez une ligne vide entre deux paragraphes.</small></div>
+
+      <h2 class="pleine">Images et couleur</h2>
+      <div class="champ"><label for="mv-logo">Logo</label>
+        ${d.logo_chemin ? `<p class="apercu-image"><img src="${esc(api.urlImage(d.logo_chemin))}" alt="Logo" class="apercu-logo"> <button type="button" class="lien" data-retirer-image="logo_chemin">Retirer</button></p>` : ''}
+        <input id="mv-logo" type="file" accept="image/*" data-image="logo_chemin"><small>Carré de préférence.</small></div>
+      <div class="champ"><label for="mv-banniere">Bannière</label>
+        ${d.banniere_chemin ? `<p class="apercu-image"><img src="${esc(api.urlImage(d.banniere_chemin))}" alt="Bannière" class="apercu-logo"> <button type="button" class="lien" data-retirer-image="banniere_chemin">Retirer</button></p>` : ''}
+        <input id="mv-banniere" type="file" accept="image/*" data-image="banniere_chemin"><small>Image large, en fond du haut de page.</small></div>
+      <div class="champ"><label for="mv-accent">Couleur d'accent</label>
+        <div class="en-ligne"><label class="case"><input type="checkbox" id="mv-accent-oui"${d.accent ? ' checked' : ''}> Personnaliser</label> <input id="mv-accent" type="color" value="${esc(d.accent || '#d9a441')}"></div>
+        <small>Boutons et liens de votre page. Le reste garde le style de ForgeRôle.</small></div>
+      <div class="champ pleine"><label for="mv-photos">Photos (${c.photos.length} / 12)</label>
+        <div class="photos-edition">${c.photos.map((ch, i) => `<figure><img src="${esc(api.urlImage(ch))}" alt=""><button type="button" class="lien lien-danger" data-retirer-photo="${i}">Retirer</button></figure>`).join('')}</div>
+        ${c.photos.length < 12 ? '<input id="mv-photos" type="file" accept="image/*" multiple>' : ''}<small>Vos créations, votre stand, votre lieu… Réduites automatiquement.</small></div>
+
+      <h2 class="pleine">Coordonnées et liens</h2>
+      <div class="champ"><label for="mv-site">Site web</label><input id="mv-site" name="site_url" type="url" value="${esc(d.site_url || '')}" placeholder="https://…"></div>
+      <div class="champ"><label for="mv-email">E-mail de contact public</label><input id="mv-email" name="email_contact" type="email" value="${esc(c.email_contact || '')}"><small>Visible de tous sur votre page : facultatif.</small></div>
+      ${asso ? `
+      <div class="champ"><label for="mv-discord">Discord</label><input id="mv-discord" name="discord_url" type="url" value="${esc(c.discord_url || '')}" placeholder="https://discord.gg/…"></div>
+      <div class="champ"><label for="mv-adhesion">Adhérer (lien)</label><input id="mv-adhesion" name="adhesion_url" type="url" value="${esc(c.adhesion_url || '')}" placeholder="https://www.helloasso.com/…"></div>
+      <div class="champ"><label for="mv-don">Faire un don (lien)</label><input id="mv-don" name="don_url" type="url" value="${esc(c.don_url || '')}" placeholder="https://…"></div>` : ''}
+      <div class="champ pleine"><label>Autres liens (boutique, réseaux sociaux…)</label>
+        <div class="lignes-edition" id="mv-liens">${lignesHtml(c.liens, CHAMPS_LIEN)}</div>
+        <button type="button" class="bouton bouton-secondaire bouton-petit" data-ajouter="mv-liens">Ajouter un lien</button></div>
+
+      ${asso ? `
+      <h2 class="pleine">Le bureau</h2>
+      <div class="champ pleine"><div class="lignes-edition" id="mv-bureau">${lignesHtml(c.bureau, CHAMPS_BUREAU)}</div>
+        <button type="button" class="bouton bouton-secondaire bouton-petit" data-ajouter="mv-bureau">Ajouter un membre</button></div>` : ''}
+
+      <h2 class="pleine">${asso ? 'Autres rendez-vous' : 'Événements'}</h2>
+      <p class="pleine aide">${asso ? 'Vos GN sur ForgeRôle s\'affichent tout seuls. Ajoutez ici vos autres rendez-vous : soirées, ateliers, festivals…' : 'Festivals, GN, fêtes médiévales, salons : dites où l\'on peut vous retrouver. Les événements passés se rangent automatiquement à part.'}</p>
+      <div class="champ pleine"><div class="lignes-edition" id="mv-evenements">${lignesHtml(c.evenements, CHAMPS_EVENEMENT)}</div>
+        <button type="button" class="bouton bouton-secondaire bouton-petit" data-ajouter="mv-evenements">Ajouter un événement</button></div>
+
+      <div class="actions pleine">
+        <button class="bouton bouton-secondaire" type="submit" data-mode="brouillon">Enregistrer le brouillon</button>
+        <button class="bouton bouton-secondaire" type="submit" data-mode="apercu">Aperçu</button>
+        <button class="bouton" type="submit" data-mode="soumettre">Soumettre à validation</button>
+        ${brouillon ? '<button type="button" class="lien lien-danger" id="mv-abandon">Abandonner mes modifications</button>' : ''}
+      </div>
+    </form>
+    ${asso ? `
+    <section class="carte">
+      <h2>Nos GN sur ForgeRôle</h2>
+      ${gnsAsso.length ? `<ul class="liste-evenements">${gnsAsso.map((g) => `
+        <li class="evenement"><div class="evenement-date">${esc(g.date_debut ? fmtDateCourte(g.date_debut) : 'Date à venir')}</div>
+          <div><strong>${esc(g.nom)}</strong> <span class="badge ${g.statut === 'publie' ? 'badge-valide' : 'badge-vide'}">${esc(STATUTS_GN[g.statut] || g.statut)}</span>${g.desactive_le ? ' <span class="badge badge-desactive">Désactivé</span>' : ''}
+            <br><small><a href="gn.html?g=${encodeURIComponent(g.slug)}" target="_blank">Page publique</a>
+            ${v.peut_creer_gn && ['brouillon', 'publie'].includes(g.statut) && !g.desactive_le ? ` · <button type="button" class="lien" data-publier="${esc(g.id)}" data-statut="${g.statut === 'publie' ? 'brouillon' : 'publie'}">${g.statut === 'publie' ? 'Repasser en brouillon' : 'Publier'}</button>` : ''}
+            · <a href="espace.html?gn=${encodeURIComponent(g.slug)}#accueil">Entrer</a></small></div></li>`).join('')}</ul>`
+        : '<p class="vide">Aucun GN rattaché à votre association pour l\'instant.</p>'}
+      ${v.peut_creer_gn ? `
+      <form id="form-gn-asso" class="formulaire grille">
+        <h3 class="pleine">Créer un GN</h3>
+        <div class="champ"><label for="ga-nom">Nom du GN</label><input id="ga-nom" name="nom" required maxlength="120"></div>
+        <div class="champ"><label for="ga-slug">Adresse de sa page</label><input id="ga-slug" name="slug" required pattern="[a-z0-9\\-]+" placeholder="ex. : brumes-arvel"><small class="aide">gn.html?g=<span id="ga-apercu">…</span></small></div>
+        <p class="pleine aide">Le GN est créé en brouillon, avec vous comme ORGA+. Vous le réglez, puis vous le publiez quand il est prêt.</p>
+        <div class="actions pleine"><button class="bouton" type="submit">Créer le GN</button></div>
+      </form>` : '<p class="aide">Pour créer vous-même les GN de l\'association sur ForgeRôle, <a href="contact.html?motif=autre" target="_blank">demandez-le à l\'équipe</a> : c\'est un droit accordé au cas par cas.</p>'}
+    </section>` : ''}`;
+
+  const form = document.getElementById('form-vitrine');
+  // relit le formulaire dans la version de travail (avant de redessiner ou d'enregistrer)
+  const relire = () => {
+    const f = lireFormulaire(form);
+    Object.assign(d, { nom: f.nom || '', ville: f.ville, site_url: f.site_url, accroche: f.accroche, description: f.description });
+    if (!asso) d.categorie = f.categorie;
+    else d.categorie = 'association';
+    d.accent = document.getElementById('mv-accent-oui').checked ? document.getElementById('mv-accent').value : null;
+    c.zone = f.zone;
+    c.email_contact = f.email_contact;
+    if (asso) Object.assign(c, { discord_url: f.discord_url, adhesion_url: f.adhesion_url, don_url: f.don_url });
+    c.liens = lireLignes(document.getElementById('mv-liens'));
+    c.evenements = lireLignes(document.getElementById('mv-evenements'));
+    if (asso) c.bureau = lireLignes(document.getElementById('mv-bureau'));
+    Object.keys(c).forEach((k) => { if (c[k] === null || c[k] === undefined) delete c[k]; });
+  };
+  const CHAMPS_LISTE = { 'mv-liens': ['liens', CHAMPS_LIEN, {}], 'mv-evenements': ['evenements', CHAMPS_EVENEMENT, { type: 'autre' }], 'mv-bureau': ['bureau', CHAMPS_BUREAU, {}] };
+  // les ajouts et retraits de lignes ou d'images se font sur la version de travail, sans rien enregistrer
+  const redessiner = () => {
+    vueMaVitrineLocale = { id: v.id, donnees: structuredClone(d) };
+    vueMaVitrine(v.id);
+  };
+  form.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.ajouter) {
+      relire();
+      const [cle, , vide] = CHAMPS_LISTE[b.dataset.ajouter];
+      (c[cle] ||= []).push({ ...vide });
+      redessiner();
+    } else if (b.dataset.retirer !== undefined) {
+      relire();
+      const id = b.closest('.lignes-edition').id;
+      c[CHAMPS_LISTE[id][0]].splice(Number(b.dataset.retirer), 1);
+      redessiner();
+    } else if (b.dataset.retirerImage) {
+      relire();
+      d[b.dataset.retirerImage] = null;
+      redessiner();
+    } else if (b.dataset.retirerPhoto !== undefined) {
+      relire();
+      c.photos.splice(Number(b.dataset.retirerPhoto), 1);
+      redessiner();
+    }
+  });
+  form.querySelectorAll('input[data-image]').forEach((input) => {
+    input.onchange = () => action(input, async () => {
+      if (!input.files[0]) return;
+      relire();
+      const grand = input.dataset.image === 'banniere_chemin';
+      const image = await redimensionnerImage(input.files[0], grand ? 1600 : 400, grand ? 'image/jpeg' : 'image/png');
+      d[input.dataset.image] = await api.deposerImageVitrine(v.id, image);
+      redessiner();
+    }, 'Image ajoutée : pensez à enregistrer.');
+  });
+  const photos = document.getElementById('mv-photos');
+  if (photos) {
+    photos.onchange = () => action(photos, async () => {
+      relire();
+      const fichiers = [...photos.files].slice(0, 12 - c.photos.length);
+      for (const f of fichiers) c.photos.push(await api.deposerImageVitrine(v.id, await redimensionnerImage(f, 1400, 'image/jpeg')));
+      redessiner();
+    }, 'Photos ajoutées : pensez à enregistrer.');
+  }
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    relire();
+    const mode = e.submitter?.dataset.mode || 'brouillon';
+    if (mode === 'soumettre' && !confirm('Soumettre ces modifications à l\'équipe de ForgeRôle ? Elles seront en ligne dès leur validation.')) return;
+    // l'onglet d'aperçu s'ouvre tout de suite (sinon le navigateur le bloquerait), puis se charge une fois enregistré
+    const onglet = mode === 'apercu' ? window.open('', '_blank') : null;
+    action(e.submitter, async () => {
+      await api.enregistrerVitrine(v.id, d, mode === 'soumettre');
+      vueMaVitrineLocale = null;
+      if (onglet) onglet.location.href = `${lienPage}&apercu=1`;
+      mesVitrines = await api.mesVitrines();
+      await vueMaVitrine(v.id);
+    }, { brouillon: 'Brouillon enregistré.', apercu: 'Brouillon enregistré : aperçu ouvert dans un nouvel onglet.', soumettre: 'Envoyé à la validation. Vous serez prévenu par e-mail.' }[mode])
+      .then((r) => { if (r === undefined && onglet && onglet.location.href === 'about:blank') onglet.close(); });
+  };
+  const abandon = document.getElementById('mv-abandon');
+  if (abandon) {
+    abandon.onclick = () => {
+      if (!confirm('Abandonner toutes vos modifications en cours ? Vous reviendrez à la version en ligne.')) return;
+      action(abandon, async () => {
+        await api.abandonnerVitrine(v.id);
+        vueMaVitrineLocale = null;
+        mesVitrines = await api.mesVitrines();
+        await vueMaVitrine(v.id);
+      }, 'Modifications abandonnées.');
+    };
+  }
+  vue.querySelectorAll('[data-publier]').forEach((b) => {
+    b.onclick = () => {
+      const publier = b.dataset.statut === 'publie';
+      if (publier && !confirm('Publier ce GN ? Il apparaîtra sur l\'accueil de ForgeRôle et acceptera les inscriptions.')) return;
+      action(b, async () => { await api.publierGnAsso(b.dataset.publier, b.dataset.statut); await vueMaVitrine(v.id); }, publier ? 'GN publié.' : 'GN repassé en brouillon.');
+    };
+  });
+  const formGn = document.getElementById('form-gn-asso');
+  if (formGn) {
+    formGn.nom.oninput = () => {
+      if (formGn.slug.dataset.touche) return;
+      formGn.slug.value = formGn.nom.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      document.getElementById('ga-apercu').textContent = formGn.slug.value || '…';
+    };
+    formGn.slug.oninput = () => { formGn.slug.dataset.touche = '1'; document.getElementById('ga-apercu').textContent = formGn.slug.value || '…'; };
+    formGn.onsubmit = (e) => {
+      e.preventDefault();
+      action(e.submitter, async () => {
+        await api.creerGnAsso(v.id, formGn.nom.value.trim(), formGn.slug.value.trim());
+        location.href = `espace.html?gn=${encodeURIComponent(formGn.slug.value.trim())}#evenement`;
+      }, 'GN créé : réglez-le, puis publiez-le depuis « Ma vitrine ».');
+    };
+  }
+  // la version de travail non enregistrée (après un ajout de ligne ou d'image) remplace celle chargée
+  if (vueMaVitrineLocale?.id === v.id) vueMaVitrineLocale = null;
+}
+
+// Ce qui change entre la version en ligne et la version soumise, champ par champ
+function differencesVitrine(avant, apres) {
+  const a = { ...avant, ...(avant.contenu || {}) };
+  const b = { ...apres, ...(apres.contenu || {}) };
+  const img = (ch) => (ch ? `<img src="${esc(api.urlImage(ch))}" alt="">` : '<span class="vide">aucune</span>');
+  const texte = (x) => (x ? esc(x) : '<span class="vide">vide</span>');
+  const liste = (l, f) => ((l || []).length ? (l || []).map(f).join('<br>') : '<span class="vide">aucun</span>');
+  const CHAMPS = [
+    ['nom', 'Nom', texte], ['categorie', 'Catégorie', (x) => texte(CATEGORIES_PARTENAIRE[x] || x)], ['ville', 'Ville', texte],
+    ['zone', 'Zone', texte], ['accroche', 'Accroche', texte], ['description', 'Présentation', texte],
+    ['site_url', 'Site', texte], ['email_contact', 'E-mail public', texte], ['discord_url', 'Discord', texte],
+    ['adhesion_url', 'Adhésion', texte], ['don_url', 'Dons', texte],
+    ['accent', 'Couleur', (x) => (x ? `<span class="pastille" style="background:${esc(x)}"></span> ${esc(x)}` : '<span class="vide">par défaut</span>')],
+    ['logo_chemin', 'Logo', img], ['banniere_chemin', 'Bannière', img],
+    ['photos', 'Photos', (l) => ((l || []).length ? (l || []).map(img).join(' ') : '<span class="vide">aucune</span>')],
+    ['liens', 'Liens', (l) => liste(l, (x) => `${esc(x.libelle)} : ${esc(x.url)}`)],
+    ['bureau', 'Bureau', (l) => liste(l, (x) => `${esc(x.nom)}${x.role ? ` (${esc(x.role)})` : ''}`)],
+    ['evenements', 'Événements', (l) => liste(l, (x) => `${esc(datesEvenement(x))} : <strong>${esc(x.titre)}</strong>${x.lieu ? `, ${esc(x.lieu)}` : ''}${x.url ? ` · ${esc(x.url)}` : ''}${x.description ? `<br><small>${esc(x.description)}</small>` : ''}`)],
+  ];
+  const vide = (x) => x === null || x === undefined || x === '' || (Array.isArray(x) && !x.length);
+  const egal = (x, y) => (vide(x) && vide(y)) || JSON.stringify(x) === JSON.stringify(y);
+  return CHAMPS.filter(([k]) => !egal(a[k], b[k])).map(([k, libelle, f]) => `
+    <tr><th>${esc(libelle)}</th><td class="avant">${f(a[k])}</td><td class="apres">${f(b[k])}</td></tr>`).join('');
+}
+
+async function vueVitrinesAValider(ouverte) {
+  const [liste, comptes] = await Promise.all([api.listVitrinesAValider(), api.listComptes(null).catch(() => [])]);
+  const nom = (uid) => nomComplet(comptes.find((x) => x.id === uid) || {}) || 'un gérant';
+  nbVitrinesAValider = liste.length;
+  dessinerMenu('vitrines');
+  vue.innerHTML = `
+    <h1>Vitrines à valider <span class="compteur">${liste.length}</span></h1>
+    <p class="aide">Les gérants des partenaires et des associations modifient leur page, puis la soumettent. Rien n'est publié avant votre validation. Ils sont prévenus par e-mail de votre décision ; en cas de refus, ils lisent votre motif pour corriger.</p>
+    ${liste.length ? '' : '<p class="vide">Aucune vitrine en attente. Tout est à jour.</p>'}
+    ${liste.map((b) => {
+      const diff = differencesVitrine(versionEnLigne(b.vitrine), b.donnees);
+      return `
+      <section class="carte${b.vitrine_id === ouverte ? ' ligne-active' : ''}" id="vv-${esc(b.vitrine_id)}">
+        <h2>${esc(b.vitrine.nom)} <small class="aide">${esc(GENRES_VITRINE[b.vitrine.genre] || '')}</small></h2>
+        <p class="aide">Soumis le ${esc(fmtDateCourte(b.soumis_le))} par ${esc(nom(b.soumis_par))} ·
+          <a href="vitrine.html?v=${encodeURIComponent(b.vitrine.slug)}&apercu=1" target="_blank">Aperçu de la page modifiée</a> ·
+          <a href="vitrine.html?v=${encodeURIComponent(b.vitrine.slug)}" target="_blank">Version en ligne</a></p>
+        ${diff ? `<div class="tableau-conteneur"><table class="diff"><thead><tr><th></th><th>En ligne</th><th>Proposé</th></tr></thead><tbody>${diff}</tbody></table></div>` : '<p class="vide">Aucune différence avec la version en ligne.</p>'}
+        <form class="formulaire" data-vitrine="${esc(b.vitrine_id)}">
+          <div class="champ"><label for="motif-${esc(b.vitrine_id)}">Motif en cas de refus</label><textarea id="motif-${esc(b.vitrine_id)}" name="motif" rows="2" placeholder="Ce qu'il faut corriger"></textarea></div>
+          <div class="actions"><button class="bouton" type="submit" data-decision="valider">Valider et publier</button>
+            <button class="bouton bouton-secondaire" type="submit" data-decision="refuser">Refuser</button></div>
+        </form>
+      </section>`;
+    }).join('')}`;
+  vue.querySelectorAll('form[data-vitrine]').forEach((form) => {
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const v = form.dataset.vitrine;
+      const refus = e.submitter.dataset.decision === 'refuser';
+      const motif = form.motif.value.trim();
+      if (refus && !motif) { toast('Indiquez le motif du refus : le gérant en a besoin pour corriger.', 'erreur'); form.motif.focus(); return; }
+      action(e.submitter, async () => {
+        if (refus) await api.refuserVitrine(v, motif);
+        else await api.validerVitrine(v);
+        await vueVitrinesAValider();
+      }, refus ? 'Modifications refusées : le gérant est prévenu.' : 'Vitrine validée et publiée.');
+    };
+  });
+  if (ouverte) document.getElementById(`vv-${ouverte}`)?.scrollIntoView();
 }
 
 // ---------------------------------------------------------------------
@@ -2727,7 +3118,9 @@ async function vueLettres() {
 }
 
 async function vueGns(ouvert) {
-  const [tous, parts, comptes] = await Promise.all([api.listGns(), api.listParticipationsToutes(), api.listComptes(null)]);
+  const [tous, parts, comptes, partenaires] = await Promise.all([api.listGns(), api.listParticipationsToutes(), api.listComptes(null), api.listPartenaires().catch(() => [])]);
+  const assos = partenaires.filter((p) => p.genre === 'association').sort((a, b) => a.nom.localeCompare(b.nom));
+  const optionsAsso = (sel) => `<option value="">— aucune</option>${assos.map((a) => `<option value="${esc(a.id)}"${sel === a.id ? ' selected' : ''}>${esc(a.nom)}</option>`).join('')}`;
   const nom = (uid) => nomComplet(comptes.find((c) => c.id === uid) || {});
   const de = (g) => parts.filter((x) => x.gn_id === g.id);
   const options = (sel) => Object.entries(STATUTS_GN).map(([k, l]) => `<option value="${k}"${sel === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -2737,7 +3130,7 @@ async function vueGns(ouvert) {
     <p class="aide">Un GN <strong>désactivé</strong> par son ORGA+ n'est plus visible que de vous : réactivez-le ou supprimez-le. Un GN en <strong>brouillon</strong> n'est visible que de son équipe. <strong>Publié</strong>, il apparaît sur l'accueil de ForgeRôle et accepte les inscriptions. <strong>Terminé</strong> (clos par son ORGA+), il passe dans les GN passés et devient en lecture seule, sauf pour ses ORGA+.</p>
     <div class="tableau-conteneur">
       <table class="tableau">
-        <thead><tr><th>GN</th><th>Adresse</th><th>Dates</th><th>Statut</th><th>Joueurs</th><th>Équipe orga</th><th>Actions</th></tr></thead>
+        <thead><tr><th>GN</th><th>Adresse</th><th>Dates</th><th>Statut</th><th>Association</th><th>Joueurs</th><th>Équipe orga</th><th>Actions</th></tr></thead>
         <tbody>${tous.map((g) => {
           const p = de(g);
           const orga = p.filter((x) => estOrgaRole(x.role));
@@ -2746,6 +3139,7 @@ async function vueGns(ouvert) {
             <td><a href="gn.html?g=${encodeURIComponent(g.slug)}" target="_blank">${esc(g.slug)}</a></td>
             <td>${esc(g.date_debut ? fmtDateCourte(g.date_debut) : '—')}</td>
             <td><select class="choix-statut" aria-label="Statut de ${esc(g.nom)}">${options(g.statut)}</select>${g.desactive_le ? `<br><span class="badge badge-desactive" title="Désactivé le ${esc(fmtDateCourte(g.desactive_le))}">Désactivé</span>` : ''}</td>
+            <td><select class="choix-asso" aria-label="Association organisatrice de ${esc(g.nom)}">${optionsAsso(g.association_id)}</select></td>
             <td>${p.filter((x) => x.role === 'joueur').length}${g.places_max ? ` / ${g.places_max}` : ''}${g.places_pnj ? `<br><small>PNJ : ${p.filter((x) => x.role === 'pnj').length} / ${g.places_pnj}</small>` : ''}</td>
             <td>${orga.length ? orga.map((x) => `${esc(nom(x.user_id))} ${badgeRole(x.role)}`).join('<br>') : '<span class="vide">personne</span>'}</td>
             <td class="actions-ligne">
@@ -2774,6 +3168,7 @@ async function vueGns(ouvert) {
         <div class="champ"><label for="g-lieu">Lieu</label><input id="g-lieu" name="lieu"></div>
         <div class="champ"><label for="g-places">Places joueurs</label><input id="g-places" name="places_max" type="number" min="1" placeholder="Illimité"></div>
         <div class="champ"><label for="g-statut">Statut</label><select id="g-statut" name="statut">${options('brouillon')}</select></div>
+        <div class="champ"><label for="g-asso">Association organisatrice</label><select id="g-asso" name="association_id">${optionsAsso(null)}</select><small class="aide">Affichée sur la page du GN ; le GN apparaît sur la page de l'association.</small></div>
         <div class="champ"><label for="g-modele">Reprendre les règles de</label>
           <select id="g-modele" name="modele"><option value="">— partir de zéro</option>${tous.map((g) => `<option value="${esc(g.id)}">${esc(g.nom)}</option>`).join('')}</select>
           <small class="aide">Copie le budget de points, les archétypes, les compétences (avec leurs prérequis) et les tâches, sans les joueurs.</small></div>
@@ -2842,6 +3237,9 @@ async function vueGns(ouvert) {
       action(statut, async () => { await api.modifierGn(g.id, { statut: statut.value }); g.statut = statut.value; }, 'Statut modifié.')
         .then(() => { statut.value = g.statut; });
     };
+    const asso = tr.querySelector('.choix-asso');
+    asso.onchange = () => action(asso, async () => { await api.modifierGn(g.id, { association_id: asso.value || null }); g.association_id = asso.value || null; }, 'Association enregistrée.')
+      .then(() => { asso.value = g.association_id || ''; });
     tr.querySelector('[data-entrer]').onclick = () => { api.choisirGn(g.id); location.hash = 'accueil'; location.reload(); };
     tr.querySelector('[data-equipe]').onclick = () => dessinerEquipe(g);
     const reactiver = tr.querySelector('[data-reactiver]');
@@ -3007,7 +3405,7 @@ async function vueDemandes(ouverte, { gn: g = null } = {}) {
       ${!g && d.motif === 'creer_gn' ? (d.gn_cree
         ? `<p class="encart">GN créé à partir de cette demande : <a href="#gns/${esc(d.gn_cree)}">voir dans la gestion des GN</a>.</p>`
         : '<p><button type="button" class="bouton" id="dm-creer-gn">Créer ce GN</button> <small class="aide">Ouvre le formulaire de création prérempli (en brouillon).</small></p>') : ''}
-      ${!g && d.motif === 'partenariat' ? '<p><button type="button" class="bouton bouton-secondaire" id="dm-partenaire">Ajouter à l\'annuaire des partenaires</button> <small class="aide">Ouvre la fiche partenaire préremplie.</small></p>' : ''}
+      ${!g && d.motif === 'partenariat' ? '<p><button type="button" class="bouton bouton-secondaire" id="dm-partenaire">Créer sa vitrine</button> <small class="aide">Ouvre la fiche préremplie ; si le demandeur a un compte, il en devient gérant.</small></p>' : ''}
       <ol class="fil">
         <li class="fil-msg demandeur"><small>${esc(d.nom)} · ${esc(quand(d.created_at))}</small>${texteEnParagraphes(d.message)}</li>
         ${messages.map((m) => `<li class="fil-msg ${m.de_la_forge ? 'forge' : 'demandeur'}"><small>${esc(m.de_la_forge ? equipe : d.nom)} · ${esc(quand(m.created_at))}</small>${texteEnParagraphes(m.texte)}</li>`).join('')}
@@ -3050,7 +3448,10 @@ async function vueDemandes(ouverte, { gn: g = null } = {}) {
     if (versPartenaire) {
       versPartenaire.onclick = () => {
         const det = d.details || {};
-        sessionStorage.setItem('forge-partenaire-demande', JSON.stringify({ nom: det.structure || d.nom, site_url: det.site || '', description: det.activite || '' }));
+        sessionStorage.setItem('forge-partenaire-demande', JSON.stringify({
+          nom: det.structure || d.nom, site_url: det.site || '', description: det.activite || '', gerant_propose: d.user_id || null,
+          ...(/asso/i.test(`${det.type || ''} ${det.structure || ''}`) ? { genre: 'association', categorie: 'association' } : {}),
+        }));
         location.hash = '#partenaires/nouveau';
       };
     }
@@ -3391,6 +3792,7 @@ if (brutInscrire) {
 }
 
 let gns = await api.listGns();
+mesVitrines = await api.mesVitrines().catch(() => []);
 const miens = gns.filter((g) => g.mon_role);
 // lien vers un GN précis (espace.html?gn=<adresse>#…), par exemple depuis un e-mail
 const gnDuLien = new URLSearchParams(location.search).get('gn');

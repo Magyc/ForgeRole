@@ -508,8 +508,15 @@ as $$
 begin
   if auth.uid() is not null and not public.is_super_admin()
      and (new.statut is distinct from old.statut or new.slug is distinct from old.slug)
-     and not (coalesce(current_setting('forge.cloture', true), '') = 'ok' and new.slug = old.slug and new.statut = 'archive') then
+     and not (coalesce(current_setting('forge.cloture', true), '') = 'ok' and new.slug = old.slug and new.statut = 'archive')
+     -- association autorisée à créer ses GN : elle publie (ou repasse en brouillon) les siens
+     and not (new.slug = old.slug and old.statut in ('brouillon', 'publie') and new.statut in ('brouillon', 'publie')
+              and public.asso_publie(old.association_id)) then
     raise exception 'Seul un super admin publie, archive ou renomme l''adresse d''un GN';
+  end if;
+  if auth.uid() is not null and not public.is_super_admin()
+     and new.association_id is distinct from old.association_id then
+    raise exception 'Seul le super admin rattache un GN à une association';
   end if;
   if auth.uid() is not null and not public.is_super_admin()
      and (new.suite_de, new.annees_ecoulees) is distinct from (old.suite_de, old.annees_ecoulees) then
@@ -1142,6 +1149,7 @@ $$;
 --   bg        <GN>/<joueur>/fichier : ORGA qui gère le joueur ; le joueur une fois validé
 --   documents <GN>/fichier          : lecture publique ; dépôt par les orgas
 --             forge/partenaires/...   : lecture publique ; dépôt par le super admin
+--             forge/vitrines/<vitrine>/... : lecture publique ; dépôt par les gérants de la vitrine
 --   mj        <GN>/<catégorie>/...  : orgas du GN
 --   photos    <personne>/photo.jpg  : ceux qui voient son profil
 create or replace function public.droit_fichier(b text, chemin text, op text)
@@ -1164,7 +1172,9 @@ begin
     when 'documents' then case op
       when 'lire' then true
       when 'ecrire' then public.is_staff(d1) or (split_part(chemin, '/', 1) = 'forge' and public.is_super_admin())
-      when 'supprimer' then public.a_droit(d1, 'suppression') or (split_part(chemin, '/', 1) = 'forge' and public.is_super_admin()) end
+        or (split_part(chemin, '/', 2) = 'vitrines' and split_part(chemin, '/', 1) = 'forge' and public.gere_vitrine(public.dossier_uuid(chemin, 3)))
+      when 'supprimer' then public.a_droit(d1, 'suppression') or (split_part(chemin, '/', 1) = 'forge' and public.is_super_admin())
+        or (split_part(chemin, '/', 2) = 'vitrines' and split_part(chemin, '/', 1) = 'forge' and public.gere_vitrine(public.dossier_uuid(chemin, 3))) end
     when 'mj' then case op
       when 'lire' then public.is_staff(d1)
       when 'ecrire' then public.is_staff(d1)
@@ -2472,7 +2482,10 @@ begin
       'actifs', (select count(*) from public.partenaires where actif),
       'encarts', (select count(*) from public.partenaires where actif and encart_jusqu_au >= current_date),
       'encarts_bientot_finis', (select count(*) from public.partenaires
-                                where actif and encart_jusqu_au between current_date and current_date + 30)),
+                                where actif and encart_jusqu_au between current_date and current_date + 30),
+      'associations', (select count(*) from public.partenaires where actif and genre = 'association'),
+      'gerants', (select count(distinct user_id) from public.vitrine_gerants),
+      'a_valider', (select count(*) from public.vitrine_brouillons where statut = 'soumis')),
     'lettres_abonnes', (select count(*) from public.coordonnees where lettres_forge),
     'stockage', public.stockage_utilise() || public.stockage_limites());
 end;
@@ -3023,3 +3036,461 @@ revoke execute on function public.controle_validations(uuid, uuid, timestamptz, 
 --  update public.profiles set super_admin = true
 --  where id = (select id from auth.users where email = 'votre@email.fr');
 -- =====================================================================
+
+-- =====================================================================
+--  Vitrines (lot L) : page dédiée de chaque partenaire et de chaque association.
+--  Le super admin crée la vitrine et nomme ses gérants (comptes « partenaire » ou
+--  « association »). Les gérants modifient un brouillon et le soumettent ; rien
+--  n'est publié avant la validation du super admin (chaque modification est validée).
+--  Une association peut recevoir du super admin le droit de créer ses propres GN.
+-- =====================================================================
+alter table public.partenaires add column if not exists genre text not null default 'partenaire'
+  check (genre in ('partenaire', 'association'));
+alter table public.partenaires add column if not exists slug text check (slug ~ '^[a-z0-9-]{2,80}$');
+alter table public.partenaires add column if not exists banniere_chemin text;
+alter table public.partenaires add column if not exists accent text check (accent ~ '^#[0-9a-fA-F]{6}$');
+-- contenu de la page : { zone, liens: [{libelle, url}], photos: [chemin], evenements: [{titre, type, date_debut,
+--   date_fin, lieu, url, description}], bureau: [{nom, role}], email_contact, discord_url, adhesion_url, don_url }
+alter table public.partenaires add column if not exists contenu jsonb not null default '{}'::jsonb;
+-- association seulement : le super admin lui permet de créer elle-même ses GN
+alter table public.partenaires add column if not exists peut_creer_gn boolean not null default false;
+-- dernière version validée par le super admin
+alter table public.partenaires add column if not exists valide_le timestamptz;
+-- présentation plus longue sur la page dédiée
+alter table public.partenaires drop constraint if exists partenaires_description_check;
+alter table public.partenaires add constraint partenaires_description_check check (length(description) <= 5000);
+create unique index if not exists partenaires_slug on public.partenaires(slug);
+
+-- Adresse lisible de la page (vitrine.html?v=atelier-dupont), tirée du nom
+create or replace function public.slug_depuis(nom text)
+returns text
+language sql immutable
+as $$
+  select left(trim(both '-' from regexp_replace(lower(translate(coalesce(nom, ''),
+    'ÀÁÂÃÄÅàáâãäåÇçÈÉÊËèéêëÌÍÎÏìíîïÑñÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿŒœÆæ''',
+    'AAAAAAaaaaaaCcEEEEeeeeIIIIiiiiNnOOOOOOooooooUUUUuuuuYyyOoAa-')), '[^a-z0-9]+', '-', 'g')), 60);
+$$;
+
+create or replace function public.slug_partenaire()
+returns trigger
+language plpgsql
+as $$
+declare
+  base text;
+  essai text;
+  n int := 1;
+begin
+  if new.slug is null or new.slug = '' then
+    base := coalesce(nullif(public.slug_depuis(new.nom), ''), 'vitrine');
+    if length(base) < 2 then base := base || '-v'; end if;
+    essai := base;
+    while exists (select 1 from public.partenaires where slug = essai and id <> new.id) loop
+      n := n + 1;
+      essai := base || '-' || n;
+    end loop;
+    new.slug := essai;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists slug_partenaire on public.partenaires;
+create trigger slug_partenaire before insert or update on public.partenaires
+  for each row execute function public.slug_partenaire();
+update public.partenaires set slug = null where slug is null; -- remplit l'adresse des partenaires existants
+
+-- Gérants d'une vitrine (plusieurs possibles : bureau d'une asso, associés d'une boutique)
+create table if not exists public.vitrine_gerants (
+  vitrine_id uuid not null references public.partenaires(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (vitrine_id, user_id)
+);
+create index if not exists vitrine_gerants_user on public.vitrine_gerants(user_id);
+alter table public.vitrine_gerants enable row level security;
+
+create or replace function public.gere_vitrine(v uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.vitrine_gerants where vitrine_id = v and user_id = auth.uid());
+$$;
+
+drop policy if exists "gerants: lecture" on public.vitrine_gerants;
+create policy "gerants: lecture" on public.vitrine_gerants for select
+  using (user_id = auth.uid() or public.gere_vitrine(vitrine_id) or public.is_super_admin());
+drop policy if exists "gerants: super admin" on public.vitrine_gerants;
+create policy "gerants: super admin" on public.vitrine_gerants
+  for all using (public.is_super_admin()) with check (public.is_super_admin());
+
+-- Les gérants voient aussi leur vitrine quand elle est masquée de l'annuaire
+drop policy if exists "partenaires: lecture" on public.partenaires;
+create policy "partenaires: lecture" on public.partenaires for select
+  using (actif or public.is_super_admin() or public.gere_vitrine(id));
+
+-- Brouillon d'une vitrine : la prochaine version, en cours d'écriture ou soumise au super admin.
+-- La version en ligne (table partenaires) reste affichée tant que le brouillon n'est pas validé.
+create table if not exists public.vitrine_brouillons (
+  vitrine_id uuid primary key references public.partenaires(id) on delete cascade,
+  -- nom, categorie, ville, site_url, accroche, description, logo_chemin, banniere_chemin, accent, contenu
+  donnees jsonb not null,
+  statut text not null default 'brouillon' check (statut in ('brouillon', 'soumis', 'refuse')),
+  motif_refus text,
+  soumis_le timestamptz,
+  soumis_par uuid references public.profiles(id) on delete set null,
+  traite_le timestamptz,
+  updated_at timestamptz not null default now(),
+  updated_par uuid references public.profiles(id) on delete set null
+);
+create index if not exists vitrine_brouillons_statut on public.vitrine_brouillons(statut, soumis_le);
+alter table public.vitrine_brouillons enable row level security;
+drop policy if exists "brouillons: lecture" on public.vitrine_brouillons;
+create policy "brouillons: lecture" on public.vitrine_brouillons for select
+  using (public.gere_vitrine(vitrine_id) or public.is_super_admin());
+-- pas d'écriture directe : tout passe par enregistrer_vitrine, valider_vitrine, refuser_vitrine…
+revoke insert, update, delete on public.vitrine_brouillons from anon, authenticated;
+
+-- Le GN peut être rattaché à son association organisatrice (affichée sur la page du GN)
+alter table public.gns add column if not exists association_id uuid references public.partenaires(id) on delete set null;
+create index if not exists gns_association on public.gns(association_id);
+
+-- Images d'une version de vitrine (logo, bannière, photos)
+create or replace function public.images_vitrine(d jsonb)
+returns text[]
+language sql immutable
+as $$
+  select coalesce(array_agg(c) filter (where c is not null and c <> ''), '{}') from (
+    select d ->> 'logo_chemin' as c
+    union all select d ->> 'banniere_chemin'
+    union all select jsonb_array_elements_text(case when jsonb_typeof(d -> 'contenu' -> 'photos') = 'array'
+                                                    then d -> 'contenu' -> 'photos' else '[]'::jsonb end)
+  ) t;
+$$;
+
+-- Version en ligne d'une vitrine, au même format qu'un brouillon
+create or replace function public.vitrine_en_ligne(v uuid)
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object('nom', nom, 'categorie', categorie, 'ville', ville, 'site_url', site_url,
+    'accroche', accroche, 'description', description, 'logo_chemin', logo_chemin,
+    'banniere_chemin', banniere_chemin, 'accent', accent, 'contenu', contenu)
+  from public.partenaires where id = v;
+$$;
+
+-- Note pour effacement les images qui ne servent plus ni à la version en ligne ni au brouillon
+create or replace function public.oublier_images_vitrine(v uuid, anciennes text[])
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  gardees text[] := public.images_vitrine(coalesce(public.vitrine_en_ligne(v), '{}'::jsonb))
+    || public.images_vitrine(coalesce((select donnees from public.vitrine_brouillons where vitrine_id = v), '{}'::jsonb));
+begin
+  insert into public.fichiers_a_supprimer (bucket, chemin)
+    select distinct 'documents', c from unnest(coalesce(anciennes, '{}')) c
+    where not (c = any(gardees)) and c like 'forge/vitrines/%';
+end;
+$$;
+
+-- Vérifie et nettoie une version proposée par un gérant ; renvoie la version propre
+create or replace function public.verifier_vitrine(v uuid, d jsonb)
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  p public.partenaires;
+  c jsonb := coalesce(d -> 'contenu', '{}'::jsonb);
+  dossier text := 'forge/vitrines/' || v || '/';
+  en_ligne text[];
+  x jsonb;
+  img text;
+  url_ok constant text := '^https?://[^\s<>"]+$';
+  liens jsonb := '[]'; evenements jsonb := '[]'; bureau jsonb := '[]'; photos jsonb := '[]';
+  r jsonb;
+begin
+  select * into p from public.partenaires where id = v;
+  if p.id is null then
+    raise exception 'Vitrine introuvable';
+  end if;
+  en_ligne := public.images_vitrine(public.vitrine_en_ligne(v));
+  if length(trim(coalesce(d ->> 'nom', ''))) not between 1 and 120 then
+    raise exception 'Le nom est obligatoire (120 caractères maximum)';
+  end if;
+  if coalesce(d ->> 'categorie', 'autre') not in ('artisan', 'costumier', 'lieu', 'boutique', 'association', 'affilie', 'autre') then
+    raise exception 'Catégorie inconnue';
+  end if;
+  if length(coalesce(d ->> 'accroche', '')) > 160 then raise exception 'Accroche trop longue : 160 caractères maximum'; end if;
+  if length(coalesce(d ->> 'description', '')) > 5000 then raise exception 'Présentation trop longue : 5 000 caractères maximum'; end if;
+  if length(coalesce(d ->> 'ville', '')) > 120 then raise exception 'Ville trop longue'; end if;
+  if coalesce(d ->> 'site_url', '') <> '' and d ->> 'site_url' !~ url_ok then
+    raise exception 'Le site doit commencer par https://';
+  end if;
+  if coalesce(d ->> 'accent', '') <> '' and d ->> 'accent' !~ '^#[0-9a-fA-F]{6}$' then
+    raise exception 'Couleur invalide';
+  end if;
+  -- les images viennent du dossier de la vitrine (ou sont celles déjà en ligne)
+  foreach img in array public.images_vitrine(d) loop
+    if not (img like dossier || '%' or img = any(en_ligne)) or img like '%..%' then
+      raise exception 'Image non autorisée';
+    end if;
+  end loop;
+  if length(coalesce(c ->> 'zone', '')) > 200 then raise exception 'Zone géographique trop longue'; end if;
+  foreach r in array array[c -> 'liens', c -> 'evenements', c -> 'bureau', c -> 'photos'] loop
+    if r is not null and jsonb_typeof(r) <> 'array' then raise exception 'Contenu invalide'; end if;
+  end loop;
+  if jsonb_array_length(coalesce(c -> 'liens', '[]')) > 10 then raise exception 'Pas plus de 10 liens'; end if;
+  for x in select * from jsonb_array_elements(coalesce(c -> 'liens', '[]')) loop
+    if coalesce(x ->> 'url', '') !~ url_ok then raise exception 'Chaque lien doit commencer par https://'; end if;
+    liens := liens || jsonb_build_array(jsonb_build_object('libelle', left(coalesce(nullif(trim(x ->> 'libelle'), ''), x ->> 'url'), 60), 'url', x ->> 'url'));
+  end loop;
+  if jsonb_array_length(coalesce(c -> 'photos', '[]')) > 12 then raise exception 'Pas plus de 12 photos'; end if;
+  photos := coalesce(c -> 'photos', '[]');
+  if jsonb_array_length(coalesce(c -> 'evenements', '[]')) > 40 then raise exception 'Pas plus de 40 événements'; end if;
+  for x in select * from jsonb_array_elements(coalesce(c -> 'evenements', '[]')) loop
+    if length(trim(coalesce(x ->> 'titre', ''))) not between 1 and 120 then raise exception 'Chaque événement a besoin d''un titre (120 caractères maximum)'; end if;
+    if coalesce(x ->> 'date_debut', '') !~ '^\d{4}-\d{2}-\d{2}$' then raise exception 'Chaque événement a besoin d''une date de début'; end if;
+    if coalesce(x ->> 'date_fin', '') <> '' and (x ->> 'date_fin' !~ '^\d{4}-\d{2}-\d{2}$' or x ->> 'date_fin' < x ->> 'date_debut') then
+      raise exception 'Date de fin invalide pour « % »', x ->> 'titre';
+    end if;
+    if coalesce(x ->> 'url', '') <> '' and x ->> 'url' !~ url_ok then raise exception 'Le lien d''un événement doit commencer par https://'; end if;
+    evenements := evenements || jsonb_build_array(jsonb_build_object(
+      'titre', trim(x ->> 'titre'),
+      'type', case when x ->> 'type' in ('festival', 'gn', 'salon', 'fete', 'marche', 'autre') then x ->> 'type' else 'autre' end,
+      'date_debut', x ->> 'date_debut', 'date_fin', nullif(x ->> 'date_fin', ''),
+      'lieu', left(nullif(trim(x ->> 'lieu'), ''), 120), 'url', nullif(x ->> 'url', ''),
+      'description', left(nullif(trim(x ->> 'description'), ''), 300)));
+  end loop;
+  if jsonb_array_length(coalesce(c -> 'bureau', '[]')) > 20 then raise exception 'Pas plus de 20 membres du bureau'; end if;
+  for x in select * from jsonb_array_elements(coalesce(c -> 'bureau', '[]')) loop
+    if length(trim(coalesce(x ->> 'nom', ''))) not between 1 and 80 then raise exception 'Chaque membre du bureau a besoin d''un nom'; end if;
+    bureau := bureau || jsonb_build_array(jsonb_build_object('nom', trim(x ->> 'nom'), 'role', left(nullif(trim(x ->> 'role'), ''), 60)));
+  end loop;
+  if coalesce(c ->> 'email_contact', '') <> '' and c ->> 'email_contact' !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+    raise exception 'Adresse e-mail de contact invalide';
+  end if;
+  if coalesce(c ->> 'discord_url', '') <> '' and c ->> 'discord_url' !~ '^https://[^\s<>"]+$' then raise exception 'Le lien Discord doit commencer par https://'; end if;
+  if coalesce(c ->> 'adhesion_url', '') <> '' and c ->> 'adhesion_url' !~ url_ok then raise exception 'Le lien d''adhésion doit commencer par https://'; end if;
+  if coalesce(c ->> 'don_url', '') <> '' and c ->> 'don_url' !~ url_ok then raise exception 'Le lien de dons doit commencer par https://'; end if;
+  return jsonb_build_object(
+    'nom', trim(d ->> 'nom'), 'categorie', coalesce(d ->> 'categorie', p.categorie),
+    'ville', nullif(trim(coalesce(d ->> 'ville', '')), ''), 'site_url', nullif(d ->> 'site_url', ''),
+    'accroche', nullif(trim(coalesce(d ->> 'accroche', '')), ''), 'description', nullif(trim(coalesce(d ->> 'description', '')), ''),
+    'logo_chemin', nullif(d ->> 'logo_chemin', ''), 'banniere_chemin', nullif(d ->> 'banniere_chemin', ''),
+    'accent', nullif(d ->> 'accent', ''),
+    'contenu', jsonb_strip_nulls(jsonb_build_object(
+      'zone', nullif(trim(coalesce(c ->> 'zone', '')), ''), 'liens', liens, 'photos', photos,
+      'evenements', evenements, 'bureau', bureau,
+      'email_contact', nullif(c ->> 'email_contact', ''), 'discord_url', nullif(c ->> 'discord_url', ''),
+      'adhesion_url', nullif(c ->> 'adhesion_url', ''), 'don_url', nullif(c ->> 'don_url', ''))));
+end;
+$$;
+revoke execute on function public.verifier_vitrine(uuid, jsonb) from public, anon, authenticated;
+
+-- Prévient par e-mail les gérants d'une vitrine
+create or replace function public.prevenir_gerants(v uuid, sujet text, corps text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  g record;
+begin
+  for g in select vg.user_id from public.vitrine_gerants vg where vg.vitrine_id = v loop
+    perform public.ajouter_courriel(g.user_id, public.email_de(g.user_id), sujet, corps, 'vitrine',
+      'espace.html#ma-vitrine/' || v, 'Ouvrir ma vitrine');
+  end loop;
+end;
+$$;
+revoke execute on function public.prevenir_gerants(uuid, text, text) from public, anon, authenticated;
+
+-- Le gérant enregistre son brouillon, et le soumet au super admin s'il le demande
+create or replace function public.enregistrer_vitrine(v uuid, d jsonb, soumettre boolean default false)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  propre jsonb;
+  avant jsonb := (select donnees from public.vitrine_brouillons where vitrine_id = v);
+  nom_v text := (select nom from public.partenaires where id = v);
+  sa record;
+begin
+  if not (public.gere_vitrine(v) or public.is_super_admin()) then
+    raise exception 'Seuls les gérants de cette vitrine peuvent la modifier';
+  end if;
+  propre := public.verifier_vitrine(v, d);
+  insert into public.vitrine_brouillons as b (vitrine_id, donnees, statut, motif_refus, soumis_le, soumis_par, updated_at, updated_par)
+    values (v, propre, case when soumettre then 'soumis' else 'brouillon' end, null,
+            case when soumettre then now() end, case when soumettre then auth.uid() end, now(), auth.uid())
+  on conflict (vitrine_id) do update set donnees = excluded.donnees, statut = excluded.statut,
+    -- le motif d'un refus reste lisible tant que le gérant n'a pas soumis à nouveau
+    motif_refus = case when soumettre then null else b.motif_refus end,
+    soumis_le = excluded.soumis_le, soumis_par = excluded.soumis_par,
+    updated_at = now(), updated_par = auth.uid();
+  perform public.oublier_images_vitrine(v, public.images_vitrine(coalesce(avant, '{}'::jsonb)));
+  if soumettre then
+    for sa in select p.id from public.profiles p where p.super_admin loop
+      perform public.ajouter_courriel(sa.id, public.email_de(sa.id), 'Vitrine à valider : ' || nom_v,
+        'La vitrine « ' || nom_v || ' » a été modifiée et attend votre validation.', 'vitrine',
+        'espace.html#vitrines/' || v, 'Voir les changements');
+    end loop;
+  end if;
+  return case when soumettre then 'soumis' else 'brouillon' end;
+end;
+$$;
+
+-- Le gérant abandonne son brouillon : on revient à la version en ligne
+create or replace function public.abandonner_vitrine(v uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  avant jsonb;
+begin
+  if not (public.gere_vitrine(v) or public.is_super_admin()) then
+    raise exception 'Seuls les gérants de cette vitrine peuvent la modifier';
+  end if;
+  delete from public.vitrine_brouillons where vitrine_id = v returning donnees into avant;
+  perform public.oublier_images_vitrine(v, public.images_vitrine(coalesce(avant, '{}'::jsonb)));
+end;
+$$;
+
+-- Le super admin valide : le brouillon devient la version en ligne
+create or replace function public.valider_vitrine(v uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  b public.vitrine_brouillons;
+  avant jsonb := public.vitrine_en_ligne(v);
+  d jsonb;
+begin
+  if not public.is_super_admin() then
+    raise exception 'Réservé au super admin';
+  end if;
+  select * into b from public.vitrine_brouillons where vitrine_id = v for update;
+  if b.vitrine_id is null then
+    raise exception 'Rien à valider pour cette vitrine';
+  end if;
+  d := public.verifier_vitrine(v, b.donnees);
+  update public.partenaires set nom = d ->> 'nom', categorie = d ->> 'categorie', ville = d ->> 'ville',
+    site_url = d ->> 'site_url', accroche = d ->> 'accroche', description = d ->> 'description',
+    logo_chemin = d ->> 'logo_chemin', banniere_chemin = d ->> 'banniere_chemin', accent = d ->> 'accent',
+    contenu = d -> 'contenu', valide_le = now(), updated_at = now()
+  where id = v;
+  delete from public.vitrine_brouillons where vitrine_id = v;
+  -- l'ancien logo est noté par le déclencheur fichier_partenaire ; ici la bannière et les photos
+  perform public.oublier_images_vitrine(v, array_remove(public.images_vitrine(avant), avant ->> 'logo_chemin'));
+  perform public.prevenir_gerants(v, 'Votre vitrine est en ligne',
+    'Bonne nouvelle : les modifications de « ' || (d ->> 'nom') || ' » ont été validées et sont maintenant visibles sur ForgeRôle.');
+end;
+$$;
+
+-- Le super admin refuse, avec un motif que le gérant lira
+create or replace function public.refuser_vitrine(v uuid, motif text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.is_super_admin() then
+    raise exception 'Réservé au super admin';
+  end if;
+  motif := trim(coalesce(motif, ''));
+  if motif = '' then
+    raise exception 'Indiquez le motif du refus : le gérant en a besoin pour corriger';
+  end if;
+  update public.vitrine_brouillons set statut = 'refuse', motif_refus = left(motif, 2000), traite_le = now()
+    where vitrine_id = v and statut = 'soumis';
+  if not found then
+    raise exception 'Cette vitrine n''attend pas de validation';
+  end if;
+  perform public.prevenir_gerants(v, 'Votre vitrine n''a pas été validée',
+    'Les modifications de « ' || (select nom from public.partenaires where id = v) || ' » n''ont pas été validées.' || chr(10) || chr(10)
+    || 'Motif : ' || motif || chr(10) || chr(10) || 'Vous pouvez corriger votre brouillon et le soumettre à nouveau.');
+end;
+$$;
+
+-- Images d'une vitrine supprimée (le logo est déjà noté par fichier_partenaire)
+create or replace function public.noter_images_partenaire()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  ancien jsonb := jsonb_build_object('banniere_chemin', old.banniere_chemin, 'contenu', old.contenu);
+  nouveau text[] := case when tg_op = 'UPDATE'
+    then public.images_vitrine(jsonb_build_object('logo_chemin', new.logo_chemin, 'banniere_chemin', new.banniere_chemin, 'contenu', new.contenu))
+    else '{}' end;
+begin
+  insert into public.fichiers_a_supprimer (bucket, chemin)
+    select 'documents', c from unnest(public.images_vitrine(ancien)) c
+    where not (c = any(nouveau))
+      -- une image encore utilisée par le brouillon reste (validation à venir)
+      and (tg_op = 'DELETE' or not (c = any(public.images_vitrine(coalesce(
+        (select donnees from public.vitrine_brouillons where vitrine_id = old.id), '{}'::jsonb)))));
+  return null;
+end;
+$$;
+drop trigger if exists images_partenaire on public.partenaires;
+create trigger images_partenaire after delete or update of banniere_chemin, contenu on public.partenaires
+  for each row execute function public.noter_images_partenaire();
+-- brouillon supprimé avec sa vitrine : ses images aussi
+create or replace function public.noter_images_brouillon()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.partenaires where id = old.vitrine_id) then
+    insert into public.fichiers_a_supprimer (bucket, chemin)
+      select 'documents', c from unnest(public.images_vitrine(old.donnees)) c where c like 'forge/vitrines/%';
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists images_brouillon on public.vitrine_brouillons;
+create trigger images_brouillon after delete on public.vitrine_brouillons
+  for each row execute function public.noter_images_brouillon();
+
+-- Une association autorisée par le super admin crée ses GN : en brouillon, avec son gérant comme ORGA+
+create or replace function public.creer_gn_asso(asso uuid, nom text, slug text)
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  g uuid;
+begin
+  if not exists (select 1 from public.partenaires p where p.id = asso and p.genre = 'association' and p.peut_creer_gn)
+     or not public.gere_vitrine(asso) then
+    raise exception 'Votre association n''a pas le droit de créer des GN : demandez-le au super admin';
+  end if;
+  nom := trim(coalesce(nom, ''));
+  if nom = '' then
+    raise exception 'Le nom du GN est obligatoire';
+  end if;
+  insert into public.gns (nom, slug, statut, association_id) values (nom, slug, 'brouillon', asso) returning id into g;
+  perform set_config('forge.rejoindre', auth.uid()::text, true);
+  insert into public.participations (gn_id, user_id, role, inscription_valide_le) values (g, auth.uid(), 'mjplus', now());
+  perform set_config('forge.rejoindre', '', true);
+  return g;
+end;
+$$;
+
+-- Gérant d'une association autorisée à créer ses GN : il peut aussi les publier (ou les repasser en brouillon)
+create or replace function public.asso_publie(a uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select a is not null and public.gere_vitrine(a)
+    and exists (select 1 from public.partenaires where id = a and genre = 'association' and peut_creer_gn);
+$$;
+
+-- GN publiés ou terminés d'une association (pour sa page publique)
+create or replace function public.gns_association(a uuid)
+returns table (id uuid, slug text, nom text, sous_titre text, date_debut date, date_fin date, lieu text,
+               statut text, logo_chemin text, souvenir boolean)
+language sql stable security definer set search_path = public
+as $$
+  select g.id, g.slug, g.nom, g.sous_titre, g.date_debut, g.date_fin, g.lieu, g.statut, g.logo_chemin,
+         g.statut = 'archive' and coalesce(g.modules ->> 'souvenir', 'false') = 'true'
+  from public.gns g
+  where g.association_id = a and g.statut in ('publie', 'archive') and g.desactive_le is null
+    and exists (select 1 from public.partenaires p where p.id = a and (p.actif or public.is_super_admin() or public.gere_vitrine(a)))
+  order by g.date_debut desc nulls last;
+$$;

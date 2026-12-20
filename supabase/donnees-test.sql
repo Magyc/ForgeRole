@@ -137,3 +137,46 @@ begin
     on conflict do nothing;
 end;
 $$;
+
+-- 7. Vitrines (lot L), ajoutées une seule fois :
+--    Camille gère l'association « Les Compagnons de Valmont » (droit de créer ses GN, rattachée à Valmont) ;
+--    Jules gère l'« Atelier Fer & Cuir », avec des modifications soumises qui attendent la validation.
+do $$
+declare
+  camille uuid := (select id from auth.users where email = 'camille.durand@forgerole-test.invalid');
+  jules uuid := (select id from auth.users where email = 'jules.lefebvre@forgerole-test.invalid');
+  asso uuid;
+  atelier uuid := (select id from public.partenaires where nom = 'Atelier Fer & Cuir' limit 1);
+begin
+  if exists (select 1 from public.vitrine_gerants) or camille is null or jules is null then
+    return;
+  end if;
+  insert into public.partenaires (nom, genre, categorie, ville, accroche, description, peut_creer_gn, valide_le, contenu)
+  values ('Les Compagnons de Valmont', 'association', 'association', 'Annecy', 'Association de GN en Haute-Savoie depuis 2015',
+          'Nous organisons deux GN par an, des soirées enquête et des ateliers costume. Nouveaux joueurs bienvenus !', true, now(),
+          jsonb_build_object('zone', 'Haute-Savoie et Savoie',
+            'bureau', jsonb_build_array(jsonb_build_object('nom', 'Camille Durand', 'role', 'Présidente'),
+                                        jsonb_build_object('nom', 'Lucas Martin', 'role', 'Trésorier')),
+            'email_contact', 'contact@forgerole-test.invalid', 'adhesion_url', 'https://www.helloasso.com/exemple',
+            'liens', jsonb_build_array(jsonb_build_object('libelle', 'Facebook', 'url', 'https://facebook.com/exemple'))))
+  returning id into asso;
+  insert into public.vitrine_gerants (vitrine_id, user_id) values (asso, camille);
+  update public.gns set association_id = asso where slug in ('ombres-de-valmont', 'cendres-du-nord');
+  if atelier is not null then
+    insert into public.vitrine_gerants (vitrine_id, user_id) values (atelier, jules);
+    update public.partenaires set contenu = jsonb_build_object('zone', 'Auvergne-Rhône-Alpes, envoi partout en France'), valide_le = now()
+      where id = atelier;
+    insert into public.vitrine_brouillons (vitrine_id, donnees, statut, soumis_le, soumis_par)
+    select atelier, public.vitrine_en_ligne(atelier) || jsonb_build_object(
+      'accroche', 'Armures, sacoches et accessoires en cuir, sur mesure depuis 2012',
+      'contenu', jsonb_build_object('zone', 'Auvergne-Rhône-Alpes, envoi partout en France',
+        'liens', jsonb_build_array(jsonb_build_object('libelle', 'Instagram', 'url', 'https://instagram.com/exemple')),
+        'evenements', jsonb_build_array(
+          jsonb_build_object('titre', 'Fête médiévale de Pérouges', 'type', 'fete', 'date_debut', (current_date + 120)::text,
+                             'date_fin', (current_date + 121)::text, 'lieu', 'Pérouges (01)'),
+          jsonb_build_object('titre', 'Les Ombres de Valmont', 'type', 'gn', 'date_debut', (current_date + 60)::text,
+                             'lieu', 'Stand sur le camp', 'description', 'Réparations et retouches pendant le jeu.')))),
+      'soumis', now(), jules;
+  end if;
+end;
+$$;

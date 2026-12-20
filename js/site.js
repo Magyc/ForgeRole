@@ -1,9 +1,9 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=54';
+import { getApi } from './api.js?v=55';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
-  niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine,
-} from './ui.js?v=54';
+  niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
+} from './ui.js?v=55';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -55,6 +55,16 @@ try {
   }
 
   afficherEncarts(api, document.getElementById('encarts'));
+  // association organisatrice, avec un lien vers sa page
+  if (ev.association_id) {
+    api.listPartenaires().then((l) => {
+      const asso = l.find((p) => p.id === ev.association_id && p.actif !== false);
+      if (!asso) return;
+      const el = document.getElementById('hero-asso');
+      el.innerHTML = `Organisé par <a href="${esc(lienVitrine(asso))}">${esc(asso.nom)}</a>`;
+      el.hidden = false;
+    }).catch(() => {});
+  }
   const [session, equipe, docs, nb, nbPnj, discord] = await Promise.all([
     api.getSession(),
     mods.equipe ? api.listEquipe() : [],

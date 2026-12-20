@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=54';
-import { VERSION_TEST } from './config.js?v=54';
+import { erreurMotDePasse } from './motdepasse.js?v=55';
+import { VERSION_TEST } from './config.js?v=55';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -23,6 +23,7 @@ function traduire(message) {
   if (/gns_slug_key/.test(message)) return 'Cette adresse est déjà prise par un autre GN.';
   if (/discord_url_check|gn_discord_url_check/.test(message)) return 'Le lien Discord doit commencer par https://';
   if (/partenaires_site_url_check/.test(message)) return 'Le site du partenaire doit commencer par https://';
+  if (/partenaires_slug/.test(message)) return 'Cette adresse de vitrine est déjà prise (ou invalide : lettres minuscules, chiffres et tirets).';
   if (/billetterie_url_check/.test(message)) return 'Le lien de billetterie doit commencer par https://';
   if (/gn_codes_code_check/.test(message)) return 'Le code d\'invitation doit faire au moins 4 caractères.';
   if (/gns_slug_check/.test(message)) return 'Adresse invalide : lettres minuscules, chiffres et tirets seulement.';
@@ -43,6 +44,9 @@ const CLE_GN = 'forge-gn';
 const CHAMPS_PERSO = ['lettres_gn', 'lettres_forge', 'date_naissance', 'telephone', 'discord', 'urgence_nom', 'urgence_telephone', 'regime', 'sante', 'remarques', 'consentement_sante_le', 'accord_parental_le'];
 // Réglages de ForgeRôle modifiables par le super admin
 const CHAMPS_REGLAGES = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication'];
+
+// une version de vitrine sans les adresses calculées (seuls les chemins sont enregistrés)
+const sansUrlsVitrine = ({ logo_url, banniere_url, photos_urls, ...d }) => d;
 
 function choisir(d, cles) {
   const r = {};
@@ -130,6 +134,11 @@ export async function create(url, key, { r2 = '' } = {}) {
     ...g, logo_url: urlPublique(g.logo_chemin), banniere_url: urlPublique(g.banniere_chemin),
     souvenir: g.souvenir ? { ...g.souvenir, photos: (g.souvenir.photos || []).map((p) => ({ ...p, url: urlPublique(p.chemin) })) } : g.souvenir,
   } : g);
+  // vitrine : adresses publiques du logo, de la bannière et des photos
+  const avecImagesVitrine = (v) => (v ? {
+    ...v, logo_url: urlPublique(v.logo_chemin), banniere_url: urlPublique(v.banniere_chemin),
+    photos_urls: (v.contenu?.photos || []).map((c) => ({ chemin: c, url: urlPublique(c) })),
+  } : v);
   const G = () => {
     if (!gn) throw new Error('Aucun GN choisi.');
     return gn;
@@ -505,23 +514,106 @@ export async function create(url, key, { r2 = '' } = {}) {
     // ----- Partenaires (annuaire public, géré par le super admin) -----
     async listPartenaires() {
       const liste = check(await sb.from('partenaires').select('*').order('nom'));
-      return liste.map((x) => ({ ...x, logo_url: urlPublique(x.logo_chemin) }));
+      return liste.map(avecImagesVitrine);
     },
     // logo : Blob (nouveau logo), null (le retirer) ou absent (inchangé)
     async savePartenaire(d, logo) {
-      const { id, logo_url, created_at, ...champs } = d;
+      const { id } = d;
+      const champs = choisir(d, ['nom', 'categorie', 'ville', 'site_url', 'accroche', 'description', 'encart_jusqu_au', 'actif', 'genre', 'slug', 'peut_creer_gn']);
       champs.updated_at = new Date().toISOString();
       if (logo === null) champs.logo_chemin = null;
+      let nouvelId = id;
       const enregistrer = async () => {
         if (id) check(await sb.from('partenaires').update(champs).eq('id', id));
-        else check(await sb.from('partenaires').insert(champs));
+        else nouvelId = check(await sb.from('partenaires').insert(champs).select('id').single()).id;
       };
-      if (!logo) return enregistrer();
+      if (!logo) {
+        await enregistrer();
+        return nouvelId;
+      }
       champs.logo_chemin = `forge/partenaires/${Date.now()}.${logo.type === 'image/png' ? 'png' : 'jpg'}`;
       await deposer('documents', champs.logo_chemin, logo, enregistrer, { contentType: logo.type || 'image/jpeg' });
+      return nouvelId;
     },
     async deletePartenaire(id) {
       check(await sb.from('partenaires').delete().eq('id', id));
+    },
+
+    // ----- Vitrines : page dédiée d'un partenaire ou d'une association -----
+    urlImage: urlPublique,
+    // version en ligne, par son adresse (null si elle n'existe pas ou est masquée)
+    async getVitrine(slug) {
+      return avecImagesVitrine(check(await sb.from('partenaires').select('*').eq('slug', slug).maybeSingle()));
+    },
+    // vitrines que je gère, avec l'état de leur brouillon
+    async mesVitrines() {
+      const u = await uid();
+      if (!u) return [];
+      const liens = check(await sb.from('vitrine_gerants').select('vitrine_id').eq('user_id', u));
+      if (!liens.length) return [];
+      const ids = liens.map((x) => x.vitrine_id);
+      const [vitrines, brouillons] = await Promise.all([
+        sb.from('partenaires').select('*').in('id', ids).order('nom').then(check),
+        sb.from('vitrine_brouillons').select('vitrine_id, statut, motif_refus, soumis_le, updated_at').in('vitrine_id', ids).then(check),
+      ]);
+      return vitrines.map((v) => ({ ...avecImagesVitrine(v), brouillon: brouillons.find((b) => b.vitrine_id === v.id) || null }));
+    },
+    async getBrouillonVitrine(v) {
+      const b = check(await sb.from('vitrine_brouillons').select('*').eq('vitrine_id', v).maybeSingle());
+      return b ? { ...b, donnees: avecImagesVitrine(b.donnees) } : null;
+    },
+    // d : nom, categorie, ville, site_url, accroche, description, logo_chemin, banniere_chemin, accent, contenu
+    async enregistrerVitrine(v, d, soumettre = false) {
+      return check(await sb.rpc('enregistrer_vitrine', { v, d: sansUrlsVitrine(d), soumettre }));
+    },
+    async abandonnerVitrine(v) {
+      check(await sb.rpc('abandonner_vitrine', { v }));
+    },
+    // dépose une image dans le dossier de la vitrine ; renvoie son chemin, à mettre dans le brouillon
+    async deposerImageVitrine(v, image) {
+      if (image.size > 5 * 1024 * 1024) throw new Error('Image trop lourde : 5 Mo maximum.');
+      const chemin = `forge/vitrines/${v}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${image.type === 'image/png' ? 'png' : 'jpg'}`;
+      check(await stockage.from('documents').upload(chemin, image, { contentType: image.type || 'image/jpeg' }));
+      return chemin;
+    },
+    // brouillons soumis, avec la version en ligne pour comparer (super admin)
+    async listVitrinesAValider() {
+      const brouillons = check(await sb.from('vitrine_brouillons').select('*').eq('statut', 'soumis').order('soumis_le'));
+      if (!brouillons.length) return [];
+      const vitrines = check(await sb.from('partenaires').select('*').in('id', brouillons.map((b) => b.vitrine_id)));
+      return brouillons.map((b) => ({ ...b, donnees: avecImagesVitrine(b.donnees), vitrine: avecImagesVitrine(vitrines.find((x) => x.id === b.vitrine_id)) }));
+    },
+    async validerVitrine(v) {
+      check(await sb.rpc('valider_vitrine', { v }));
+    },
+    async refuserVitrine(v, motif) {
+      check(await sb.rpc('refuser_vitrine', { v, motif }));
+    },
+    // gérants de toutes les vitrines (super admin) : [{ vitrine_id, user_id }]
+    async listGerants() {
+      return check(await sb.from('vitrine_gerants').select('vitrine_id, user_id, created_at'));
+    },
+    async ajouterGerant(v, userId) {
+      check(await sb.from('vitrine_gerants').upsert({ vitrine_id: v, user_id: userId }, { onConflict: 'vitrine_id,user_id', ignoreDuplicates: true }));
+    },
+    async retirerGerant(v, userId) {
+      check(await sb.from('vitrine_gerants').delete().eq('vitrine_id', v).eq('user_id', userId));
+    },
+    // GN publiés ou terminés d'une association (page publique)
+    async gnsAssociation(a) {
+      return check(await sb.rpc('gns_association', { a })).map((g) => ({ ...g, logo_url: urlPublique(g.logo_chemin) }));
+    },
+    // GN de l'association, y compris les brouillons (pour ses gérants)
+    async gnsDeMonAsso(a) {
+      return check(await sb.from('gns').select('id, slug, nom, statut, date_debut, desactive_le').eq('association_id', a).order('date_debut', { ascending: false, nullsFirst: true }));
+    },
+    async creerGnAsso(asso, nom, slug) {
+      return check(await sb.rpc('creer_gn_asso', { asso, nom, slug }));
+    },
+    // gérant d'une asso autorisée : publie son GN ou le repasse en brouillon
+    async publierGnAsso(id, statut) {
+      oublierEvent();
+      check(await sb.from('gns').update({ statut }).eq('id', id));
     },
 
     // ----- Discord d'un GN (lisible des membres, ou de tous s'il est public) -----
