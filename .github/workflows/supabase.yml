@@ -25,6 +25,9 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_JURIDICTION: ${{ secrets.R2_JURIDICTION }}
+      # bot Discord : une application Discord par version (ForgeRôle / ForgeRôle Test)
+      DISCORD_BOT_TOKEN: ${{ github.ref_name == 'test' && secrets.DISCORD_BOT_TOKEN_TEST || secrets.DISCORD_BOT_TOKEN }}
+      DISCORD_CLIENT_SECRET: ${{ github.ref_name == 'test' && secrets.DISCORD_CLIENT_SECRET_TEST || secrets.DISCORD_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
 
@@ -34,6 +37,9 @@ jobs:
           url=$(grep -oP "URL_$CIBLE = '\K[^']*" js/config.js || true)
           ref=$(echo "$url" | sed -nE 's#^https://([a-z0-9]+)\.supabase\.co/?$#\1#p')
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          # identifiant et clé publique de l'application Discord (publics, dans js/config.js)
+          echo "discord_app=$(grep -oP "DISCORD_APP_$CIBLE = '\K[0-9]*" js/config.js || true)" >> "$GITHUB_OUTPUT"
+          echo "discord_cle=$(grep -oP "DISCORD_CLE_$CIBLE = '\K[0-9a-f]*" js/config.js || true)" >> "$GITHUB_OUTPUT"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           if [ -z "$ref" ]; then
             echo "::notice::Base $CIBLE non configurée dans js/config.js : rien à déployer."
@@ -67,9 +73,12 @@ jobs:
 
       - name: Secrets des fonctions serveur
         if: steps.conf.outputs.pret == 'oui'
+        env:
+          DISCORD_APP_ID: ${{ steps.conf.outputs.discord_app }}
+          DISCORD_PUBLIC_KEY: ${{ steps.conf.outputs.discord_cle }}
         run: |
           args=()
-          for v in BREVO_API_KEY R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_JURIDICTION R2_PREFIXE; do
+          for v in BREVO_API_KEY R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_JURIDICTION R2_PREFIXE DISCORD_APP_ID DISCORD_PUBLIC_KEY DISCORD_BOT_TOKEN DISCORD_CLIENT_SECRET; do
             if [ -n "${!v}" ]; then args+=("$v=${!v}"); fi
           done
           if [ ${#args[@]} -gt 0 ]; then supabase secrets set --yes --remote="${{ steps.conf.outputs.ref }}" "${args[@]}"; fi
@@ -79,3 +88,16 @@ jobs:
         run: |
           supabase functions deploy forge-envoi --yes --use-api --remote="${{ steps.conf.outputs.ref }}" --no-verify-jwt
           supabase functions deploy forge-fichiers --yes --use-api --remote="${{ steps.conf.outputs.ref }}"
+          # appelée par Discord (signature vérifiée par la fonction), par la base et par le site
+          supabase functions deploy forge-discord --yes --use-api --remote="${{ steps.conf.outputs.ref }}" --no-verify-jwt
+
+      - name: Commandes du bot Discord
+        if: steps.conf.outputs.pret == 'oui' && steps.conf.outputs.discord_app != '' && env.DISCORD_BOT_TOKEN != ''
+        run: |
+          code=$(curl -sS -o reponse.json -w '%{http_code}' -X PUT \
+            -H "Authorization: Bot $DISCORD_BOT_TOKEN" -H 'Content-Type: application/json' \
+            --data @supabase/functions/forge-discord/commandes.json \
+            "https://discord.com/api/v10/applications/${{ steps.conf.outputs.discord_app }}/commands")
+          if [ "$code" != 200 ]; then echo "::error::Discord a refusé les commandes ($code) : $(head -c 300 reponse.json)"; exit 1; fi
+          echo "Commandes Discord à jour."
+          echo "::notice::Adresse à mettre dans « Interactions Endpoint URL » de l'application Discord : ${{ steps.conf.outputs.url }}/functions/v1/forge-discord"

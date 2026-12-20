@@ -19,6 +19,13 @@ const FICHIERS = 'https://fichiers.forgerole.fr';
 // À activer en même temps dans Supabase (Authentication > Attack Protection > Captcha, clé secrète).
 // La version de test reste sans anti-robots (le menu « Changer de compte » doit pouvoir se connecter).
 const TURNSTILE_PROD = '';
+// Bot Discord : une application Discord par version (« ForgeRôle » et « ForgeRôle Test »).
+// Application ID et Public Key (onglet General Information) : publics. Vide = bot pas encore branché.
+// Le jeton du bot et le secret client sont des secrets GitHub, jamais ici.
+const DISCORD_APP_PROD = '';
+const DISCORD_CLE_PROD = '';
+const DISCORD_APP_TEST = '';
+const DISCORD_CLE_TEST = '';
 // test.forgerole.fr (ou l'adresse workers.dev du site de test) = version de test
 export const VERSION_TEST = /^(test|forgerole-test)\./.test(location.hostname);
 export const SUPABASE_URL = VERSION_TEST ? URL_TEST : URL_PROD;
@@ -28,3 +35,8 @@ export const R2_PUBLIC_URL = VERSION_TEST ? `${FICHIERS}/test` : FICHIERS;
 // la copie GitHub Pages sert de bac à sable.
 export const DEMO_SUR = ['github.io', 'localhost', '127.0.0.1'];
 export const TURNSTILE_SITE_KEY = VERSION_TEST ? '' : TURNSTILE_PROD;
+export const DISCORD_APP_ID = VERSION_TEST ? DISCORD_APP_TEST : DISCORD_APP_PROD;
+// Droits demandés à l'invitation du bot : sur le Discord d'un GN, voir les salons, écrire, intégrer des liens,
+// lire l'historique, mentionner les rôles, gérer les rôles ; sur celui de ForgeRôle, administrateur (il crée salons et rôles)
+export const DISCORD_PERMISSIONS_GN = '268651520';
+export const DISCORD_PERMISSIONS_FORGE = '8';

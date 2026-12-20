@@ -1,0 +1,7 @@
+[
+  { "name": "gn", "type": 1, "description": "Infos du GN de ce serveur : dates, lieu, compte à rebours, inscrits", "contexts": [0, 1], "integration_types": [0] },
+  { "name": "places", "type": 1, "description": "Places restantes du GN (joueurs et PNJ)", "contexts": [0], "integration_types": [0] },
+  { "name": "mes-taches", "type": 1, "description": "Vos tâches à faire avant le GN (visible de vous seul)", "contexts": [0, 1], "integration_types": [0] },
+  { "name": "mon-perso", "type": 1, "description": "Votre fiche de personnage en bref (visible de vous seul)", "contexts": [0, 1], "integration_types": [0] },
+  { "name": "roles", "type": 1, "description": "Recevoir ou mettre à jour vos rôles selon vos inscriptions sur ForgeRôle", "contexts": [0], "integration_types": [0] }
+]

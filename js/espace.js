@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=80';
+import { getApi } from './api.js?v=81';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,14 +8,14 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=80';
-import { creerOutils } from './outils.js?v=80';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=80';
-import { creerZip } from './zip.js?v=80';
-import { creerSecurite } from './securite.js?v=80';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=80';
-import { creerInscriptions } from './inscriptions.js?v=80';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=80';
+} from './ui.js?v=81';
+import { creerOutils } from './outils.js?v=81';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=81';
+import { creerZip } from './zip.js?v=81';
+import { creerSecurite } from './securite.js?v=81';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=81';
+import { creerInscriptions } from './inscriptions.js?v=81';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=81';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -834,6 +834,10 @@ async function vueProfil() {
       </div>
       <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
+    <section class="carte" id="compte-discord">
+      <h2>Compte Discord</h2>
+      <div id="zone-discord"><p class="aide">Chargement…</p></div>
+    </section>
     <section class="carte" id="lettres-infos">
       <h2>Lettres d'infos</h2>
       <form id="form-lettres" class="formulaire">
@@ -899,6 +903,7 @@ async function vueProfil() {
     }, 'Compte supprimé.');
   };
   dessinerMfa();
+  dessinerDiscordProfil();
   document.getElementById('export-donnees').onclick = (e) => action(e.target, async () => {
     const donnees = await api.exporterMesDonnees();
     const a = document.createElement('a');
@@ -952,6 +957,28 @@ async function vueProfil() {
   const supprPhoto = document.getElementById('photo-suppr');
   if (supprPhoto) {
     supprPhoto.onclick = () => action(supprPhoto, async () => { await api.deletePhoto(p.id); await vueProfil(); }, 'Photo supprimée.');
+  }
+}
+
+// Compte Discord lié (bot ForgeRôle) : rôles donnés automatiquement sur les Discord des GN
+async function dessinerDiscordProfil() {
+  const zone = document.getElementById('zone-discord');
+  if (!zone) return;
+  const lie = await api.getMonDiscord().catch(() => null);
+  zone.innerHTML = lie
+    ? `<p>Lié au compte Discord <strong>${esc(lie.pseudo)}</strong> depuis le ${esc(fmtDateCourte(lie.lie_le))}.</p>
+       <p class="aide">Sur les Discord des GN où vous êtes inscrit(e) et qui utilisent le bot ForgeRôle, vos rôles (Joueur, PNJ, Orga, groupe…) suivent vos inscriptions. Vous pouvez aussi taper <code>/mes-taches</code> ou <code>/mon-perso</code> sur ces serveurs (réponse visible de vous seul).</p>
+       <p><button type="button" class="bouton bouton-secondaire bouton-petit" id="discord-relier">Changer de compte Discord</button>
+       <button type="button" class="lien lien-danger" id="discord-delier">Délier</button></p>`
+    : `<p class="aide">Facultatif. Liez votre compte Discord pour recevoir automatiquement vos rôles sur le Discord des GN (et sur celui de ForgeRôle), et utiliser les commandes du bot. ForgeRôle ne garde que votre identifiant et votre pseudo Discord, jamais vos messages ni vos serveurs.</p>
+       <p><button type="button" class="bouton bouton-secondaire" id="discord-relier">Lier mon compte Discord</button></p>`;
+  document.getElementById('discord-relier').onclick = (e) => action(e.target, async () => { location.href = await api.discordLien('compte'); });
+  const delier = document.getElementById('discord-delier');
+  if (delier) {
+    delier.onclick = (e) => {
+      if (!confirm('Délier votre compte Discord ? Le bot vous retirera les rôles qu\'il vous avait donnés.')) return;
+      action(e.target, async () => { await api.delierDiscord(); await dessinerDiscordProfil(); }, 'Compte Discord délié.');
+    };
   }
 }
 
@@ -2175,6 +2202,61 @@ function brancherOnglets(racine = vue) {
   montrer(barre.querySelector('.actif').dataset.onglet);
 }
 
+// Réglages du bot Discord d'un GN (ORGA+) : connexion du serveur, salons, rôles par groupe, mentions
+async function dessinerBotDiscord(discord, ev) {
+  const zone = document.getElementById('zone-bot-discord');
+  if (!zone) return;
+  const actif = modulesActifs(ev).discord;
+  if (!discord?.guild_id) {
+    zone.innerHTML = `
+      <p>Le bot donne tout seul les rôles <strong>Joueur</strong>, <strong>PNJ</strong> et <strong>Orga</strong> (et un rôle par groupe ou faction si vous le voulez) aux inscrits qui ont lié leur compte Discord, relaie vos annonces et rappelle les tâches 3 jours avant l'échéance. Il ne lit jamais les messages.</p>
+      <p class="aide">Il faut être administrateur (ou « Gérer le serveur ») du Discord du GN. Connecter le serveur active le module « Bot Discord ».</p>
+      <p><button type="button" class="bouton" id="bot-connecter">Connecter le Discord du GN</button></p>`;
+    document.getElementById('bot-connecter').onclick = (e) => action(e.target, async () => { location.href = await api.discordLien('gn', ev.id); });
+    return;
+  }
+  let salons = [];
+  let absent = false;
+  try { ({ salons = [], absent = false } = await api.discordSalons(ev.id)); } catch (e) { absent = true; }
+  const options = (choisi) => `<option value="">— aucun</option>${salons.map((s) => `<option value="${esc(s.id)}"${s.id === choisi ? ' selected' : ''}>#${esc(s.nom)}${s.categorie ? ` (${esc(s.categorie)})` : ''}</option>`).join('')}`;
+  zone.innerHTML = `
+    ${actif ? '' : '<p class="encart encart-attention">Le module « Bot Discord » est désactivé (onglet Apparence et modules) : le bot ne fait rien pour ce GN.</p>'}
+    ${absent ? '<p class="encart encart-erreur">Le bot n\'a plus accès à ce serveur (il en a été retiré ?). Reconnectez-le.</p>' : ''}
+    <p>Serveur connecté : <strong>${esc(discord.guild_nom || discord.guild_id)}</strong>${discord.relie_le ? ` <span class="aide">depuis le ${esc(fmtDateCourte(discord.relie_le))}</span>` : ''}</p>
+    <form id="form-bot" class="formulaire grille">
+      <div class="champ"><label for="bot-annonces">Salon des annonces</label><select id="bot-annonces" name="salon_annonces">${options(discord.salon_annonces)}</select>
+        <small>Chaque annonce pour tout le GN y est postée à son heure de publication (pas celles réservées à des groupes).</small></div>
+      <div class="champ"><label for="bot-rappels">Salon des rappels</label><select id="bot-rappels" name="salon_rappels">${options(discord.salon_rappels)}</select>
+        <small>Chaque matin, les tâches dont l'échéance est dans 3 jours.</small></div>
+      <div class="champ"><label for="bot-accueil">Salon d'accueil</label><select id="bot-accueil" name="salon_accueil">${options(discord.salon_accueil)}</select>
+        <small>Le bot y poste un message avec le bouton « Recevoir mes rôles » (les nouveaux arrivants cliquent dessus).</small></div>
+      <div class="champ">
+        <label class="case"><input type="checkbox" name="roles_groupes"${discord.roles_groupes ? ' checked' : ''}> Un rôle par groupe ou faction</label>
+        <small>Seulement les groupes non secrets. Les rôles suivent les changements de groupes.</small>
+        <label class="case"><input type="checkbox" name="mentions"${discord.mentions ? ' checked' : ''}> Mentionner @Joueur et @PNJ dans les annonces et rappels</label>
+      </div>
+      <div class="actions pleine">
+        <button class="bouton" type="submit">Enregistrer les réglages du bot</button>
+        <button type="button" class="bouton bouton-secondaire" id="bot-synchro">Mettre à jour les rôles de tout le monde</button>
+      </div>
+    </form>
+    <p class="aide">Sur Discord, dans Paramètres du serveur > Rôles, placez le rôle du bot <strong>au-dessus</strong> des rôles Joueur, PNJ, Orga et des groupes, sinon il ne peut pas les donner. Commandes : <code>/gn</code>, <code>/places</code>, <code>/mes-taches</code>, <code>/mon-perso</code>, <code>/roles</code>.</p>
+    <p><button type="button" class="lien lien-danger" id="bot-deconnecter">Déconnecter le bot de ce serveur</button></p>`;
+  const f = document.getElementById('form-bot');
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    action(e.submitter, () => api.discordConfigurer({
+      salon_annonces: f.salon_annonces.value, salon_rappels: f.salon_rappels.value, salon_accueil: f.salon_accueil.value,
+      roles_groupes: f.roles_groupes.checked, mentions: f.mentions.checked,
+    }, ev.id), 'Réglages du bot enregistrés.');
+  };
+  document.getElementById('bot-synchro').onclick = (e) => action(e.target, () => api.discordSynchroniser(ev.id), 'Mise à jour lancée : les rôles arrivent dans la minute.');
+  document.getElementById('bot-deconnecter').onclick = (e) => {
+    if (!confirm('Déconnecter le bot ? Il ne donnera plus de rôles et ne relaiera plus rien. Les rôles déjà créés restent sur Discord.')) return;
+    action(e.target, async () => { await api.discordDeconnecter(ev.id); await dessinerBotDiscord(await api.getDiscord(), ev); }, 'Bot déconnecté.');
+  };
+}
+
 async function vueEvenement() {
   const [ev, code, discord] = await Promise.all([api.getEvent(), api.getCodeInvitation().catch(() => ''), api.getDiscord().catch(() => null)]);
   vue.innerHTML = `
@@ -2221,6 +2303,10 @@ async function vueEvenement() {
         <small>Sinon, seuls les inscrits (joueurs, PNJ, orgas) voient le lien, dans leur espace et sur la page du GN.</small></div>
       <div class="actions pleine"><button class="bouton bouton-secondaire" type="submit">Enregistrer le lien Discord</button></div>
     </form>
+    <section class="carte" id="bot-discord" data-panneau="presentation">
+      <h2>Bot ForgeRôle sur le Discord du GN</h2>
+      <div id="zone-bot-discord"><p class="aide">Chargement…</p></div>
+    </section>
 
     <form id="form-apparence" class="formulaire grille carte" data-panneau="apparence">
       <div class="champ"><label for="a-accent">Couleur principale</label>
@@ -2250,6 +2336,7 @@ async function vueEvenement() {
       <button type="button" class="bouton bouton-danger" id="desactiver-gn">Désactiver ce GN</button>
     </section>`;
   brancherOnglets();
+  dessinerBotDiscord(discord, ev);
   const fd = document.getElementById('form-discord');
   fd.onsubmit = (e) => {
     e.preventDefault();
@@ -3236,6 +3323,16 @@ async function vueSite() {
         ${champReglage('directeur_publication', 'Directeur ou directrice de la publication', 'placeholder="Nom du ou de la président(e)"')}
         <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
       </form>
+      <h3>Serveur Discord de ForgeRôle</h3>
+      ${(() => {
+        const b = reglages.discord_bot || {};
+        return b.guild
+          ? `<p>Serveur connecté : <strong>${esc(b.guild_nom || b.guild)}</strong>. Le bot y a créé les salons et les rôles (Admin ForgeRôle, Modération, Orga, Association, Partenaire, Joueur), annonce chaque GN publié dans #calendrier-des-gn et chaque nouvelle demande dans #alertes (sans nom ni e-mail).</p>
+             <p><button type="button" class="bouton bouton-secondaire" id="discord-installer">Recréer les salons et rôles manquants</button>
+             <button type="button" class="lien lien-danger" id="discord-forge-deconnecter">Déconnecter</button></p>`
+          : `<p class="aide">Invitez le bot ForgeRôle sur le serveur Discord de ForgeRôle : il crée les catégories, salons, forums et rôles, puis donne les rôles selon le site. Activez d'abord la « communauté » dans les paramètres du serveur (pour les forums et le salon d'annonces).</p>
+             <p><button type="button" class="bouton bouton-secondaire" id="discord-forge-connecter">Connecter le serveur ForgeRôle</button></p>`;
+      })()}
       <details class="journal-courriels">
         <summary><strong>Derniers e-mails automatiques</strong> <span class="aide">(${courriels.length})</span></summary>
         ${api.mode === 'demo' ? '<p class="aide">En démo, aucun e-mail ne part : ils restent ici, pour voir ce qui serait envoyé.</p>' : ''}
@@ -3258,6 +3355,13 @@ async function vueSite() {
     const r = await api.entretienQuotidien();
     const bilan = [r.rappels_taches && `${r.rappels_taches} rappel(s) de tâche`, r.profils_nettoyes && `${r.profils_nettoyes} profil(s) nettoyé(s)`, r.relances && `${r.relances} rappel(s) d'inactivité`, r.suppressions && `${r.suppressions} compte(s) inactif(s) supprimé(s)`].filter(Boolean);
     toast(bilan.length ? `${bilan.join(', ')}.` : 'Rien à faire pour l\'instant.');
+  });
+  const brancher = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = (e) => f(e.target); };
+  brancher('discord-forge-connecter', (b) => action(b, async () => { location.href = await api.discordLien('forge'); }));
+  brancher('discord-installer', (b) => action(b, () => api.discordInstallerForge(), 'Salons et rôles vérifiés.'));
+  brancher('discord-forge-deconnecter', (b) => {
+    if (!confirm('Déconnecter le serveur ForgeRôle ? Le bot n\'y donnera plus de rôles ni d\'alertes (rien n\'est effacé sur Discord).')) return;
+    action(b, async () => { await api.discordDeconnecterForge(); await vueSite(); }, 'Serveur déconnecté.');
   });
   const fr = document.getElementById('form-reglages');
   fr.onsubmit = (e) => {

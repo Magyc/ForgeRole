@@ -2584,6 +2584,14 @@ begin
     perform public.publier_annonces_programmees();
   exception when undefined_function then null;
   end;
+  -- Discord : annonces arrivées à leur heure, travail du bot en attente ou en échec
+  begin
+    perform public.discord_annonces_dues();
+    if exists (select 1 from public.discord_file where essais < 5) then
+      perform public.appeler_fonction('forge-discord', '{"file": true}'::jsonb);
+    end if;
+  exception when undefined_function or undefined_table then null;
+  end;
   if exists (select 1 from public.courriels where envoye_le is null and essais < 5)
      or exists (select 1 from public.fichiers_a_supprimer)
      or exists (select 1 from public.stockage_objets where not verifie and cree_le < now() - interval '15 minutes') then
@@ -5552,3 +5560,512 @@ $$;
 revoke execute on function public.dernieres_relances(uuid) from public, anon;
 grant execute on function public.dernieres_relances(uuid) to authenticated;
 -- ===== fin du lot X
+
+-- =====================================================================
+-- ===== Discord : comptes liés et bot ForgeRôle
+--  - chacun peut lier son compte Discord à son profil (OAuth2, pseudo et identifiant seulement) ;
+--  - serveur Discord de ForgeRôle : salons et rôles créés par le bot, rôles donnés selon le site
+--    (Admin ForgeRôle, Orga, Joueur, Partenaire, Association), calendrier des GN, alertes admin ;
+--  - module « discord » par GN (désactivé par défaut) : l'ORGA+ connecte le Discord du GN,
+--    le bot donne les rôles Joueur, PNJ, Orga (et un par groupe ou faction non secret),
+--    relaie les annonces et rappelle les tâches.
+--  Tout passe par la fonction serveur forge-discord (aucune connexion permanente : gratuit).
+--  Le bot ne lit jamais les messages des salons.
+-- =====================================================================
+
+-- ---------- Comptes Discord liés ----------
+create table if not exists public.discord_comptes (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  discord_id text not null unique check (discord_id ~ '^[0-9]{5,25}$'),
+  pseudo text not null check (length(pseudo) between 1 and 64),
+  lie_le timestamptz not null default now()
+);
+alter table public.discord_comptes enable row level security;
+drop policy if exists "discord_comptes: le sien" on public.discord_comptes;
+create policy "discord_comptes: le sien" on public.discord_comptes for select using (user_id = auth.uid());
+-- écriture : seulement la fonction serveur (liaison vérifiée par Discord) ; délier passe par elle aussi
+revoke insert, update, delete on public.discord_comptes from anon, authenticated;
+
+-- ---------- Liaisons en cours (le temps d'un aller-retour chez Discord) ----------
+create table if not exists public.discord_etats (
+  etat text primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  but text not null check (but in ('compte', 'gn', 'forge')),
+  gn_id uuid references public.gns(id) on delete cascade,
+  cree_le timestamptz not null default now()
+);
+alter table public.discord_etats enable row level security;
+revoke all on public.discord_etats from anon, authenticated;
+
+-- Prépare un aller-retour chez Discord : lier son compte, connecter le Discord d'un GN (ORGA+)
+-- ou le serveur de ForgeRôle (admin). Renvoie le jeton « state » à joindre à l'adresse Discord.
+create or replace function public.discord_preparer(but text, g uuid default null)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  e text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  if auth.uid() is null then raise exception 'Connectez-vous d''abord'; end if;
+  if but = 'gn' and not public.is_mjplus(g) then raise exception 'Réservé aux ORGA+ du GN'; end if;
+  if but = 'forge' and not public.is_super_admin() then raise exception 'Réservé à l''admin ForgeRôle'; end if;
+  if but not in ('compte', 'gn', 'forge') then raise exception 'Demande inconnue'; end if;
+  delete from public.discord_etats where cree_le < now() - interval '30 minutes' or user_id = auth.uid();
+  insert into public.discord_etats (etat, user_id, but, gn_id) values (e, auth.uid(), but, case when but = 'gn' then g end);
+  return e;
+end;
+$$;
+revoke execute on function public.discord_preparer(text, uuid) from public, anon;
+grant execute on function public.discord_preparer(text, uuid) to authenticated;
+
+-- ---------- Discord d'un GN : serveur connecté et réglages du bot ----------
+alter table public.gn_discord alter column url drop not null;
+alter table public.gn_discord add column if not exists guild_id text check (guild_id ~ '^[0-9]{5,25}$');
+alter table public.gn_discord add column if not exists guild_nom text;
+alter table public.gn_discord add column if not exists relie_le timestamptz;
+alter table public.gn_discord add column if not exists relie_par uuid references public.profiles(id) on delete set null;
+alter table public.gn_discord add column if not exists salon_annonces text check (salon_annonces ~ '^[0-9]{5,25}$');
+alter table public.gn_discord add column if not exists salon_rappels text check (salon_rappels ~ '^[0-9]{5,25}$');
+alter table public.gn_discord add column if not exists salon_accueil text check (salon_accueil ~ '^[0-9]{5,25}$');
+-- identifiants des rôles créés par le bot : { joueur, pnj, orga, groupes: { <groupe>: <rôle> } }
+alter table public.gn_discord add column if not exists roles jsonb not null default '{}'::jsonb;
+alter table public.gn_discord add column if not exists roles_groupes boolean not null default false;
+-- mentionner les rôles Joueur / PNJ dans les annonces et rappels relayés
+alter table public.gn_discord add column if not exists mentions boolean not null default false;
+create index if not exists gn_discord_guild on public.gn_discord(guild_id) where guild_id is not null;
+
+-- Les réglages du bot ne s'écrivent que par la fonction serveur, qui vérifie que les salons
+-- appartiennent bien au serveur du GN (sinon un GN pourrait écrire chez un autre)
+create or replace function public.protege_gn_discord()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is null then return new; end if;
+  if tg_op = 'INSERT' then
+    new.guild_id := null; new.guild_nom := null; new.relie_le := null; new.relie_par := null;
+    new.salon_annonces := null; new.salon_rappels := null; new.salon_accueil := null;
+    new.roles := '{}'::jsonb; new.roles_groupes := false; new.mentions := false;
+  else
+    new.guild_id := old.guild_id; new.guild_nom := old.guild_nom; new.relie_le := old.relie_le; new.relie_par := old.relie_par;
+    new.salon_annonces := old.salon_annonces; new.salon_rappels := old.salon_rappels; new.salon_accueil := old.salon_accueil;
+    new.roles := old.roles; new.roles_groupes := old.roles_groupes; new.mentions := old.mentions;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists protege_gn_discord on public.gn_discord;
+create trigger protege_gn_discord before insert or update on public.gn_discord for each row execute function public.protege_gn_discord();
+-- un ORGA+ qui efface le lien d'invitation ne déconnecte pas le bot : la ligne reste si un serveur est relié
+create or replace function public.garde_gn_discord()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is not null and old.guild_id is not null then
+    update public.gn_discord set url = null, public = false where gn_id = old.gn_id;
+    return null;
+  end if;
+  return old;
+end;
+$$;
+drop trigger if exists garde_gn_discord on public.gn_discord;
+create trigger garde_gn_discord before delete on public.gn_discord for each row execute function public.garde_gn_discord();
+
+-- ---------- Serveur Discord de ForgeRôle ----------
+-- { guild, guild_nom, roles: { admin, moderation, orga, joueur, partenaire, association },
+--   salons: { bienvenue, annonces, calendrier, alertes, … } } — écrit par la fonction serveur
+alter table public.forge_reglages add column if not exists discord_bot jsonb not null default '{}'::jsonb;
+
+-- ---------- Annonces relayées et GN annoncés ----------
+alter table public.annonces add column if not exists discord_le timestamptz;
+alter table public.gns add column if not exists discord_calendrier_le timestamptz;
+
+-- ---------- File de travail du bot ----------
+-- quoi : roles (un membre, sur le serveur du GN ou de ForgeRôle), compte (tous les serveurs d'un membre),
+-- retirer (compte délié ou supprimé), roles_gn (créer les rôles du GN et resynchroniser tout le monde),
+-- annonce, rappel, calendrier, alerte
+create table if not exists public.discord_file (
+  id bigint generated always as identity primary key,
+  quoi text not null,
+  gn_id uuid references public.gns(id) on delete cascade,
+  user_id uuid,
+  donnees jsonb not null default '{}'::jsonb,
+  essais int not null default 0,
+  erreur text,
+  reserve_le timestamptz,
+  cree_le timestamptz not null default now()
+);
+create index if not exists discord_file_attente on public.discord_file(id) where essais < 5;
+alter table public.discord_file enable row level security;
+revoke all on public.discord_file from anon, authenticated;
+
+-- Le module Discord est-il en marche pour ce GN (module coché et serveur connecté) ?
+create or replace function public.discord_gn_actif(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select public.module_actif(g, 'discord', false)
+     and exists (select 1 from public.gn_discord d join public.gns on gns.id = d.gn_id
+                 where d.gn_id = g and d.guild_id is not null and gns.desactive_le is null);
+$$;
+revoke execute on function public.discord_gn_actif(uuid) from public, anon, authenticated;
+
+create or replace function public.discord_forge_actif()
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce((select discord_bot ->> 'guild' from public.forge_reglages where id = 1), '') <> ''; $$;
+revoke execute on function public.discord_forge_actif() from public, anon, authenticated;
+
+create or replace function public.discord_ajouter(quoi text, g uuid default null, u uuid default null, d jsonb default '{}'::jsonb)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  -- une même demande de rôles déjà en attente suffit
+  if quoi in ('roles', 'compte', 'roles_gn') and exists (
+       select 1 from public.discord_file f where f.quoi = discord_ajouter.quoi and f.essais = 0 and f.reserve_le is null
+         and f.gn_id is not distinct from g and f.user_id is not distinct from u) then
+    return;
+  end if;
+  insert into public.discord_file (quoi, gn_id, user_id, donnees) values (quoi, g, u, d);
+end;
+$$;
+revoke execute on function public.discord_ajouter(text, uuid, uuid, jsonb) from public, anon, authenticated;
+
+-- Réveille la fonction serveur dès qu'il y a du travail
+create or replace function public.discord_file_ajoutee()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  perform public.appeler_fonction('forge-discord', '{"file": true}'::jsonb);
+  return null;
+end;
+$$;
+drop trigger if exists discord_file_ajoutee on public.discord_file;
+create trigger discord_file_ajoutee after insert on public.discord_file for each statement execute function public.discord_file_ajoutee();
+
+-- La fonction serveur prend un lot de travail (sans doublon si deux appels se croisent)
+create or replace function public.discord_reserver(n int default 30)
+returns setof public.discord_file
+language sql security definer set search_path = public
+as $$
+  update public.discord_file f set reserve_le = now(), essais = f.essais + 1
+  where f.id in (select id from public.discord_file
+                 where essais < 5 and (reserve_le is null or reserve_le < now() - interval '5 minutes')
+                 order by id limit n for update skip locked)
+  returning f.*;
+$$;
+revoke execute on function public.discord_reserver(int) from public, anon, authenticated;
+grant execute on function public.discord_reserver(int) to service_role;
+
+-- ---------- Ce qui change les rôles d'un membre ----------
+create or replace function public.discord_participation()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  u uuid := coalesce(new.user_id, old.user_id);
+  g uuid := coalesce(new.gn_id, old.gn_id);
+begin
+  if not exists (select 1 from public.discord_comptes where user_id = u) then return null; end if;
+  if public.discord_gn_actif(g) then perform public.discord_ajouter('roles', g, u); end if;
+  if public.discord_forge_actif() then perform public.discord_ajouter('roles', null, u); end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_participation on public.participations;
+create trigger discord_participation after insert or delete or update of role, liste_attente, inscription_valide_le
+  on public.participations for each row execute function public.discord_participation();
+
+create or replace function public.discord_groupe_membre()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  u uuid := coalesce(new.user_id, old.user_id);
+  g uuid := coalesce(new.gn_id, old.gn_id);
+begin
+  if exists (select 1 from public.discord_comptes where user_id = u)
+     and public.discord_gn_actif(g)
+     and exists (select 1 from public.gn_discord where gn_id = g and roles_groupes) then
+    perform public.discord_ajouter('roles', g, u);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_groupe_membre on public.groupe_membres;
+create trigger discord_groupe_membre after insert or delete on public.groupe_membres
+  for each row execute function public.discord_groupe_membre();
+
+-- groupe créé, renommé, rendu secret ou supprimé : rôles du GN à revoir
+create or replace function public.discord_groupe()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  g uuid := coalesce(new.gn_id, old.gn_id);
+begin
+  if public.discord_gn_actif(g) and exists (select 1 from public.gn_discord where gn_id = g and roles_groupes) then
+    perform public.discord_ajouter('roles_gn', g);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_groupe on public.groupes;
+create trigger discord_groupe after insert or delete or update of nom, secret, couleur on public.groupes
+  for each row execute function public.discord_groupe();
+
+create or replace function public.discord_vitrine_gerant()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  u uuid := coalesce(new.user_id, old.user_id);
+begin
+  if public.discord_forge_actif() and exists (select 1 from public.discord_comptes where user_id = u) then
+    perform public.discord_ajouter('roles', null, u);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_vitrine_gerant on public.vitrine_gerants;
+create trigger discord_vitrine_gerant after insert or delete on public.vitrine_gerants
+  for each row execute function public.discord_vitrine_gerant();
+
+create or replace function public.discord_admin_change()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if public.discord_forge_actif() and exists (select 1 from public.discord_comptes where user_id = new.id) then
+    perform public.discord_ajouter('roles', null, new.id);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_admin_change on public.profiles;
+create trigger discord_admin_change after update of super_admin on public.profiles
+  for each row when (old.super_admin is distinct from new.super_admin) execute function public.discord_admin_change();
+
+-- compte lié : rôles partout ; compte délié ou supprimé : rôles retirés partout
+create or replace function public.discord_compte_change()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' then
+    perform public.discord_ajouter('compte', null, new.user_id);
+  else
+    insert into public.discord_file (quoi, donnees) values ('retirer', jsonb_build_object('discord_id', old.discord_id));
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_compte_change on public.discord_comptes;
+create trigger discord_compte_change after insert or delete on public.discord_comptes
+  for each row execute function public.discord_compte_change();
+
+-- Rôles qu'un membre doit avoir sur un serveur Discord : réunion des GN reliés à ce serveur,
+-- plus les rôles de ForgeRôle si c'est le serveur de ForgeRôle
+create or replace function public.discord_roles_voulus(u uuid, guild text)
+returns text[]
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  r text[] := '{}';
+  f jsonb := (select discord_bot from public.forge_reglages where id = 1);
+  d record;
+begin
+  for d in
+    select gd.*, p.role, p.liste_attente, p.inscription_valide_le
+    from public.gn_discord gd
+      join public.gns g on g.id = gd.gn_id and g.desactive_le is null
+      join public.participations p on p.gn_id = gd.gn_id and p.user_id = u
+    where gd.guild_id = guild and public.module_actif(gd.gn_id, 'discord', false)
+  loop
+    if d.role in ('mj', 'mjplus') then
+      r := r || coalesce(d.roles ->> 'orga', '');
+    elsif d.inscription_valide_le is not null and not d.liste_attente then
+      r := r || coalesce(d.roles ->> (case d.role when 'pnj' then 'pnj' else 'joueur' end), '');
+      if d.roles_groupes then
+        r := r || coalesce((select array_agg(d.roles -> 'groupes' ->> gm.groupe_id::text)
+                            from public.groupe_membres gm join public.groupes gr on gr.id = gm.groupe_id and not gr.secret
+                            where gm.gn_id = d.gn_id and gm.user_id = u), '{}');
+      end if;
+    end if;
+  end loop;
+  if guild = f ->> 'guild' then
+    if (select super_admin from public.profiles where id = u) then r := r || coalesce(f -> 'roles' ->> 'admin', ''); end if;
+    if exists (select 1 from public.participations p join public.gns g on g.id = p.gn_id and g.desactive_le is null
+               where p.user_id = u and p.role in ('mj', 'mjplus')) then
+      r := r || coalesce(f -> 'roles' ->> 'orga', '');
+    end if;
+    if exists (select 1 from public.participations p join public.gns g on g.id = p.gn_id and g.desactive_le is null
+               where p.user_id = u and p.role in ('joueur', 'pnj')) then
+      r := r || coalesce(f -> 'roles' ->> 'joueur', '');
+    end if;
+    if exists (select 1 from public.vitrine_gerants v join public.partenaires pa on pa.id = v.vitrine_id and pa.actif
+               where v.user_id = u and pa.genre = 'partenaire') then
+      r := r || coalesce(f -> 'roles' ->> 'partenaire', '');
+    end if;
+    if exists (select 1 from public.vitrine_gerants v join public.partenaires pa on pa.id = v.vitrine_id and pa.actif
+               where v.user_id = u and pa.genre = 'association') then
+      r := r || coalesce(f -> 'roles' ->> 'association', '');
+    end if;
+  end if;
+  return array(select distinct x from unnest(r) x where x ~ '^[0-9]+$');
+end;
+$$;
+revoke execute on function public.discord_roles_voulus(uuid, text) from public, anon, authenticated;
+grant execute on function public.discord_roles_voulus(uuid, text) to service_role;
+
+-- Tous les rôles que le bot gère sur un serveur (il ne touche jamais aux autres)
+create or replace function public.discord_roles_geres(guild text)
+returns text[]
+language sql stable security definer set search_path = public
+as $$
+  select array(select distinct x from (
+    select gd.roles ->> k as x from public.gn_discord gd, unnest(array['joueur', 'pnj', 'orga']) k where gd.guild_id = guild
+    union all
+    select v from public.gn_discord gd, jsonb_each_text(coalesce(gd.roles -> 'groupes', '{}'::jsonb)) e(k, v) where gd.guild_id = guild
+    union all
+    select f.discord_bot -> 'roles' ->> k from public.forge_reglages f, unnest(array['admin', 'orga', 'joueur', 'partenaire', 'association']) k
+      where f.id = 1 and f.discord_bot ->> 'guild' = guild
+  ) t where x ~ '^[0-9]+$');
+$$;
+revoke execute on function public.discord_roles_geres(text) from public, anon, authenticated;
+grant execute on function public.discord_roles_geres(text) to service_role;
+
+-- Tâches d'un joueur (commande /mes-taches) : celles qui le concernent, faites ou non
+create or replace function public.discord_taches(u uuid, g uuid)
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('titre', t.titre, 'echeance', t.echeance, 'fait', public.tache_faite(t, u))
+                            order by t.echeance nulls last, t.ordre), '[]'::jsonb)
+  from public.taches t
+  join public.participations p on p.gn_id = t.gn_id and p.user_id = u and p.role in ('joueur', 'pnj')
+  where t.gn_id = g and public.module_actif(g, 'taches', true) and public.cible_pour(t.gn_id, t.cible_groupes, u);
+$$;
+revoke execute on function public.discord_taches(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.discord_taches(uuid, uuid) to service_role;
+
+-- ---------- Annonces relayées sur le Discord du GN ----------
+-- Seules les annonces pour tout le GN (pas celles réservées à des groupes), dès leur heure de publication,
+-- jamais celles d'avant la connexion du serveur ni de plus de 2 jours
+create or replace function public.discord_annonces_dues()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  a record;
+  n int := 0;
+begin
+  for a in
+    select an.id, an.gn_id from public.annonces an
+      join public.gn_discord d on d.gn_id = an.gn_id and d.guild_id is not null and d.salon_annonces is not null
+    where an.discord_le is null and an.publie_le <= now() and an.publie_le > now() - interval '2 days'
+      and an.created_at >= d.relie_le and an.cible_groupes is null and public.discord_gn_actif(an.gn_id)
+    order by an.publie_le limit 20
+  loop
+    update public.annonces set discord_le = now() where id = a.id;
+    perform public.discord_ajouter('annonce', a.gn_id, null, jsonb_build_object('annonce', a.id));
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+revoke execute on function public.discord_annonces_dues() from public, anon, authenticated;
+
+create or replace function public.discord_annonce_ajoutee()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  perform public.discord_annonces_dues();
+  return null;
+end;
+$$;
+drop trigger if exists discord_annonce_ajoutee on public.annonces;
+create trigger discord_annonce_ajoutee after insert on public.annonces
+  for each statement execute function public.discord_annonce_ajoutee();
+
+-- ---------- Rappels des tâches (chaque matin, 3 jours avant l'échéance) ----------
+create or replace function public.discord_rappels()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  g record;
+  n int := 0;
+begin
+  for g in
+    select d.gn_id from public.gn_discord d join public.gns on gns.id = d.gn_id and gns.statut = 'publie'
+    where d.salon_rappels is not null and public.discord_gn_actif(d.gn_id) and public.module_actif(d.gn_id, 'taches', true)
+      and exists (select 1 from public.taches t where t.gn_id = d.gn_id and t.echeance = current_date + 3 and t.cible_groupes is null)
+  loop
+    perform public.discord_ajouter('rappel', g.gn_id, null, jsonb_build_object('jour', current_date + 3));
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+revoke execute on function public.discord_rappels() from public, anon, authenticated;
+
+-- ---------- Calendrier : un GN publié est annoncé sur le serveur ForgeRôle ----------
+create or replace function public.discord_gn_publie()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.statut = 'publie' and old.statut is distinct from 'publie' and new.discord_calendrier_le is null
+     and new.desactive_le is null and public.discord_forge_actif() then
+    update public.gns set discord_calendrier_le = now() where id = new.id;
+    perform public.discord_ajouter('calendrier', new.id);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_gn_publie on public.gns;
+create trigger discord_gn_publie after update of statut on public.gns
+  for each row execute function public.discord_gn_publie();
+
+-- ---------- Alertes pour l'équipe ForgeRôle (nouvelle demande de contact ou suggestion) ----------
+-- Seulement le motif et le sujet : ni nom ni e-mail sur Discord
+create or replace function public.discord_demande()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.gn_id is null and public.discord_forge_actif() then
+    perform public.discord_ajouter('alerte', null, null, jsonb_build_object('motif', new.motif, 'sujet', left(coalesce(new.sujet, ''), 150)));
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists discord_demande on public.demandes;
+create trigger discord_demande after insert on public.demandes
+  for each row execute function public.discord_demande();
+
+-- Ménage : travail fini ou abandonné, liaisons expirées
+create or replace function public.discord_menage()
+returns void
+language sql security definer set search_path = public
+as $$
+  delete from public.discord_file where cree_le < now() - interval '7 days';
+  delete from public.discord_etats where cree_le < now() - interval '30 minutes';
+$$;
+revoke execute on function public.discord_menage() from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('forge-discord-rappels', '0 8 * * *', 'select public.discord_rappels(); select public.discord_menage();');
+  end if;
+exception when others then
+  raise notice 'Rappels Discord non planifiés : %', sqlerrm;
+end;
+$$;
+-- ===== fin Discord

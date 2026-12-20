@@ -16,7 +16,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=80">
+  <link rel="stylesheet" href="css/style.css?v=81">
 </head>
 <body class="forge">
   <header class="entete">
@@ -192,7 +192,7 @@
         </article>
         <article class="aide-page" id="p-profil">
           <h4>Mon profil (espace ForgeRôle)</h4>
-          <p>Vos infos personnelles communes à tous vos GN, votre photo (facultative), votre pseudo Discord, vos choix de lettres d'infos, le changement de mot de passe, la <strong>double authentification</strong> (un code à 6 chiffres donné par une application sur votre téléphone, en plus du mot de passe ; conseillée aux orgas, obligatoire pour l'admin ForgeRôle), les durées de conservation de vos données et la suppression de votre compte (avec confirmation ; impossible si vous êtes le seul ORGA+ d'un GN en cours).</p>
+          <p>Vos infos personnelles communes à tous vos GN, votre photo (facultative), votre pseudo Discord, la <strong>liaison de votre compte Discord</strong> (facultative : vos rôles arrivent alors tout seuls sur le Discord des GN qui utilisent le bot ForgeRôle), vos choix de lettres d'infos, le changement de mot de passe, la <strong>double authentification</strong> (un code à 6 chiffres donné par une application sur votre téléphone, en plus du mot de passe ; conseillée aux orgas, obligatoire pour l'admin ForgeRôle), les durées de conservation de vos données et la suppression de votre compte (avec confirmation ; impossible si vous êtes le seul ORGA+ d'un GN en cours).</p>
         </article>
         <article class="aide-page" id="p-mes-demandes">
           <h4>Mes demandes (espace ForgeRôle)</h4>
@@ -406,6 +406,7 @@
             <tr><td>Documents à envoyer</td><td>Autorisation parentale, certificat, photo… déposés par chaque inscrit, validés ou refusés par l'orga.</td><td>Désactivé</td></tr>
             <tr><td>Dotations de matériel</td><td>Le matériel remis à chacun : pour tous, par archétype, par compétence, par groupe ou faction, ou spécial.</td><td>Désactivé</td></tr>
             <tr><td>Page souvenir</td><td>Après le GN : texte, photos, citations et liens vers des albums.</td><td>Désactivé</td></tr>
+            <tr><td>Bot Discord</td><td>Le bot ForgeRôle sur le Discord du GN : rôles Joueur, PNJ, Orga (et par groupe) donnés automatiquement, annonces relayées, rappels de tâches, commandes <code>/gn</code>, <code>/places</code>, <code>/mes-taches</code>, <code>/mon-perso</code>, <code>/roles</code>.</td><td>Désactivé</td></tr>
           </tbody>
         </table>
       </div>
@@ -416,6 +417,8 @@
       <h2>Questions fréquentes</h2>
 
       <h3>Compte et connexion</h3>
+      <details class="aide-faq" data-roles="joueur pnj orga orgaplus"><summary>À quoi sert « Lier mon compte Discord » ?</summary>
+        <p>C'est facultatif. Une fois votre compte Discord lié dans <em>Mon profil</em>, le bot ForgeRôle vous donne vos rôles (Joueur, PNJ, Orga, groupe…) sur le Discord des GN où vous êtes inscrit(e), s'ils utilisent le bot, et sur le Discord de ForgeRôle. Sur ces serveurs, <code>/mes-taches</code> et <code>/mon-perso</code> vous répondent en privé. ForgeRôle ne garde que votre identifiant et votre pseudo Discord ; « Délier » retire les rôles donnés par le bot.</p></details>
       <details class="aide-faq" data-roles="joueur pnj orga orgaplus"><summary>J'ai oublié mon mot de passe.</summary>
         <p>Sur la page <a href="connexion.html">Se connecter</a>, utilisez « Mot de passe oublié ? » : vous recevez un lien par e-mail pour en choisir un nouveau. L'admin ForgeRôle peut aussi vous en envoyer un.</p></details>
       <details class="aide-faq"><summary>Je ne reçois pas l'e-mail de confirmation.</summary>
@@ -472,6 +475,8 @@
         <p>Dans <em>Mes jeux → Mes GN passés</em> : personnage, BG, compétences et statut final, en lecture seule.</p></details>
 
       <h3>Pour les orgas</h3>
+      <details class="aide-faq"><summary>Comment brancher le bot ForgeRôle sur le Discord de mon GN ?</summary>
+        <p>Dans <em>Infos du GN → Présentation et dates</em>, bloc « Bot ForgeRôle », cliquez sur <strong>Connecter le Discord du GN</strong> et choisissez votre serveur (il faut y être administrateur). Choisissez ensuite les salons des annonces, des rappels et d'accueil. Sur Discord, placez le rôle du bot au-dessus des rôles Joueur, PNJ, Orga et groupes (Paramètres du serveur → Rôles). Les inscrits qui ont lié leur compte Discord dans <em>Mon profil</em> reçoivent leurs rôles tout seuls ; les autres cliquent sur « Recevoir mes rôles » dans le salon d'accueil après avoir lié leur compte. Les annonces réservées à des groupes et les groupes secrets ne vont jamais sur Discord.</p></details>
       <details class="aide-faq"><summary>Comment ouvrir mon GN sur ForgeRôle ?</summary>
         <p>Passez par le <a href="contact.html?motif=creer_gn">formulaire de contact</a>, motif « Ouvrir un GN ». L'admin ForgeRôle crée le GN et vous nomme ORGA+. Une association autorisée peut créer ses GN elle-même depuis sa vitrine.</p></details>
       <details class="aide-faq"><summary>Différence entre ORGA et ORGA+ ?</summary>
@@ -506,6 +511,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=80"></script>
+  <script type="module" src="js/aide.js?v=81"></script>
 </body>
 </html>

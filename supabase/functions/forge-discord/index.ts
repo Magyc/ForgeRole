@@ -1,0 +1,804 @@
+// Fonction serveur « forge-discord » : le bot Discord de ForgeRôle, sans connexion permanente (gratuit).
+// Trois sortes d'appels :
+//  - Discord (commandes /gn, /places, /mes-taches, /mon-perso, /roles et bouton « Recevoir mes rôles »),
+//    signés par Discord (clé publique de l'application) ;
+//  - la base (pg_net, jeton partagé) quand du travail attend dans public.discord_file :
+//    rôles à donner ou retirer, annonces et rappels à relayer, GN publié, alerte pour l'admin ;
+//  - le site (personne connectée) : liaison d'un compte ou d'un serveur au retour de Discord,
+//    liste des salons, réglages du bot d'un GN, synchronisation, déconnexion, installation du serveur ForgeRôle.
+// Le bot ne lit jamais les messages des salons. Déployée avec --no-verify-jwt (Discord n'envoie pas de jeton).
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const API = 'https://discord.com/api/v10';
+const APP_ID = Deno.env.get('DISCORD_APP_ID') || '';
+const CLE_PUBLIQUE = Deno.env.get('DISCORD_PUBLIC_KEY') || '';
+const JETON_BOT = Deno.env.get('DISCORD_BOT_TOKEN') || '';
+const SECRET_CLIENT = Deno.env.get('DISCORD_CLIENT_SECRET') || '';
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+
+const sb = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (corps: unknown, status = 200) =>
+  new Response(JSON.stringify(corps), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+// Permissions Discord utiles
+const P = {
+  VOIR: 1024n,
+  ECRIRE: 2048n,
+  ECRIRE_FILS: 274877906944n,
+  CREER_FILS: 34359738368n,
+  GERER_MESSAGES: 8192n,
+  GERER_FILS: 17179869184n,
+  EXCLURE_TEMPS: 1099511627776n,
+  ADMIN: 8n,
+};
+const OR = 0xd9a441;
+
+class ErreurDiscord extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+// ---------------------------------------------------------------------
+//  API Discord (avec attente polie quand Discord demande de ralentir)
+// ---------------------------------------------------------------------
+async function discord(methode: string, chemin: string, corps?: unknown, raison?: string): Promise<any> {
+  for (let essai = 0; essai < 3; essai++) {
+    const headers: Record<string, string> = { Authorization: `Bot ${JETON_BOT}`, 'User-Agent': 'DiscordBot (https://forgerole.fr, 1.0)' };
+    if (corps !== undefined) headers['Content-Type'] = 'application/json';
+    if (raison) headers['X-Audit-Log-Reason'] = encodeURIComponent(raison);
+    const r = await fetch(API + chemin, { method: methode, headers, body: corps === undefined ? undefined : JSON.stringify(corps) });
+    if (r.status === 429) {
+      const attente = Number((await r.json().catch(() => ({}))).retry_after || 1);
+      await new Promise((ok) => setTimeout(ok, Math.min(attente, 10) * 1000 + 100));
+      continue;
+    }
+    if (r.status === 204) return null;
+    const texte = await r.text();
+    if (!r.ok) throw new ErreurDiscord(r.status, `Discord ${r.status} ${chemin} : ${texte.slice(0, 300)}`);
+    return texte ? JSON.parse(texte) : null;
+  }
+  throw new ErreurDiscord(429, 'Discord demande de ralentir, nouvel essai plus tard.');
+}
+
+async function reglagesForge() {
+  const { data } = await sb.from('forge_reglages').select('site_url, discord_bot').eq('id', 1).single();
+  return { site: ((data?.site_url as string) || 'https://forgerole.fr').replace(/\/$/, ''), bot: (data?.discord_bot || {}) as any };
+}
+
+const court = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
+const dateFr = (d: string | null) =>
+  d ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`)) : '';
+const couleur = (hex: string | null) => (hex && /^#[0-9a-f]{6}$/i.test(hex) ? parseInt(hex.slice(1), 16) : OR);
+
+// ---------------------------------------------------------------------
+//  Rôles d'un membre sur un serveur
+// ---------------------------------------------------------------------
+// userId vide : retire tous les rôles gérés par le bot (compte délié ou supprimé)
+async function synchroniserMembre(guild: string, discordId: string, userId: string | null) {
+  let membre;
+  try {
+    membre = await discord('GET', `/guilds/${guild}/members/${discordId}`);
+  } catch (e) {
+    if (e instanceof ErreurDiscord && (e.status === 404 || e.status === 403)) return { absent: true, ajoutes: 0, retires: 0 };
+    throw e;
+  }
+  const [{ data: voulus }, { data: geres }] = await Promise.all([
+    userId ? sb.rpc('discord_roles_voulus', { u: userId, guild }) : Promise.resolve({ data: [] }),
+    sb.rpc('discord_roles_geres', { guild }),
+  ]);
+  const a = new Set<string>(membre.roles || []);
+  const v = new Set<string>((voulus as string[]) || []);
+  const g = new Set<string>((geres as string[]) || []);
+  let ajoutes = 0;
+  let retires = 0;
+  for (const r of v) {
+    if (a.has(r)) continue;
+    try { await discord('PUT', `/guilds/${guild}/members/${discordId}/roles/${r}`, undefined, 'ForgeRôle : inscription'); ajoutes++; } catch (e) { if (!(e instanceof ErreurDiscord && e.status === 404)) throw e; }
+  }
+  for (const r of a) {
+    if (!g.has(r) || v.has(r)) continue;
+    try { await discord('DELETE', `/guilds/${guild}/members/${discordId}/roles/${r}`, undefined, 'ForgeRôle : plus concerné'); retires++; } catch (e) { if (!(e instanceof ErreurDiscord && e.status === 404)) throw e; }
+  }
+  return { absent: false, ajoutes, retires };
+}
+
+async function compteDiscord(userId: string) {
+  const { data } = await sb.from('discord_comptes').select('discord_id').eq('user_id', userId).maybeSingle();
+  return (data?.discord_id as string) || null;
+}
+
+async function gnDiscord(g: string) {
+  const { data } = await sb.from('gn_discord').select('*, gns(id, slug, nom, accent, statut, modules, desactive_le, places_pnj)').eq('gn_id', g).maybeSingle();
+  return data as any;
+}
+const moduleActif = (gn: any) => gn && !gn.desactive_le && gn.modules?.discord === true;
+
+// Crée (ou retrouve) les rôles Joueur, PNJ, Orga et ceux des groupes ; efface ceux des groupes disparus
+async function preparerRolesGn(g: string) {
+  const d = await gnDiscord(g);
+  if (!d?.guild_id) return null;
+  const existants: any[] = await discord('GET', `/guilds/${d.guild_id}/roles`);
+  const parId = new Map(existants.map((r) => [r.id, r]));
+  const roles = { ...(d.roles || {}) };
+  const assurer = async (id: string | undefined, nom: string, coul: number) => {
+    if (id && parId.has(id)) return id;
+    const memeNom = existants.find((r) => r.name === nom && !r.managed);
+    if (memeNom) return memeNom.id;
+    const r = await discord('POST', `/guilds/${d.guild_id}/roles`, { name: nom, color: coul, hoist: true, mentionable: false, permissions: '0' }, 'ForgeRôle : rôles du GN');
+    existants.push(r);
+    parId.set(r.id, r);
+    return r.id as string;
+  };
+  roles.orga = await assurer(roles.orga, 'Orga', 0xe67e22);
+  roles.joueur = await assurer(roles.joueur, 'Joueur', 0x2ecc71);
+  if (d.gns?.places_pnj && d.gns?.modules?.pnj !== false) roles.pnj = await assurer(roles.pnj, 'PNJ', 0x95a5a6);
+  const groupes: Record<string, string> = { ...(roles.groupes || {}) };
+  const { data: liste } = await sb.from('groupes').select('id, nom, couleur, secret').eq('gn_id', g);
+  const gardes = new Set<string>();
+  if (d.roles_groupes) {
+    for (const gr of (liste || []).filter((x: any) => !x.secret)) {
+      const id = groupes[gr.id];
+      if (id && parId.has(id)) {
+        const r = parId.get(id);
+        if (r.name !== gr.nom || r.color !== couleur(gr.couleur)) {
+          await discord('PATCH', `/guilds/${d.guild_id}/roles/${id}`, { name: gr.nom, color: couleur(gr.couleur) }, 'ForgeRôle : groupe modifié');
+        }
+      } else {
+        const r = await discord('POST', `/guilds/${d.guild_id}/roles`, { name: gr.nom, color: couleur(gr.couleur), mentionable: false, permissions: '0' }, 'ForgeRôle : groupe du GN');
+        groupes[gr.id] = r.id;
+      }
+      gardes.add(gr.id);
+    }
+  }
+  for (const [gid, rid] of Object.entries(groupes)) {
+    if (gardes.has(gid)) continue;
+    if (parId.has(rid)) await discord('DELETE', `/guilds/${d.guild_id}/roles/${rid}`, undefined, 'ForgeRôle : groupe retiré').catch(() => null);
+    delete groupes[gid];
+  }
+  roles.groupes = groupes;
+  await sb.from('gn_discord').update({ roles }).eq('gn_id', g);
+  return d.guild_id as string;
+}
+
+// Tous les inscrits du GN qui ont lié leur compte
+async function synchroniserGn(g: string, guild: string, finAvant: number) {
+  const { data: parts } = await sb.from('participations').select('user_id').eq('gn_id', g);
+  const ids = (parts || []).map((p: any) => p.user_id);
+  if (!ids.length) return true;
+  const { data: comptes } = await sb.from('discord_comptes').select('user_id, discord_id').in('user_id', ids);
+  for (const c of comptes || []) {
+    if (Date.now() > finAvant) {
+      // pas fini à temps : chacun des restants passe par la file
+      await sb.rpc('discord_ajouter', { quoi: 'roles', g, u: c.user_id });
+      continue;
+    }
+    await synchroniserMembre(guild, c.discord_id, c.user_id);
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------
+//  Serveur ForgeRôle : rôles, salons et messages d'accueil créés par le bot
+// ---------------------------------------------------------------------
+type Salon = { cle: string; nom: string; type: number; sujet?: string; lecture?: boolean; tags?: string[] };
+type Categorie = { cle: string; nom: string; prive?: string[]; salons: Salon[] };
+
+const STRUCTURE: Categorie[] = [
+  { cle: 'accueil', nom: 'Accueil', salons: [
+    { cle: 'bienvenue', nom: 'bienvenue', type: 0, lecture: true, sujet: 'Bienvenue sur le Discord de ForgeRôle : règles et rôles.' },
+    { cle: 'annonces', nom: 'annonces', type: 5, lecture: true, sujet: 'Les nouveautés de ForgeRôle. Suivez ce salon depuis le Discord de votre GN !' },
+    { cle: 'liens', nom: 'liens-utiles', type: 0, lecture: true, sujet: 'Site, aide, calendrier, contact.' },
+  ] },
+  { cle: 'communaute', nom: 'Communauté', salons: [
+    { cle: 'discussion', nom: 'discussion', type: 0, sujet: 'On parle GN, jeu de rôle et tout le reste, dans la bonne humeur.' },
+    { cle: 'presentations', nom: 'présentations', type: 0, sujet: 'Présentez-vous : vos GN, vos persos, vos envies.' },
+    { cle: 'calendrier', nom: 'calendrier-des-gn', type: 0, lecture: true, sujet: 'Les GN publiés sur ForgeRôle, annoncés automatiquement.' },
+    { cle: 'partenaires', nom: 'partenaires-et-assos', type: 0, sujet: 'Artisans, costumiers, lieux, boutiques et associations du GN.' },
+  ] },
+  { cle: 'aide', nom: 'Aide', salons: [
+    { cle: 'aide', nom: 'aide', type: 15, sujet: 'Une question sur ForgeRôle ? Ouvrez un sujet (un par question).', tags: ['Joueur', 'Orga', 'Bug', 'Résolu'] },
+    { cle: 'suggestions', nom: 'suggestions', type: 15, sujet: 'Vos idées pour améliorer ForgeRôle.', tags: ['Idée', 'Acceptée', 'Faite', 'Refusée'] },
+  ] },
+  { cle: 'orgas', nom: 'Espace orgas', prive: ['orga', 'admin', 'moderation'], salons: [
+    { cle: 'entre_orgas', nom: 'entre-orgas', type: 0, sujet: 'Entre organisateurs et organisatrices de GN : astuces, entraide.' },
+  ] },
+  { cle: 'equipe', nom: 'Équipe ForgeRôle', prive: ['admin', 'moderation'], salons: [
+    { cle: 'admin', nom: 'admin', type: 0 },
+    { cle: 'alertes', nom: 'alertes', type: 0, lecture: true, sujet: 'Nouvelles demandes de contact et suggestions (sans données personnelles).' },
+  ] },
+];
+
+const ROLES_FORGE: [string, string, number, bigint][] = [
+  ['admin', 'Admin ForgeRôle', OR, P.ADMIN],
+  ['moderation', 'Modération', 0x5865f2, P.GERER_MESSAGES | P.GERER_FILS | P.EXCLURE_TEMPS],
+  ['orga', 'Orga', 0xe67e22, 0n],
+  ['association', 'Association', 0x3498db, 0n],
+  ['partenaire', 'Partenaire', 0x9b59b6, 0n],
+  ['joueur', 'Joueur', 0x2ecc71, 0n],
+];
+
+function messageBienvenue(site: string, nomServeur: string) {
+  return {
+    embeds: [{
+      title: `Bienvenue sur ${nomServeur} !`,
+      color: OR,
+      description: [
+        'Pour recevoir vos rôles (Joueur, PNJ, Orga…) :',
+        `1. liez votre compte Discord dans votre profil sur [ForgeRôle](${site}/espace.html#profil) ;`,
+        '2. cliquez sur **Recevoir mes rôles** ci-dessous.',
+        '',
+        'Vos rôles suivent ensuite vos inscriptions tout seuls. Le bot ne lit pas les messages des salons.',
+      ].join('\n'),
+    }],
+    components: [{ type: 1, components: [
+      { type: 2, style: 1, label: 'Recevoir mes rôles', custom_id: 'forge-roles', emoji: { name: '🎭' } },
+      { type: 2, style: 5, label: 'Lier mon compte', url: `${site}/espace.html#profil` },
+    ] }],
+  };
+}
+
+async function installerForge(guild: string) {
+  const { site, bot } = await reglagesForge();
+  const config = { ...bot, guild, roles: { ...(bot.roles || {}) }, salons: { ...(bot.salons || {}) }, messages: { ...(bot.messages || {}) } };
+  const [infos, roles, salons]: any[] = await Promise.all([
+    discord('GET', `/guilds/${guild}`), discord('GET', `/guilds/${guild}/roles`), discord('GET', `/guilds/${guild}/channels`),
+  ]);
+  config.guild_nom = infos.name;
+  const communaute = (infos.features || []).includes('COMMUNITY');
+  // rôles
+  for (const [cle, nom, coul, perms] of ROLES_FORGE) {
+    const id = config.roles[cle];
+    if (id && roles.some((r: any) => r.id === id)) continue;
+    const memeNom = roles.find((r: any) => r.name === nom && !r.managed);
+    config.roles[cle] = memeNom ? memeNom.id
+      : (await discord('POST', `/guilds/${guild}/roles`, { name: nom, color: coul, hoist: cle !== 'joueur', permissions: String(perms) }, 'ForgeRôle : installation')).id;
+  }
+  const tous = guild; // le rôle @everyone a l'identifiant du serveur
+  const parId = new Map(salons.map((s: any) => [s.id, s]));
+  const trouver = (nom: string, type: number, parent: string | null) =>
+    salons.find((s: any) => s.name === nom && s.type === type && (s.parent_id || null) === parent);
+  let rang = 0;
+  for (const cat of STRUCTURE) {
+    const droitsCat: any[] = [];
+    if (cat.prive) {
+      droitsCat.push({ id: tous, type: 0, allow: '0', deny: String(P.VOIR) });
+      for (const r of cat.prive) droitsCat.push({ id: config.roles[r], type: 0, allow: String(P.VOIR), deny: '0' });
+    }
+    let catId = config.salons[`cat_${cat.cle}`];
+    if (!catId || !parId.has(catId)) {
+      const existe = trouver(cat.nom, 4, null);
+      catId = existe ? existe.id
+        : (await discord('POST', `/guilds/${guild}/channels`, { name: cat.nom, type: 4, position: rang, permission_overwrites: droitsCat }, 'ForgeRôle : installation')).id;
+      config.salons[`cat_${cat.cle}`] = catId;
+    }
+    rang++;
+    for (const s of cat.salons) {
+      const id = config.salons[s.cle];
+      if (id && parId.has(id)) continue;
+      let type = s.type;
+      if (!communaute && (type === 5 || type === 15)) type = 0; // annonces et forums : serveur « communauté » seulement
+      const existe = trouver(s.nom, type, catId);
+      if (existe) { config.salons[s.cle] = existe.id; continue; }
+      const droits = [...droitsCat];
+      if (s.lecture) {
+        const refus = P.ECRIRE | P.ECRIRE_FILS | P.CREER_FILS;
+        const i = droits.findIndex((d) => d.id === tous);
+        if (i >= 0) droits[i] = { ...droits[i], deny: String(BigInt(droits[i].deny) | refus) };
+        else droits.push({ id: tous, type: 0, allow: '0', deny: String(refus) });
+        droits.push({ id: config.roles.admin, type: 0, allow: String(P.ECRIRE), deny: '0' });
+      }
+      const corps: any = { name: s.nom, type, parent_id: catId, permission_overwrites: droits };
+      if (s.sujet) corps.topic = s.sujet;
+      if (type === 15 && s.tags) corps.available_tags = s.tags.map((t) => ({ name: t }));
+      config.salons[s.cle] = (await discord('POST', `/guilds/${guild}/channels`, corps, 'ForgeRôle : installation')).id;
+    }
+  }
+  // messages d'accueil (une seule fois)
+  if (!config.messages.bienvenue) {
+    const m = await discord('POST', `/channels/${config.salons.bienvenue}/messages`, {
+      ...messageBienvenue(site, infos.name),
+      embeds: [
+        { title: 'Les règles', color: OR, description: [
+          '• Respect et bienveillance envers tout le monde, en jeu comme hors jeu.',
+          '• Pas de harcèlement, de discrimination ni de contenu choquant.',
+          '• Pas de publicité sans accord de l\'équipe (les partenaires ont leur salon).',
+          '• Questions sur le site : forum #aide. Idées : forum #suggestions.',
+          '• Signalez un problème à la Modération en message privé.',
+        ].join('\n') },
+        ...messageBienvenue(site, infos.name).embeds,
+      ],
+    });
+    config.messages.bienvenue = m.id;
+  }
+  if (!config.messages.liens) {
+    const m = await discord('POST', `/channels/${config.salons.liens}/messages`, {
+      embeds: [{ title: 'Liens utiles', color: OR, description: [
+        `🏠 [Le site ForgeRôle](${site}/)`, `📅 [Calendrier des GN](${site}/calendrier.html)`,
+        `❓ [Aide et tutoriels](${site}/aide.html)`, `✉️ [Nous écrire](${site}/contact.html)`,
+        `🤝 [Partenaires et associations](${site}/partenaires.html)`,
+      ].join('\n') }],
+    });
+    config.messages.liens = m.id;
+  }
+  // serveur communauté : le salon des règles et celui des alertes de Discord
+  if (communaute) {
+    await discord('PATCH', `/guilds/${guild}`, { rules_channel_id: config.salons.bienvenue, public_updates_channel_id: config.salons.alertes }).catch(() => null);
+  }
+  await sb.from('forge_reglages').update({ discord_bot: config }).eq('id', 1);
+  return config;
+}
+
+// ---------------------------------------------------------------------
+//  File de travail (appelée par la base)
+// ---------------------------------------------------------------------
+async function poster(salon: string, message: unknown) {
+  return discord('POST', `/channels/${salon}/messages`, message);
+}
+
+async function traiter(t: any, finAvant: number) {
+  const { site, bot } = await reglagesForge();
+  switch (t.quoi) {
+    case 'roles': {
+      const discordId = await compteDiscord(t.user_id);
+      if (!discordId) return;
+      let guild = bot.guild as string | undefined;
+      if (t.gn_id) {
+        const d = await gnDiscord(t.gn_id);
+        guild = d?.guild_id && moduleActif(d.gns) ? d.guild_id : undefined;
+      }
+      if (guild) await synchroniserMembre(guild, discordId, t.user_id);
+      return;
+    }
+    case 'compte': {
+      const discordId = await compteDiscord(t.user_id);
+      if (!discordId) return;
+      const { data: parts } = await sb.from('participations').select('gn_id').eq('user_id', t.user_id);
+      const gns = (parts || []).map((p: any) => p.gn_id);
+      const { data: liens } = gns.length ? await sb.from('gn_discord').select('guild_id').in('gn_id', gns).not('guild_id', 'is', null) : { data: [] };
+      const guilds = new Set<string>((liens || []).map((l: any) => l.guild_id));
+      if (bot.guild) guilds.add(bot.guild);
+      for (const g of guilds) await synchroniserMembre(g, discordId, t.user_id);
+      return;
+    }
+    case 'retirer': {
+      const { data: liens } = await sb.from('gn_discord').select('guild_id').not('guild_id', 'is', null);
+      const guilds = new Set<string>((liens || []).map((l: any) => l.guild_id));
+      if (bot.guild) guilds.add(bot.guild);
+      for (const g of guilds) await synchroniserMembre(g, t.donnees.discord_id, null);
+      return;
+    }
+    case 'roles_gn': {
+      const guild = await preparerRolesGn(t.gn_id);
+      if (guild) await synchroniserGn(t.gn_id, guild, finAvant);
+      return;
+    }
+    case 'annonce': {
+      const d = await gnDiscord(t.gn_id);
+      if (!d?.salon_annonces || !moduleActif(d.gns)) return;
+      const { data: a } = await sb.from('annonces').select('titre, contenu, publie_le').eq('id', t.donnees.annonce).maybeSingle();
+      if (!a) return;
+      const mentions = d.mentions ? [d.roles?.joueur, d.roles?.pnj].filter(Boolean) : [];
+      await poster(d.salon_annonces, {
+        content: mentions.map((r: string) => `<@&${r}>`).join(' ') || undefined,
+        allowed_mentions: { roles: mentions, parse: [] },
+        embeds: [{
+          title: court(a.titre, 250), description: court(a.contenu, 3900), color: couleur(d.gns.accent),
+          url: `${site}/espace.html?gn=${encodeURIComponent(d.gns.slug)}#accueil`,
+          footer: { text: `${d.gns.nom} · annonce de l'équipe orga` }, timestamp: a.publie_le,
+        }],
+      });
+      return;
+    }
+    case 'rappel': {
+      const d = await gnDiscord(t.gn_id);
+      if (!d?.salon_rappels || !moduleActif(d.gns)) return;
+      const { data: taches } = await sb.from('taches').select('titre, echeance').eq('gn_id', t.gn_id)
+        .eq('echeance', t.donnees.jour).is('cible_groupes', null).order('ordre');
+      if (!taches?.length) return;
+      const mentions = d.mentions ? [d.roles?.joueur, d.roles?.pnj].filter(Boolean) : [];
+      await poster(d.salon_rappels, {
+        content: mentions.map((r: string) => `<@&${r}>`).join(' ') || undefined,
+        allowed_mentions: { roles: mentions, parse: [] },
+        embeds: [{
+          title: `⏳ À faire avant le ${dateFr(t.donnees.jour)}`, color: couleur(d.gns.accent),
+          description: `${taches.map((x: any) => `• ${x.titre}`).join('\n')}\n\nCochez-les dans [votre espace](${site}/espace.html?gn=${encodeURIComponent(d.gns.slug)}#accueil), ou tapez \`/mes-taches\`.`,
+          footer: { text: d.gns.nom },
+        }],
+      });
+      return;
+    }
+    case 'calendrier': {
+      if (!bot.salons?.calendrier) return;
+      const { data: g } = await sb.from('gns').select('slug, nom, sous_titre, date_debut, date_fin, lieu, accent, statut, desactive_le').eq('id', t.gn_id).maybeSingle();
+      if (!g || g.statut !== 'publie' || g.desactive_le) return;
+      const quand = g.date_debut ? (g.date_fin && g.date_fin !== g.date_debut ? `Du ${dateFr(g.date_debut)} au ${dateFr(g.date_fin)}` : `Le ${dateFr(g.date_debut)}`) : 'Dates à venir';
+      await poster(bot.salons.calendrier, {
+        embeds: [{
+          title: `🗓️ ${g.nom}`, url: `${site}/gn.html?g=${encodeURIComponent(g.slug)}`, color: couleur(g.accent),
+          description: [g.sous_titre, `**${quand}**${g.lieu ? ` · ${g.lieu}` : ''}`, 'Inscriptions et présentation sur ForgeRôle.'].filter(Boolean).join('\n'),
+        }],
+      });
+      return;
+    }
+    case 'alerte': {
+      if (!bot.salons?.alertes) return;
+      const motifs: Record<string, string> = { creer_gn: 'Création de GN', question: 'Question', partenariat: 'Partenariat', technique: 'Problème technique', suggestion: 'Suggestion', autre: 'Autre' };
+      await poster(bot.salons.alertes, {
+        embeds: [{
+          title: `📬 Nouvelle demande : ${motifs[t.donnees.motif] || t.donnees.motif}`, color: OR, url: `${site}/espace.html#demandes`,
+          description: t.donnees.sujet ? court(t.donnees.sujet, 200) : 'Sans sujet',
+        }],
+      });
+      return;
+    }
+  }
+}
+
+async function traiterFile() {
+  const finAvant = Date.now() + 45_000;
+  const bilan = { faits: 0, erreurs: 0 };
+  while (Date.now() < finAvant) {
+    const { data: lot, error } = await sb.rpc('discord_reserver', { n: 20 });
+    if (error) throw error;
+    if (!lot?.length) break;
+    for (const t of lot) {
+      try {
+        await traiter(t, finAvant);
+        await sb.from('discord_file').delete().eq('id', t.id);
+        bilan.faits++;
+      } catch (e) {
+        console.error('Discord', t.quoi, e);
+        await sb.from('discord_file').update({ erreur: String(e).slice(0, 500), reserve_le: null }).eq('id', t.id);
+        bilan.erreurs++;
+      }
+    }
+  }
+  return bilan;
+}
+
+// ---------------------------------------------------------------------
+//  Interactions (commandes et boutons)
+// ---------------------------------------------------------------------
+const hexEnOctets = (h: string) => new Uint8Array((h.match(/.{2}/g) || []).map((x) => parseInt(x, 16)));
+let clePublique: CryptoKey | null = null;
+async function signatureValide(req: Request, corps: string) {
+  const sig = req.headers.get('x-signature-ed25519');
+  const moment = req.headers.get('x-signature-timestamp');
+  if (!sig || !moment || !CLE_PUBLIQUE) return false;
+  clePublique ??= await crypto.subtle.importKey('raw', hexEnOctets(CLE_PUBLIQUE), { name: 'Ed25519' }, false, ['verify']);
+  return crypto.subtle.verify('Ed25519', clePublique, hexEnOctets(sig), new TextEncoder().encode(moment + corps));
+}
+
+const repondre = (data: any, prive = false) => json({ type: 4, data: { ...data, flags: prive ? 64 : 0, allowed_mentions: { parse: [] } } });
+const texte = (t: string, prive = true) => repondre({ content: t }, prive);
+
+// GN concernés par le serveur où la commande est tapée (le prochain d'abord)
+async function gnsDuServeur(guild: string | undefined) {
+  if (!guild) return [];
+  const { data } = await sb.from('gn_discord').select('gn_id, gns(id, slug, nom, sous_titre, date_debut, date_fin, lieu, accent, statut, modules, desactive_le, places_max, places_pnj)')
+    .eq('guild_id', guild);
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  return (data || []).map((d: any) => d.gns).filter((g: any) => moduleActif(g))
+    .sort((a: any, b: any) => {
+      const fa = (a.date_fin || a.date_debut || '') >= aujourdhui ? 0 : 1;
+      const fb = (b.date_fin || b.date_debut || '') >= aujourdhui ? 0 : 1;
+      return fa - fb || String(a.date_debut || '9').localeCompare(String(b.date_debut || '9')) * (fa ? -1 : 1);
+    });
+}
+
+function compteARebours(g: any) {
+  if (!g.date_debut) return 'Dates à venir';
+  const jours = Math.round((Date.parse(`${g.date_debut}T00:00:00Z`) - Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`)) / 86400000);
+  if (jours > 1) return `J-${jours}`;
+  if (jours === 1) return 'Demain !';
+  if (jours === 0 || (g.date_fin && g.date_fin >= new Date().toISOString().slice(0, 10))) return 'C\'est en ce moment !';
+  return 'Terminé';
+}
+
+async function places(g: any) {
+  const [{ data: j }, { data: p }] = await Promise.all([
+    sb.rpc('nb_joueurs', { g: g.id, r: 'joueur' }), sb.rpc('nb_joueurs', { g: g.id, r: 'pnj' }),
+  ]);
+  const lignes = [`Joueurs : **${j ?? 0}**${g.places_max ? ` / ${g.places_max}` : ''}`];
+  if (g.places_pnj && g.modules?.pnj !== false) lignes.push(`PNJ : **${p ?? 0}** / ${g.places_pnj}`);
+  return lignes.join('\n');
+}
+
+async function interaction(i: any) {
+  const { site } = await reglagesForge();
+  const guild: string | undefined = i.guild_id;
+  const discordId: string = i.member?.user?.id || i.user?.id;
+  const nom = i.type === 3 ? 'roles' : i.data?.name;
+  const lierCompte = `Liez d'abord votre compte Discord dans votre profil ForgeRôle : ${site}/espace.html#profil`;
+  const { data: compte } = await sb.from('discord_comptes').select('user_id').eq('discord_id', discordId).maybeSingle();
+
+  if (nom === 'roles') {
+    if (!guild) return texte('Cette commande se tape sur un serveur Discord.');
+    if (!compte) return texte(lierCompte);
+    // réponse différée : le temps de donner les rôles
+    const jeton = i.token;
+    const travail = (async () => {
+      let message;
+      try {
+        const r = await synchroniserMembre(guild, discordId, compte.user_id);
+        message = r.ajoutes || r.retires
+          ? `C'est fait : ${r.ajoutes} rôle(s) ajouté(s), ${r.retires} retiré(s).`
+          : 'Vos rôles sont déjà à jour. Si un rôle manque, vérifiez que votre inscription est validée par l\'orga.';
+      } catch (e) {
+        console.error(e);
+        message = 'Impossible de changer vos rôles : le rôle du bot ForgeRôle doit être placé au-dessus des rôles qu\'il donne (Paramètres du serveur > Rôles).';
+      }
+      await fetch(`${API}/webhooks/${APP_ID}/${jeton}/messages/@original`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: message }),
+      });
+    })();
+    // @ts-ignore EdgeRuntime existe sur Supabase
+    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(travail); else await travail;
+    return json({ type: 5, data: { flags: 64 } });
+  }
+
+  const gns = await gnsDuServeur(guild);
+  const g = gns[0];
+
+  if (nom === 'gn') {
+    if (!g) {
+      const { data: liste } = await sb.from('gns').select('slug, nom, date_debut, lieu').eq('statut', 'publie').is('desactive_le', null)
+        .gte('date_debut', new Date().toISOString().slice(0, 10)).order('date_debut').limit(8);
+      return repondre({ embeds: [{ title: 'Prochains GN sur ForgeRôle', color: OR, url: `${site}/calendrier.html`,
+        description: (liste || []).map((x: any) => `• [${x.nom}](${site}/gn.html?g=${encodeURIComponent(x.slug)}) · ${dateFr(x.date_debut)}${x.lieu ? ` · ${x.lieu}` : ''}`).join('\n') || 'Aucun GN annoncé pour le moment.' }] });
+    }
+    const quand = g.date_debut ? (g.date_fin && g.date_fin !== g.date_debut ? `Du ${dateFr(g.date_debut)} au ${dateFr(g.date_fin)}` : `Le ${dateFr(g.date_debut)}`) : 'Dates à venir';
+    return repondre({ embeds: [{
+      title: g.nom, url: `${site}/gn.html?g=${encodeURIComponent(g.slug)}`, color: couleur(g.accent),
+      description: [g.sous_titre, `**${quand}**${g.lieu ? ` · ${g.lieu}` : ''}`, `⏳ ${compteARebours(g)}`].filter(Boolean).join('\n'),
+      fields: [{ name: 'Inscrits', value: await places(g) }],
+    }] });
+  }
+  if (nom === 'places') {
+    if (!g) return texte('Aucun GN n\'est relié à ce serveur Discord.');
+    return repondre({ embeds: [{ title: `Places : ${g.nom}`, color: couleur(g.accent), description: await places(g) }] });
+  }
+  if (nom === 'mes-taches' || nom === 'mon-perso') {
+    if (!compte) return texte(lierCompte);
+    // dans le serveur d'un GN : ce GN ; ailleurs : les GN en cours de la personne
+    let cibles = g ? [g] : [];
+    if (!g) {
+      const { data: parts } = await sb.from('participations').select('gns(id, slug, nom, accent, statut, desactive_le, modules)').eq('user_id', compte.user_id);
+      cibles = (parts || []).map((p: any) => p.gns).filter((x: any) => x && x.statut === 'publie' && !x.desactive_le);
+    }
+    if (!cibles.length) return texte('Vous n\'êtes inscrit(e) à aucun GN en cours.');
+    const blocs = [];
+    for (const gn of cibles.slice(0, 5)) {
+      const lien = `${site}/espace.html?gn=${encodeURIComponent(gn.slug)}`;
+      if (nom === 'mes-taches') {
+        const { data: taches } = await sb.rpc('discord_taches', { u: compte.user_id, g: gn.id });
+        const l = ((taches as any[]) || []).map((x) => `${x.fait ? '✅' : '⬜'} ${x.titre}${x.echeance && !x.fait ? ` · avant le ${dateFr(x.echeance)}` : ''}`);
+        blocs.push({ title: gn.nom, url: `${lien}#accueil`, color: couleur(gn.accent), description: court(l.join('\n') || 'Aucune tâche pour vous.', 3900) });
+      } else {
+        const { data: p } = await sb.from('personnages').select('nom, statut, vivant, competences, archetypes(nom)').eq('gn_id', gn.id).eq('joueur_id', compte.user_id).maybeSingle();
+        if (!p) { blocs.push({ title: gn.nom, url: `${lien}#personnage`, color: couleur(gn.accent), description: 'Pas encore de fiche de personnage.' }); continue; }
+        const ids = Array.isArray(p.competences) ? p.competences : [];
+        const { data: comps } = ids.length ? await sb.from('competences').select('nom').in('id', ids) : { data: [] };
+        const statuts: Record<string, string> = { brouillon: 'Brouillon (pas encore envoyée)', soumis: 'Envoyée, en attente des orgas', valide: 'Validée' };
+        blocs.push({
+          title: `${p.nom || 'Personnage sans nom'} · ${gn.nom}`, url: `${lien}#personnage`, color: couleur(gn.accent),
+          fields: [
+            { name: 'Fiche', value: statuts[p.statut] || p.statut, inline: true },
+            ...((p as any).archetypes?.nom ? [{ name: 'Archétype', value: (p as any).archetypes.nom, inline: true }] : []),
+            ...(p.vivant === false ? [{ name: 'État', value: 'Mort', inline: true }] : []),
+            ...(comps?.length ? [{ name: 'Compétences', value: court(comps.map((c: any) => c.nom).join(', '), 1000) }] : []),
+          ],
+        });
+      }
+    }
+    return repondre({ embeds: blocs }, true);
+  }
+  return texte('Commande inconnue.');
+}
+
+// ---------------------------------------------------------------------
+//  Demandes du site (personne connectée)
+// ---------------------------------------------------------------------
+const PERMISSIONS_GN = String(P.VOIR | P.ECRIRE | 16384n | 65536n | 131072n | 268435456n);
+
+async function echangerCode(code: string, redirect: string) {
+  const r = await fetch(`${API}/oauth2/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: APP_ID, client_secret: SECRET_CLIENT }),
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error('Discord a refusé la liaison (lien expiré ?). Recommencez depuis ForgeRôle.');
+  return d;
+}
+async function revoquer(jeton: string) {
+  await fetch(`${API}/oauth2/token/revoke`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token: jeton, client_id: APP_ID, client_secret: SECRET_CLIENT }),
+  }).catch(() => null);
+}
+
+async function salonsTexte(guild: string) {
+  const liste: any[] = await discord('GET', `/guilds/${guild}/channels`);
+  const cats = new Map(liste.filter((s) => s.type === 4).map((s) => [s.id, s.name]));
+  return liste.filter((s) => s.type === 0 || s.type === 5)
+    .sort((a, b) => (a.position - b.position))
+    .map((s) => ({ id: s.id, nom: s.name, categorie: cats.get(s.parent_id) || '' }));
+}
+
+async function demandeSite(req: Request, corps: any) {
+  const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const { data: u } = await sb.auth.getUser(jwt);
+  if (!u?.user) return json({ error: 'Connectez-vous d\'abord.' }, 401);
+  const moi = u.user.id;
+  const enSonNom = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false },
+  });
+  const estOrgaPlus = async (g: string) => (await enSonNom.rpc('is_mjplus', { g })).data === true;
+  const estAdmin = async () => (await enSonNom.rpc('is_super_admin')).data === true;
+  if (!APP_ID || !JETON_BOT) return json({ error: 'Le bot Discord n\'est pas encore configuré sur ce site.' }, 503);
+
+  switch (corps.action) {
+    case 'retour': {
+      const { data: e } = await sb.from('discord_etats').select('*').eq('etat', String(corps.etat || '')).maybeSingle();
+      if (!e || e.user_id !== moi || Date.parse(e.cree_le) < Date.now() - 30 * 60 * 1000) {
+        return json({ error: 'Ce lien de liaison a expiré. Recommencez depuis ForgeRôle.' }, 400);
+      }
+      await sb.from('discord_etats').delete().eq('etat', e.etat);
+      const jeton = await echangerCode(String(corps.code || ''), String(corps.redirect_uri || ''));
+      if (e.but === 'compte') {
+        const r = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${jeton.access_token}` } });
+        const du = await r.json();
+        await revoquer(jeton.access_token);
+        if (!r.ok || !du.id) throw new Error('Compte Discord illisible.');
+        const { data: deja } = await sb.from('discord_comptes').select('user_id').eq('discord_id', du.id).maybeSingle();
+        if (deja && deja.user_id !== moi) return json({ error: 'Ce compte Discord est déjà lié à un autre compte ForgeRôle.' }, 409);
+        await sb.from('discord_comptes').delete().eq('user_id', moi).neq('discord_id', du.id);
+        const pseudo = court(du.username || du.global_name || 'discord', 64);
+        const { error } = await sb.from('discord_comptes').upsert({ user_id: moi, discord_id: du.id, pseudo, lie_le: new Date().toISOString() }, { onConflict: 'user_id' });
+        if (error) throw error;
+        await sb.from('coordonnees').update({ discord: pseudo }).eq('id', moi);
+        await sb.rpc('discord_ajouter', { quoi: 'compte', u: moi });
+        return json({ but: 'compte', pseudo });
+      }
+      const guild = jeton.guild?.id || corps.guild_id;
+      if (jeton.access_token) await revoquer(jeton.access_token);
+      if (!guild) return json({ error: 'Aucun serveur choisi.' }, 400);
+      if (e.but === 'gn') {
+        if (!(await estOrgaPlus(e.gn_id))) return json({ error: 'Réservé aux ORGA+ du GN.' }, 403);
+        const { data: ancien } = await sb.from('gn_discord').select('guild_id').eq('gn_id', e.gn_id).maybeSingle();
+        const remise = !ancien || ancien.guild_id !== guild
+          ? { roles: {}, salon_annonces: null, salon_rappels: null, salon_accueil: null } : {};
+        const { error } = await sb.from('gn_discord').upsert({
+          gn_id: e.gn_id, guild_id: guild, guild_nom: jeton.guild?.name || null, relie_le: new Date().toISOString(), relie_par: moi, ...remise,
+        }, { onConflict: 'gn_id' });
+        if (error) throw error;
+        const gn = (await sb.from('gns').select('slug, modules').eq('id', e.gn_id).single()).data as any;
+        // connecter le serveur active le module
+        if (gn.modules?.discord !== true) await sb.from('gns').update({ modules: { ...(gn.modules || {}), discord: true } }).eq('id', e.gn_id);
+        await sb.rpc('discord_ajouter', { quoi: 'roles_gn', g: e.gn_id });
+        return json({ but: 'gn', slug: gn.slug, serveur: jeton.guild?.name || '' });
+      }
+      if (e.but === 'forge') {
+        if (!(await estAdmin())) return json({ error: 'Réservé à l\'admin ForgeRôle (avec la double authentification).' }, 403);
+        const config = await installerForge(guild);
+        // tous les comptes déjà liés reçoivent leurs rôles
+        const { data: comptes } = await sb.from('discord_comptes').select('user_id');
+        for (const c of comptes || []) await sb.rpc('discord_ajouter', { quoi: 'roles', u: c.user_id });
+        return json({ but: 'forge', serveur: config.guild_nom });
+      }
+      return json({ error: 'Demande inconnue.' }, 400);
+    }
+    case 'delier': {
+      await sb.from('discord_comptes').delete().eq('user_id', moi);
+      return json({ ok: true });
+    }
+    case 'salons': {
+      if (!(await estOrgaPlus(corps.gn))) return json({ error: 'Réservé aux ORGA+ du GN.' }, 403);
+      const d = await gnDiscord(corps.gn);
+      if (!d?.guild_id) return json({ salons: [] });
+      try {
+        return json({ salons: await salonsTexte(d.guild_id) });
+      } catch (e) {
+        if (e instanceof ErreurDiscord && (e.status === 403 || e.status === 404)) return json({ salons: [], absent: true });
+        throw e;
+      }
+    }
+    case 'configurer': {
+      if (!(await estOrgaPlus(corps.gn))) return json({ error: 'Réservé aux ORGA+ du GN.' }, 403);
+      const d = await gnDiscord(corps.gn);
+      if (!d?.guild_id) return json({ error: 'Connectez d\'abord le serveur Discord du GN.' }, 400);
+      const ids = new Set((await salonsTexte(d.guild_id)).map((s) => s.id));
+      const salon = (v: unknown) => {
+        const s = String(v || '');
+        if (s && !ids.has(s)) throw new Error('Ce salon n\'est pas sur le serveur du GN.');
+        return s || null;
+      };
+      const maj = {
+        salon_annonces: salon(corps.salon_annonces), salon_rappels: salon(corps.salon_rappels), salon_accueil: salon(corps.salon_accueil),
+        roles_groupes: !!corps.roles_groupes, mentions: !!corps.mentions,
+      };
+      await sb.from('gn_discord').update(maj).eq('gn_id', corps.gn);
+      if (maj.salon_accueil && maj.salon_accueil !== d.salon_accueil) {
+        const { site } = await reglagesForge();
+        try {
+          await poster(maj.salon_accueil, messageBienvenue(site, `Discord de ${d.gns.nom}`));
+        } catch (e) {
+          if (e instanceof ErreurDiscord && e.status === 403) {
+            return json({ error: 'Réglages enregistrés, mais le bot n\'a pas le droit d\'écrire dans le salon d\'accueil choisi.' }, 400);
+          }
+          throw e;
+        }
+      }
+      if (maj.roles_groupes !== d.roles_groupes) await sb.rpc('discord_ajouter', { quoi: 'roles_gn', g: corps.gn });
+      return json({ ok: true });
+    }
+    case 'synchroniser': {
+      if (!(await estOrgaPlus(corps.gn))) return json({ error: 'Réservé aux ORGA+ du GN.' }, 403);
+      await sb.rpc('discord_ajouter', { quoi: 'roles_gn', g: corps.gn });
+      return json({ ok: true });
+    }
+    case 'deconnecter': {
+      if (!(await estOrgaPlus(corps.gn))) return json({ error: 'Réservé aux ORGA+ du GN.' }, 403);
+      const d = await gnDiscord(corps.gn);
+      if (d?.guild_id) {
+        const { count } = await sb.from('gn_discord').select('gn_id', { count: 'exact', head: true }).eq('guild_id', d.guild_id);
+        const { bot } = await reglagesForge();
+        // le bot quitte le serveur s'il ne sert plus à rien d'autre
+        if ((count || 0) <= 1 && bot.guild !== d.guild_id) await discord('DELETE', `/users/@me/guilds/${d.guild_id}`).catch(() => null);
+      }
+      await sb.from('gn_discord').update({ guild_id: null, guild_nom: null, relie_le: null, relie_par: null, salon_annonces: null, salon_rappels: null, salon_accueil: null, roles: {} }).eq('gn_id', corps.gn);
+      return json({ ok: true });
+    }
+    case 'installer': {
+      if (!(await estAdmin())) return json({ error: 'Réservé à l\'admin ForgeRôle (avec la double authentification).' }, 403);
+      const { bot } = await reglagesForge();
+      if (!bot.guild) return json({ error: 'Connectez d\'abord le serveur ForgeRôle.' }, 400);
+      const config = await installerForge(bot.guild);
+      return json({ ok: true, serveur: config.guild_nom });
+    }
+    case 'deconnecter_forge': {
+      if (!(await estAdmin())) return json({ error: 'Réservé à l\'admin ForgeRôle (avec la double authentification).' }, 403);
+      await sb.from('forge_reglages').update({ discord_bot: {} }).eq('id', 1);
+      return json({ ok: true });
+    }
+    case 'config': {
+      // ce dont le site a besoin pour construire les liens vers Discord
+      return json({ app_id: APP_ID, permissions_gn: PERMISSIONS_GN });
+    }
+  }
+  return json({ error: 'Demande inconnue.' }, 400);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return new Response('ForgeRôle', { status: 200 });
+  const brut = await req.text();
+  try {
+    // 1. Discord
+    if (req.headers.get('x-signature-ed25519')) {
+      if (!(await signatureValide(req, brut))) return new Response('Signature invalide', { status: 401 });
+      const i = JSON.parse(brut);
+      if (i.type === 1) return json({ type: 1 });
+      return await interaction(i);
+    }
+    // 2. La base (file de travail)
+    const jetonBase = req.headers.get('x-forge-jeton');
+    if (jetonBase) {
+      const { data: s } = await sb.from('forge_secrets').select('valeur').eq('cle', 'jeton_service').single();
+      if (!s?.valeur || jetonBase !== s.valeur) return new Response('Accès refusé', { status: 401 });
+      if (!JETON_BOT) return json({ ignore: 'bot non configuré' });
+      return json(await traiterFile());
+    }
+    // 3. Le site
+    return await demandeSite(req, JSON.parse(brut || '{}'));
+  } catch (e) {
+    console.error(e);
+    return json({ error: e instanceof ErreurDiscord ? 'Discord ne répond pas comme prévu. Réessayez dans un instant.' : (e as Error).message || 'Erreur' }, 500);
+  }
+});

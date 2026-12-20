@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=80';
-import { VERSION_TEST } from './config.js?v=80';
+import { erreurMotDePasse } from './motdepasse.js?v=81';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=81';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -720,7 +720,8 @@ export async function create(url, key, { r2 = '' } = {}) {
       ]);
       // groupes et factions dont on fait partie (lot P)
       const groupes = check(await sb.from('groupe_membres').select('gn_id, created_at, groupes(nom, genre)').eq('user_id', u));
-      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos, groupes };
+      const discord = check(await sb.from('discord_comptes').select('*').eq('user_id', u))[0] || null;
+      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos, groupes, discord };
     },
     // Place prise sur le stockage gratuit (super admin) ; null si les fichiers restent dans Supabase
     // Chiffres clés de ForgeRôle (super admin)
@@ -842,8 +843,46 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     async saveDiscord({ url, public: pub }) {
       if (url) check(await sb.from('gn_discord').upsert({ gn_id: G(), url, public: !!pub, updated_at: new Date().toISOString() }, { onConflict: 'gn_id' }));
+      // la base garde la ligne (sans lien) si un serveur Discord est connecté au bot
       else check(await sb.from('gn_discord').delete().eq('gn_id', G()));
     },
+
+    // ----- Bot Discord ForgeRôle (fonction serveur forge-discord) -----
+    // Adresse Discord où partir : lier son compte (compte), connecter le Discord du GN (gn) ou celui de ForgeRôle (forge)
+    async discordLien(but, g = null) {
+      if (!DISCORD_APP_ID) throw new Error('Le bot Discord n\'est pas encore configuré sur ce site.');
+      const etat = check(await sb.rpc('discord_preparer', { but, g }));
+      const p = new URLSearchParams({ client_id: DISCORD_APP_ID, response_type: 'code', redirect_uri: pageDuSite('discord.html'), state: etat });
+      if (but === 'compte') p.set('scope', 'identify');
+      else {
+        p.set('scope', 'bot applications.commands');
+        p.set('permissions', but === 'forge' ? DISCORD_PERMISSIONS_FORGE : DISCORD_PERMISSIONS_GN);
+        p.set('integration_type', '0');
+      }
+      return `https://discord.com/oauth2/authorize?${p}`;
+    },
+    async discordAppel(action, corps = {}) {
+      const { data, error } = await sb.functions.invoke('forge-discord', { body: { action, ...corps } });
+      if (error) {
+        let message = 'Le bot Discord ne répond pas. Réessayez dans un instant.';
+        try { message = (await error.context.json()).error || message; } catch { /* réponse illisible */ }
+        throw new Error(message);
+      }
+      return data;
+    },
+    async discordRetour({ code, etat }) {
+      return this.discordAppel('retour', { code, etat, redirect_uri: pageDuSite('discord.html') });
+    },
+    async getMonDiscord() {
+      return check(await sb.from('discord_comptes').select('pseudo, lie_le').eq('user_id', await uid()).maybeSingle());
+    },
+    async delierDiscord() { return this.discordAppel('delier'); },
+    async discordSalons(g = G()) { return this.discordAppel('salons', { gn: g }); },
+    async discordConfigurer(reglages, g = G()) { return this.discordAppel('configurer', { gn: g, ...reglages }); },
+    async discordSynchroniser(g = G()) { return this.discordAppel('synchroniser', { gn: g }); },
+    async discordDeconnecter(g = G()) { return this.discordAppel('deconnecter', { gn: g }); },
+    async discordInstallerForge() { return this.discordAppel('installer'); },
+    async discordDeconnecterForge() { return this.discordAppel('deconnecter_forge'); },
 
     // ----- Lettres d'infos par e-mail -----
     async nbDestinatairesLettre({ gn: g = null, cible }) {
