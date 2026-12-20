@@ -826,8 +826,8 @@ export const PARTIES_CHARTE = [
   ['mots_securite', 'Mots et gestes de sécurité'],
   ['consentement', 'Consentement'],
 ];
-// Modèle proposé aux ORGA+ tant que leur GN n'a pas de charte : à adapter
-export const MODELE_CHARTE = {
+// Trame proposée tant que le GN n'a pas de charte : blocs à adapter, ajouter, retirer ou renommer
+const TEXTES_MODELE = {
   reglement: `Respectez le lieu, ses voisins et les consignes des orgas (feux, horaires, zones interdites au jeu).
 
 Les armes de GN sont vérifiées par l'orga avant le jeu. On ne frappe ni à la tête, ni à la gorge, ni aux parties intimes, et on retient ses coups.
@@ -855,8 +855,14 @@ Les scènes sensibles (séduction, violence, torture, emprisonnement…) ne se j
 
 L'accord peut être retiré à tout moment, même en cours de scène. Ce qui se passe hors jeu reste hors jeu : on ne profite pas du jeu pour régler des comptes ou imposer quelque chose à quelqu'un.`,
 };
+export const MODELE_CHARTE = PARTIES_CHARTE.map(([k, titre]) => ({ titre, texte: TEXTES_MODELE[k] }));
+// Blocs d'une version de charte (les versions publiées avant les blocs libres avaient 4 parties fixes)
+export function blocsCharte(c) {
+  if (Array.isArray(c?.blocs)) return c.blocs;
+  return PARTIES_CHARTE.filter(([k]) => c?.[k]).map(([k, titre]) => ({ titre, texte: c[k] }));
+}
 export function charteHtml(c) {
-  return PARTIES_CHARTE.filter(([k]) => c?.[k]).map(([k, titre]) => `<h3>${esc(titre)}</h3>${texteEnParagraphes(c[k])}`).join('');
+  return blocsCharte(c).map((b) => `${b.titre ? `<h3>${esc(b.titre)}</h3>` : ''}${texteEnParagraphes(b.texte || '')}`).join('');
 }
 export const MOMENTS_SIGNALEMENT = { avant: 'Avant le jeu', pendant: 'Pendant le jeu', apres: 'Après le jeu' };
 export const STATUTS_SIGNALEMENT = { nouveau: 'Nouveau', en_cours: 'En cours', traite: 'Traité' };

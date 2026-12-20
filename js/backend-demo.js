@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=60';
+import { erreurMotDePasse } from './motdepasse.js?v=61';
 
 const CLE_DB = 'forge-demo-db-v13';
 const CLE_GN = 'forge-gn';
@@ -1038,16 +1038,16 @@ export function create() {
     async listVersionsCharte() {
       return copie((lireDb().chartes || []).filter(duGn).sort((a, b) => b.version - a.version));
     },
-    async publierCharte(d) {
-      exigerMjPlus();
+    async publierCharte(blocs) {
       const db = lireDb();
-      const net = (t) => String(t ?? '').trim() || null;
-      const c = { reglement: net(d.reglement), securite: net(d.securite), mots_securite: net(d.mots_securite), consentement: net(d.consentement) };
-      if (!Object.values(c).some(Boolean)) throw new Error('La charte est vide : écrivez au moins une partie.');
+      const uid = moiBrut()?.id;
+      if (niveau() < 2 && !(db.referents_bienetre || []).some((r) => duGn(r) && r.user_id === uid)) throw new Error('Réservé aux ORGA+ et aux référents bien-être de ce GN.');
+      const propres = (blocs || []).map((x) => ({ titre: String(x.titre ?? '').trim() || null, texte: String(x.texte ?? '').trim() || null })).filter((x) => x.titre || x.texte);
+      if (!propres.length) throw new Error('La charte est vide : écrivez au moins un bloc.');
       const v = versionCharte(db, G());
       const actuelle = (db.chartes || []).find((x) => x.gn_id === gn && x.version === v);
-      if (actuelle && Object.keys(c).every((k) => actuelle[k] === c[k])) return v;
-      (db.chartes ||= []).push({ gn_id: gn, version: (v || 0) + 1, ...c, publiee_par: moiBrut().id, created_at: maintenant() });
+      if (actuelle && JSON.stringify(actuelle.blocs) === JSON.stringify(propres)) return v;
+      (db.chartes ||= []).push({ gn_id: gn, version: (v || 0) + 1, blocs: propres, publiee_par: uid, created_at: maintenant() });
       ecrireDb(db);
       return (v || 0) + 1;
     },

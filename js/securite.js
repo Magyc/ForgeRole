@@ -2,12 +2,12 @@
 // référents bien-être et signalements confidentiels (avant, pendant ou après le jeu).
 import {
   esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN,
-  PARTIES_CHARTE, MODELE_CHARTE, charteHtml, MOMENTS_SIGNALEMENT, STATUTS_SIGNALEMENT,
-} from './ui.js?v=60';
+  MODELE_CHARTE, blocsCharte, charteHtml, MOMENTS_SIGNALEMENT, STATUTS_SIGNALEMENT,
+} from './ui.js?v=61';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, gn (GN ouvert) }
 export function creerSecurite(ctx) {
-  const { api, vue, moi, estMjPlus, gn } = ctx;
+  const { api, vue, moi, estMj, estMjPlus, gn } = ctx;
   const nomDe = (x) => `${x.prenom || ''} ${x.nom || ''}`.trim() || 'Sans nom';
   const quand = (t) => new Date(t).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
   const badgeStatut = (s) => `<span class="badge badge-sg-${s}">${esc(STATUTS_SIGNALEMENT[s])}</span>`;
@@ -179,22 +179,23 @@ export function creerSecurite(ctx) {
   }
 
   // ===================================================================
-  //  ORGA+ : rédaction de la charte, référents, qui a accepté
+  //  ORGA+ et référents bien-être : rédaction de la charte ; ORGA+ : référents ; ORGA : qui a accepté
   // ===================================================================
   async function vueCharteOrga() {
     const [charte, versions, membres, referents] = await Promise.all([
-      api.getCharte(), api.listVersionsCharte(), api.acceptationsCharte(), api.referentsBienetre(),
+      api.getCharte(), api.listVersionsCharte(), estMj() ? api.acceptationsCharte() : [], api.referentsBienetre(),
     ]);
-    const base = charte || MODELE_CHARTE;
+    // blocs en cours d'édition (la version actuelle, ou la trame proposée)
+    let blocs = (charte ? blocsCharte(charte) : MODELE_CHARTE).map((b) => ({ titre: b.titre || '', texte: b.texte || '' }));
     const inscrits = membres.filter((m) => ['joueur', 'pnj'].includes(m.role));
     const aJour = inscrits.filter((m) => charte && m.version === charte.version);
     const enRetard = inscrits.filter((m) => charte && m.version !== charte.version);
     const candidats = membres.filter((m) => !referents.some((r) => r.user_id === m.user_id));
     vue.innerHTML = `
       <h1>Charte et bien-être</h1>
-      <p class="aide">La charte est à accepter pour s'inscrire au GN. Chaque modification crée une nouvelle version : les anciennes sont gardées, avec qui a accepté laquelle et quand. Les inscrits voient une alerte tant qu'ils n'ont pas accepté la dernière version.</p>
+      <p class="aide">La charte est à accepter pour s'inscrire au GN. Les ORGA+ et les référents bien-être la rédigent. Chaque modification crée une nouvelle version : les anciennes sont gardées, avec qui a accepté laquelle et quand. Les inscrits voient une alerte tant qu'ils n'ont pas accepté la dernière version.</p>
 
-      <section class="carte">
+      ${estMjPlus() ? `<section class="carte">
         <h2>Référents bien-être</h2>
         <p class="aide">Les référents reçoivent les signalements confidentiels des participants (avant, pendant et après le jeu) et sont affichés sur la page publique du GN. Un référent nommé lit aussi les signalements déjà reçus. Sans référent, ce sont les ORGA+ qui les lisent.</p>
         ${referents.length ? `<ul class="liste-simple">${referents.map((r) => `<li><strong>${esc(nomDe(r))}</strong>${r.contact ? ` · <small>${esc(r.contact)}</small>` : ''}
@@ -204,18 +205,19 @@ export function creerSecurite(ctx) {
             <select id="ref-qui" name="qui">${candidats.map((m) => `<option value="${esc(m.user_id)}">${esc(nomDe(m))} (${esc(ROLES_GN[m.role] || m.role)})</option>`).join('')}</select></div>
           <div class="actions"><button class="bouton bouton-secondaire" type="submit">Nommer</button></div>
         </form>` : ''}
-      </section>
+      </section>` : ''}
 
       <form id="form-charte" class="formulaire carte">
         <h2>${charte ? `Charte en cours : version ${charte.version}` : 'Rédiger la charte'}</h2>
-        ${charte ? '' : '<p class="encart encart-discret">Voici un modèle de départ : adaptez-le à votre GN avant de le publier. Tant qu\'aucune charte n\'est publiée, l\'inscription n\'en demande pas.</p>'}
-        ${PARTIES_CHARTE.map(([k, titre]) => `<div class="champ"><label for="ch-${k}">${esc(titre)}</label>
-          <textarea id="ch-${k}" name="${k}" rows="${k === 'reglement' ? 9 : 7}">${esc(base[k] || '')}</textarea></div>`).join('')}
-        <p class="aide">Une partie laissée vide n'est pas affichée. Laissez une ligne vide entre deux paragraphes.</p>
+        ${charte ? '' : '<p class="encart encart-discret">Voici une trame de départ : adaptez-la à votre GN avant de la publier (ajoutez, retirez, renommez ou déplacez les blocs). Tant qu\'aucune charte n\'est publiée, l\'inscription n\'en demande pas.</p>'}
+        <div id="blocs-charte"></div>
+        <p><button type="button" class="bouton bouton-secondaire bouton-petit" id="ajouter-bloc">+ Ajouter un bloc</button>
+          ${charte ? '<button type="button" class="lien" id="reprendre-trame">Repartir de la trame proposée</button>' : ''}</p>
+        <p class="aide">Un bloc laissé vide n'est pas affiché. Laissez une ligne vide entre deux paragraphes.</p>
         <div class="actions"><button class="bouton" type="submit">${charte ? 'Publier une nouvelle version' : 'Publier la charte'}</button></div>
       </form>
 
-      ${charte ? `<section class="carte">
+      ${charte && estMj() ? `<section class="carte">
         <h2>Acceptations de la version ${charte.version}</h2>
         <p><strong>${aJour.length}</strong> inscrit(s) sur ${inscrits.length} l'ont acceptée.</p>
         ${enRetard.length ? `<details><summary>${enRetard.length} ne l'ont pas encore acceptée</summary><ul class="liste-simple">${enRetard.map((m) => `<li>${esc(nomDe(m))} <small class="aide">${esc(ROLES_GN[m.role])}${m.liste_attente ? ', liste d\'attente' : ''} · ${m.version ? `a accepté la version ${m.version}` : 'n\'a accepté aucune version'}</small></li>`).join('')}</ul></details>` : ''}
@@ -226,13 +228,47 @@ export function creerSecurite(ctx) {
         ${versions.slice(1).map((v) => `<details><summary>Version ${v.version} · ${esc(fmtDateCourte(v.created_at))}</summary><div class="charte-texte">${charteHtml(v)}</div></details>`).join('')}
       </section>` : ''}`;
 
+    // Éditeur de blocs : titre + texte, à déplacer, retirer ou ajouter
+    const zone = document.getElementById('blocs-charte');
+    const lire = () => { blocs = [...zone.querySelectorAll('.bloc-charte')].map((x) => ({ titre: x.querySelector('input').value, texte: x.querySelector('textarea').value })); };
+    const dessiner = (focus) => {
+      zone.innerHTML = blocs.map((b, i) => `<fieldset class="bloc-charte">
+        <legend>Bloc ${i + 1}</legend>
+        <div class="champ"><label for="bc-titre-${i}">Titre</label><input id="bc-titre-${i}" maxlength="150" value="${esc(b.titre)}" placeholder="Ex. : Mots de sécurité"></div>
+        <div class="champ"><label for="bc-texte-${i}">Texte</label><textarea id="bc-texte-${i}" rows="7">${esc(b.texte)}</textarea></div>
+        <p class="actions-bloc">
+          <button type="button" class="lien" data-monter="${i}"${i === 0 ? ' disabled' : ''}>↑ Monter</button>
+          <button type="button" class="lien" data-descendre="${i}"${i === blocs.length - 1 ? ' disabled' : ''}>↓ Descendre</button>
+          <button type="button" class="lien lien-danger" data-retirer-bloc="${i}">Retirer ce bloc</button>
+        </p></fieldset>`).join('') || '<p class="vide">Aucun bloc : ajoutez-en un.</p>';
+      const bouger = (i, j) => { lire(); [blocs[i], blocs[j]] = [blocs[j], blocs[i]]; dessiner(j); };
+      zone.querySelectorAll('[data-monter]').forEach((b) => { b.onclick = () => bouger(+b.dataset.monter, +b.dataset.monter - 1); });
+      zone.querySelectorAll('[data-descendre]').forEach((b) => { b.onclick = () => bouger(+b.dataset.descendre, +b.dataset.descendre + 1); });
+      zone.querySelectorAll('[data-retirer-bloc]').forEach((b) => {
+        b.onclick = () => {
+          lire();
+          const x = blocs[+b.dataset.retirerBloc];
+          if ((x.titre.trim() || x.texte.trim()) && !confirm(`Retirer le bloc « ${x.titre.trim() || 'sans titre'} » ?`)) return;
+          blocs.splice(+b.dataset.retirerBloc, 1);
+          dessiner();
+        };
+      });
+      if (focus != null) document.getElementById(`bc-titre-${focus}`)?.focus();
+    };
+    dessiner();
+    document.getElementById('ajouter-bloc').onclick = () => { lire(); blocs.push({ titre: '', texte: '' }); dessiner(blocs.length - 1); };
+    const trame = document.getElementById('reprendre-trame');
+    if (trame) trame.onclick = () => { if (confirm('Remplacer les blocs en cours d\'édition par la trame proposée ? Rien n\'est publié tant que vous ne cliquez pas sur « Publier ».')) { blocs = MODELE_CHARTE.map((b) => ({ ...b })); dessiner(); } };
     const fc = document.getElementById('form-charte');
     fc.onsubmit = (e) => {
       e.preventDefault();
-      const d = Object.fromEntries(PARTIES_CHARTE.map(([k]) => [k, fc[k].value]));
-      if (charte && PARTIES_CHARTE.every(([k]) => (d[k].trim() || null) === (charte[k] || null))) { toast('Rien n\'a changé.'); return; }
+      lire();
+      const propres = blocs.map((b) => ({ titre: b.titre.trim() || null, texte: b.texte.trim() || null })).filter((b) => b.titre || b.texte);
+      if (!propres.length) { toast('Écrivez au moins un bloc.', 'erreur'); return; }
+      const actuels = charte ? blocsCharte(charte).map((b) => ({ titre: b.titre || null, texte: b.texte || null })) : null;
+      if (actuels && JSON.stringify(actuels) === JSON.stringify(propres)) { toast('Rien n\'a changé.'); return; }
       if (charte && !confirm('Publier une nouvelle version ? Tous les inscrits devront l\'accepter à nouveau.')) return;
-      action(e.submitter, async () => { await api.publierCharte(d); await vueCharteOrga(); }, 'Charte publiée.');
+      action(e.submitter, async () => { await api.publierCharte(propres); await vueCharteOrga(); }, 'Charte publiée.');
     };
     const fr = document.getElementById('form-ref');
     if (fr) fr.onsubmit = (e) => { e.preventDefault(); action(e.submitter, async () => { await api.nommerReferentBienetre(fr.qui.value); await vueCharteOrga(); }, 'Référent nommé.'); };

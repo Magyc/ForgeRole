@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=60';
+import { getApi } from './api.js?v=61';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,11 +8,11 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=60';
-import { creerOutils } from './outils.js?v=60';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=60';
-import { creerZip } from './zip.js?v=60';
-import { creerSecurite } from './securite.js?v=60';
+} from './ui.js?v=61';
+import { creerOutils } from './outils.js?v=61';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=61';
+import { creerZip } from './zip.js?v=61';
+import { creerSecurite } from './securite.js?v=61';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -58,6 +58,7 @@ const outils = creerOutils({
 // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
 const securite = creerSecurite({ api, vue, moi, estMj, estMjPlus, gn: () => gnCourant });
 let nbSignalementsNouveaux = 0; // à côté de « Signalements » dans le menu des référents
+let referentBienetre = false; // je suis référent bien-être du GN ouvert (je peux aussi rédiger la charte)
 let traiteBienetre = false; // je lis les signalements du GN ouvert (référent bien-être, ou ORGA+ sans référent)
 
 // ---------------------------------------------------------------------
@@ -74,6 +75,7 @@ const MENU_JOUEUR = [
   ['questions', 'Questions aux orgas'],
   ['securite', 'Sécurité et bien-être'],
   ['bienetre', 'Signalements reçus'],
+  ['charte', 'Rédiger la charte'],
   ['retour', 'Mon retour sur le jeu'],
 ];
 // Un PNJ n'a ni fiche perso ni BG : il remplit une fiche PNJ
@@ -87,6 +89,7 @@ const MENU_PNJ = [
   ['questions', 'Questions aux orgas'],
   ['securite', 'Sécurité et bien-être'],
   ['bienetre', 'Signalements reçus'],
+  ['charte', 'Rédiger la charte'],
   ['retour', 'Mon retour sur le jeu'],
 ];
 // [vue, libellé, niveau minimum : 1 = ORGA, 2 = ORGA+, 3 = admin], rangées par blocs titrés
@@ -172,7 +175,7 @@ const MODULE_VUE = {
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
 const DROIT_VUE = { attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements' };
-const accesVue = (cle, n = NIVEAU_VUE[cle] || 0) => niveau() >= n || (estMj() && DROIT_VUE[cle] && aDroit(DROIT_VUE[cle]));
+const accesVue = (cle, n = NIVEAU_VUE[cle] || 0) => (cle === 'charte' && referentBienetre) || niveau() >= n || (estMj() && DROIT_VUE[cle] && aDroit(DROIT_VUE[cle]));
 const NIVEAU_VUE = { paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
 // Pages de la plateforme, hors de tout GN : [vue, libellé, réservé au super admin], par blocs titrés
 const MENU_FORGE = [
@@ -222,7 +225,7 @@ function dessinerMenu(courante) {
   let html = '';
   // Deux espaces séparés : la plateforme (hors GN) ou le GN ouvert, jamais les deux
   if (gnCourant) {
-    const avecModule = ([id]) => (!MODULE_VUE[id] || mod(MODULE_VUE[id])) && (id !== 'retour' || gnTermine(gnCourant)) && (id !== 'bienetre' || traiteBienetre);
+    const avecModule = ([id]) => (!MODULE_VUE[id] || mod(MODULE_VUE[id])) && (id !== 'retour' || gnTermine(gnCourant)) && (id !== 'bienetre' || traiteBienetre) && (id !== 'charte' || accesVue('charte'));
     if (estMj()) {
       html = `<form class="recherche-menu" id="form-recherche-orga" role="search"><input type="search" id="recherche-orga" placeholder="Rechercher dans le GN…" aria-label="Rechercher dans le GN"></form>`
         + blocs(MENU_MJ, (l) => accesVue(l[0], l[2]) && avecModule(l));
@@ -276,12 +279,15 @@ async function router() {
   if (cle !== 'joueur') ficheDePnj = false;
   if (estMj() && cle === 'questions') cle = 'questions-orga';
   if (estMj() && cle === 'retour') cle = 'retours';
+  // lot N : référent bien-être (rédige la charte) et lecteur des signalements du GN ouvert
+  [traiteBienetre, referentBienetre] = mod('securite')
+    ? await Promise.all([api.traiteBienetre().catch(() => false), api.referentsBienetre().then((l) => l.some((r) => r.user_id === moi().id)).catch(() => false)])
+    : [false, false];
   if (!accesVue(cle)) cle = 'accueil';
   if (estMj() && aDroit('questions')) {
     nbQuestionsNouvelles = await api.listDemandes({ gn: gnCourant.id }).then((l) => l.filter((d) => d.statut === 'nouvelle').length).catch(() => 0);
   }
   if (MODULE_VUE[cle] && !mod(MODULE_VUE[cle])) cle = 'accueil';
-  traiteBienetre = mod('securite') ? await api.traiteBienetre().catch(() => false) : false;
   if (cle === 'bienetre' && !traiteBienetre) cle = 'accueil';
   nbSignalementsNouveaux = traiteBienetre ? await api.signalementsGn().then((l) => l.filter((x) => x.statut === 'nouveau').length).catch(() => 0) : 0;
   // un PNJ n'a ni fiche perso ni BG ; un joueur n'a pas de fiche PNJ

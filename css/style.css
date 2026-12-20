@@ -800,3 +800,7 @@ span.vitrine-logo { font-size: 3rem; }
 .droits-image-liste li { display: flex; align-items: center; gap: .4rem; }
 @media (max-width: 600px) { .signalement { grid-template-columns: 1fr; } }
 .galerie-edition figure > .badge { align-self: flex-start; }
+.bloc-charte { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: .6rem 1rem .4rem; margin: 0 0 1rem; }
+.bloc-charte legend { color: var(--texte-doux); font-size: .85rem; padding: 0 .3rem; }
+.actions-bloc { display: flex; gap: 1rem; flex-wrap: wrap; margin: .2rem 0 .4rem; }
+.actions-bloc button[disabled] { opacity: .4; cursor: default; }

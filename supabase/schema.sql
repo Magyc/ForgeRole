@@ -3551,40 +3551,58 @@ returns int
 language sql stable security definer set search_path = public
 as $$ select max(version) from public.chartes where gn_id = g; $$;
 
--- Publication d'une nouvelle version par un ORGA+ (rien ne change si le texte est identique)
-create or replace function public.publier_charte(g uuid, reglement text, securite text, mots_securite text, consentement text)
+-- Charte en blocs libres (titre + texte), réglés par les ORGA+ et les référents bien-être.
+-- Les anciennes colonnes (reglement, securite…) restent lues pour les versions publiées avant.
+alter table public.chartes add column if not exists blocs jsonb;
+
+-- Qui rédige la charte : les ORGA+ du GN et ses référents bien-être
+create or replace function public.redige_charte(g uuid)
+returns boolean
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  -- plpgsql : la table des référents est créée plus bas dans ce fichier
+  return public.is_mjplus(g) or exists (select 1 from public.referents_bienetre r join public.gns on gns.id = r.gn_id
+                                        where r.gn_id = g and r.user_id = auth.uid() and gns.desactive_le is null);
+end;
+$$;
+
+drop function if exists public.publier_charte(uuid, text, text, text, text);
+-- Publication d'une nouvelle version (rien ne change si les blocs sont identiques)
+create or replace function public.publier_charte(g uuid, blocs jsonb)
 returns int
 language plpgsql security definer set search_path = public
 as $$
 declare
   v int := public.version_charte(g);
-  c public.chartes;
+  propres jsonb;
 begin
-  if not public.is_mjplus(g) then
-    raise exception 'Réservé aux ORGA+ de ce GN';
+  if not public.redige_charte(g) then
+    raise exception 'Réservé aux ORGA+ et aux référents bien-être de ce GN';
   end if;
-  reglement := nullif(trim(coalesce(reglement, '')), '');
-  securite := nullif(trim(coalesce(securite, '')), '');
-  mots_securite := nullif(trim(coalesce(mots_securite, '')), '');
-  consentement := nullif(trim(coalesce(consentement, '')), '');
-  if coalesce(reglement, securite, mots_securite, consentement) is null then
-    raise exception 'La charte est vide : écrivez au moins une partie';
+  if jsonb_typeof(blocs) is distinct from 'array' then
+    raise exception 'Charte invalide';
   end if;
-  if length(coalesce(reglement, '') || coalesce(securite, '') || coalesce(mots_securite, '') || coalesce(consentement, '')) > 40000 then
-    raise exception 'La charte est trop longue (40 000 caractères au plus)';
+  -- blocs nettoyés : titre et texte sans espaces autour, blocs entièrement vides retirés
+  select coalesce(jsonb_agg(jsonb_build_object('titre', t, 'texte', x) order by n), '[]'::jsonb) into propres
+  from (select n, nullif(trim(coalesce(e ->> 'titre', '')), '') t, nullif(trim(coalesce(e ->> 'texte', '')), '') x
+        from jsonb_array_elements(blocs) with ordinality as a(e, n)) q
+  where t is not null or x is not null;
+  if jsonb_array_length(propres) = 0 then
+    raise exception 'La charte est vide : écrivez au moins un bloc';
   end if;
-  select * into c from public.chartes where gn_id = g and version = v;
-  if found and c.reglement is not distinct from reglement and c.securite is not distinct from securite
-     and c.mots_securite is not distinct from mots_securite and c.consentement is not distinct from consentement then
+  if jsonb_array_length(propres) > 30 or length(propres::text) > 60000 then
+    raise exception 'La charte est trop longue (30 blocs et 50 000 caractères au plus)';
+  end if;
+  if exists (select 1 from public.chartes c where c.gn_id = g and c.version = v and c.blocs = propres) then
     return v;
   end if;
-  insert into public.chartes (gn_id, version, reglement, securite, mots_securite, consentement, publiee_par)
-    values (g, coalesce(v, 0) + 1, reglement, securite, mots_securite, consentement, auth.uid());
+  insert into public.chartes (gn_id, version, blocs, publiee_par) values (g, coalesce(v, 0) + 1, propres, auth.uid());
   return coalesce(v, 0) + 1;
 end;
 $$;
-revoke execute on function public.publier_charte(uuid, text, text, text, text) from public, anon;
-grant execute on function public.publier_charte(uuid, text, text, text, text) to authenticated;
+revoke execute on function public.publier_charte(uuid, jsonb) from public, anon;
+grant execute on function public.publier_charte(uuid, jsonb) to authenticated;
 
 -- La personne connectée accepte la version en cours (avant de s'inscrire, ou quand la charte change)
 create or replace function public.accepter_charte(g uuid, v int)

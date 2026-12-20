@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=60';
-import { VERSION_TEST } from './config.js?v=60';
+import { erreurMotDePasse } from './motdepasse.js?v=61';
+import { VERSION_TEST } from './config.js?v=61';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -318,8 +318,8 @@ export async function create(url, key, { r2 = '' } = {}) {
     async listVersionsCharte() {
       return check(await sb.from('chartes').select('*').eq('gn_id', G()).order('version', { ascending: false }));
     },
-    async publierCharte(d) {
-      return check(await sb.rpc('publier_charte', { g: G(), reglement: d.reglement, securite: d.securite, mots_securite: d.mots_securite, consentement: d.consentement }));
+    async publierCharte(blocs) {
+      return check(await sb.rpc('publier_charte', { g: G(), blocs }));
     },
     async accepterCharte(version, g = G()) {
       check(await sb.rpc('accepter_charte', { g, v: version }));
