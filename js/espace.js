@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=57';
+import { getApi } from './api.js?v=58';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,10 +8,10 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine,
-} from './ui.js?v=57';
-import { creerOutils } from './outils.js?v=57';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=57';
-import { creerZip } from './zip.js?v=57';
+} from './ui.js?v=58';
+import { creerOutils } from './outils.js?v=58';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=58';
+import { creerZip } from './zip.js?v=58';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -3290,7 +3290,7 @@ async function vueGns(ouvert) {
       action(e.target, async () => {
         await api.verifierMotDePasse(mdp);
         await api.supprimerGn(g.id);
-        if (g.id === gnCourant?.id) { location.hash = ''; location.reload(); return; }
+        if (g.id === gnCourant?.id) { location.hash = 'jeux'; location.reload(); return; }
         await vueGns();
       }, 'GN supprimé.');
     };
@@ -3751,7 +3751,7 @@ async function ecranChoixGn(gns) {
         </article>`;
       }).join('')}</div>` : ''}`;
   vue.querySelectorAll('[data-entrer]').forEach((b) => {
-    b.onclick = () => { api.choisirGn(b.dataset.entrer); location.hash = ''; location.reload(); };
+    b.onclick = () => { api.choisirGn(b.dataset.entrer); location.hash = 'accueil'; location.reload(); };
   });
   vue.querySelectorAll('[data-rejoindre]').forEach((b) => {
     b.onclick = () => {
@@ -3800,8 +3800,13 @@ if (gnDuLien) {
   if (g) api.choisirGn(g.id);
   history.replaceState(null, '', location.pathname + location.hash);
 }
-let gnCourant = miens.find((g) => g.id === api.gnId());
-if (!gnCourant && miens.length === 1 && !gns.some((g) => !g.mon_role && g.id === api.gnId())) {
+// Sans page précise demandée (espace.html seul, ou #jeux, #profil…), on arrive sur son accueil personnel
+// ForgeRôle, hors de tout GN : jamais directement dans le dernier GN ouvert.
+const pageDemandee = location.hash.slice(1).split('/')[0];
+const versUnGn = !!gnDuLien || (!!pageDemandee && !VUES_FORGE[pageDemandee]);
+let gnCourant = versUnGn ? miens.find((g) => g.id === api.gnId()) : null;
+if (!versUnGn) api.choisirGn(null);
+if (versUnGn && !gnCourant && miens.length === 1 && !gns.some((g) => !g.mon_role && g.id === api.gnId())) {
   gnCourant = miens[0];
   api.choisirGn(gnCourant.id);
 }
@@ -3830,7 +3835,7 @@ function dessinerEntete() {
     sel.className = 'choix-gn';
     sel.setAttribute('aria-label', 'Changer de GN');
     sel.innerHTML = `<option value="">Changer de GN…</option>${autres.map((g) => `<option value="${esc(g.id)}">${esc(g.nom)}</option>`).join('')}`;
-    sel.onchange = () => { if (!sel.value) return; api.choisirGn(sel.value); location.hash = ''; location.reload(); };
+    sel.onchange = () => { if (!sel.value) return; api.choisirGn(sel.value); location.hash = 'accueil'; location.reload(); };
     document.querySelector('.utilisateur').prepend(sel);
   }
   const b = document.createElement('a');

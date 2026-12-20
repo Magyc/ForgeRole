@@ -1,9 +1,9 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=57';
+import { getApi } from './api.js?v=58';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
-} from './ui.js?v=57';
+} from './ui.js?v=58';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -122,7 +122,7 @@ try {
       const equipeOrga = !['joueur', 'pnj'].includes(moiDansGn.mon_role);
       boutons.forEach((b) => {
         b.textContent = 'Ouvrir mon espace';
-        b.onclick = () => { api.choisirGn(ev.id); location.href = 'espace.html'; };
+        b.onclick = () => { api.choisirGn(ev.id); location.href = 'espace.html#accueil'; };
       });
       statut.textContent = equipeOrga ? 'Vous faites partie de l\'équipe.' : 'Vous êtes inscrit à ce GN.';
       document.getElementById('cta-texte').textContent = equipeOrga ? 'Votre espace orga vous attend.' : 'Votre personnage vous attend.';
