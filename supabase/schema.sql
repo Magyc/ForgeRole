@@ -1683,11 +1683,11 @@ begin
     where o.gn_id = source and o.prerequis_id is not null and n.id = (comp ->> o.id::text)::uuid;
   insert into public.taches (gn_id, titre, description, verification, ordre)
     select cible, titre, description, verification, ordre from public.taches where gn_id = source and cible_groupes is null;
-  -- dotations de matériel (lot U) : pour tous, par archétype et par compétence (pas les dotations spéciales)
+  -- dotations de matériel (lot U) : pour tous, par archétype et par compétence (ni les spéciales, ni celles des groupes, qui ne sont pas copiés)
   insert into public.dotations (gn_id, source, pour, competence_id, archetype_id, objet, quantite, note)
     select cible, d.source, d.pour, (comp ->> d.competence_id::text)::uuid, (arch ->> d.archetype_id::text)::uuid, d.objet, d.quantite, d.note
     from public.dotations d
-    where d.gn_id = copier_regles.source and d.source <> 'special'
+    where d.gn_id = copier_regles.source and d.source not in ('special', 'groupe')
       and (d.competence_id is null or comp ? d.competence_id::text)
       and (d.archetype_id is null or arch ? d.archetype_id::text);
 end;
@@ -5030,16 +5030,18 @@ end $$;
 --   base       : pour tous (pour = joueurs, pnj ou tous)
 --   competence : pour chaque joueur qui a cette compétence sur sa fiche
 --   archetype  : pour chaque joueur de cet archétype
+--   groupe     : pour chaque membre d'un groupe ou d'une faction (joueurs et PNJ, module « groupes »)
 --   special    : pour une seule personne (joueur ou PNJ)
 -- Ce que reçoit chacun est calculé dans le navigateur à partir de ces lignes et des fiches de perso.
 create table if not exists public.dotations (
   id uuid primary key default gen_random_uuid(),
   gn_id uuid not null references public.gns(id) on delete cascade,
-  source text not null check (source in ('base', 'competence', 'archetype', 'special')),
+  source text not null,
   pour text not null default 'joueurs' check (pour in ('joueurs', 'pnj', 'tous')),
   competence_id uuid references public.competences(id) on delete cascade,
   archetype_id uuid references public.archetypes(id) on delete cascade,
   user_id uuid references public.profiles(id) on delete cascade,
+  groupe_id uuid references public.groupes(id) on delete cascade,
   objet text not null check (length(btrim(objet)) between 1 and 120),
   quantite int not null default 1 check (quantite between 1 and 9999),
   note text check (length(note) <= 300),
@@ -5049,6 +5051,12 @@ create table if not exists public.dotations (
   constraint dotation_special check ((source = 'special') = (user_id is not null))
 );
 create index if not exists dotations_gn on public.dotations (gn_id);
+-- 20/12 : dotations par groupe ou faction (bases déjà créées : colonne et contraintes ajoutées ici)
+alter table public.dotations add column if not exists groupe_id uuid references public.groupes(id) on delete cascade;
+alter table public.dotations drop constraint if exists dotations_source_check;
+alter table public.dotations add constraint dotations_source_check check (source in ('base', 'competence', 'archetype', 'groupe', 'special'));
+alter table public.dotations drop constraint if exists dotation_groupe;
+alter table public.dotations add constraint dotation_groupe check ((source = 'groupe') = (groupe_id is not null));
 
 -- Matériel remis : coché à la distribution (une case par personne)
 create table if not exists public.dotations_remises (
@@ -5071,12 +5079,18 @@ begin
   if new.archetype_id is not null and not exists (select 1 from public.archetypes where id = new.archetype_id and gn_id = new.gn_id) then
     raise exception 'Archétype d''un autre GN';
   end if;
+  if new.groupe_id is not null and not exists (select 1 from public.groupes where id = new.groupe_id and gn_id = new.gn_id) then
+    raise exception 'Groupe d''un autre GN';
+  end if;
   if new.user_id is not null and not public.participe(new.gn_id, new.user_id) then
     raise exception 'Cette personne ne participe pas à ce GN';
   end if;
   new.objet := btrim(new.objet);
   new.note := nullif(btrim(coalesce(new.note, '')), '');
-  if new.source <> 'base' then
+  -- un groupe reçoit en entier (joueurs et PNJ) ; les autres sources hors « pour tous » visent les joueurs
+  if new.source = 'groupe' then
+    new.pour := 'tous';
+  elsif new.source <> 'base' then
     new.pour := 'joueurs';
   end if;
   return new;
@@ -5114,13 +5128,14 @@ create trigger retrait_dotations after delete on public.participations for each 
 
 alter table public.dotations enable row level security;
 alter table public.dotations_remises enable row level security;
--- Les orgas voient tout ; chaque inscrit voit les règles communes (base, compétences, archétypes)
--- et ses propres dotations spéciales, quand le module est activé
+-- Les orgas voient tout ; chaque inscrit voit les règles communes (base, compétences, archétypes),
+-- celles de ses groupes (un groupe secret ne se devine pas) et ses propres dotations spéciales, quand le module est activé
 drop policy if exists "dotations: lecture" on public.dotations;
 drop policy if exists "dotations: gestion" on public.dotations;
 create policy "dotations: lecture" on public.dotations for select using (
   public.is_staff(gn_id)
-  or (public.module_actif(gn_id, 'dotations') and public.is_membre(gn_id) and (source <> 'special' or user_id = auth.uid())));
+  or (public.module_actif(gn_id, 'dotations') and public.is_membre(gn_id)
+      and (source not in ('special', 'groupe') or user_id = auth.uid() or (source = 'groupe' and public.dans_groupe(groupe_id)))));
 create policy "dotations: gestion" on public.dotations for all
   using (public.a_droit(gn_id, 'dotations')) with check (public.a_droit(gn_id, 'dotations'));
 

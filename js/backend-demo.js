@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=75';
+import { erreurMotDePasse } from './motdepasse.js?v=76';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -1428,6 +1428,7 @@ export function create() {
       const db = lireDb();
       db.groupes = (db.groupes || []).filter((x) => !(x.id === gid && duGn(x)));
       db.groupe_membres = (db.groupe_membres || []).filter((m) => m.groupe_id !== gid);
+      db.dotations = (db.dotations || []).filter((x) => x.groupe_id !== gid);
       // le contenu qui ne vise plus aucun groupe reste réservé aux orgas
       ['annonces', 'documents', 'taches'].forEach((t) => (db[t] || []).forEach((x) => {
         if (duGn(x) && x.cible_groupes?.includes(gid)) x.cible_groupes = x.cible_groupes.filter((c) => c !== gid);
@@ -2618,14 +2619,17 @@ export function create() {
       exigerMembre();
       const db = lireDb();
       if (niveau() < 1 && !moduleActif(db, 'dotations')) return [];
-      return copie((db.dotations || []).filter((d) => duGn(d) && (niveau() >= 1 || d.source !== 'special' || d.user_id === moi().id)));
+      return copie((db.dotations || []).filter((d) => duGn(d) && (niveau() >= 1 || d.user_id === moi().id
+        || (d.source === 'groupe' ? dansGroupe(db, d.groupe_id) : d.source !== 'special'))));
     },
     async saveDotation({ id: did, ...d }) {
       exigerDroit('dotations');
       const db = lireDb();
       db.dotations ||= [];
       const champs = {};
-      ['source', 'pour', 'competence_id', 'archetype_id', 'user_id', 'objet', 'quantite', 'note'].forEach((k) => { if (k in d) champs[k] = d[k]; });
+      ['source', 'pour', 'competence_id', 'archetype_id', 'user_id', 'groupe_id', 'objet', 'quantite', 'note'].forEach((k) => { if (k in d) champs[k] = d[k]; });
+      if (champs.groupe_id && !(db.groupes || []).some((x) => x.id === champs.groupe_id && duGn(x))) throw new Error('Groupe d\'un autre GN');
+      if (champs.source === 'groupe') champs.pour = 'tous';
       if (!String(champs.objet ?? 'x').trim()) throw new Error('Indiquez l\'objet.');
       if (champs.user_id && !participe(champs.user_id)) throw new Error('Cette personne ne participe pas à ce GN.');
       if (champs.objet) champs.objet = champs.objet.trim();

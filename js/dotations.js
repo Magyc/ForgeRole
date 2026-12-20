@@ -1,8 +1,8 @@
 // Dotations de matériel (lot U) : ce que l'orga remet à chaque joueur ou PNJ au début du jeu.
-// Quatre sources : pour tous, par archétype, par compétence, et des dotations spéciales pour une personne.
+// Cinq sources : pour tous, par archétype, par compétence, par groupe ou faction, et des dotations spéciales pour une personne.
 // Ce que reçoit chacun est calculé à partir de ces règles et des fiches de perso : le joueur le voit
 // sur sa fiche, les orgas ont la liste à préparer (totaux) et la liste par personne pour la distribution.
-import { esc, toast, action, fmtDateCourte, badgeRole } from './ui.js?v=75';
+import { esc, toast, action, fmtDateCourte, badgeRole } from './ui.js?v=76';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
@@ -12,18 +12,32 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
     ['base', 'Pour tous', 'Le même matériel pour tout le monde (ou pour tous les PNJ).'],
     ['archetype', 'Par archétype', 'Chaque joueur de l\'archétype le reçoit.'],
     ['competence', 'Par compétence', 'Chaque joueur qui a la compétence sur sa fiche le reçoit.'],
+    ['groupe', 'Par groupe ou faction', 'Chaque membre du groupe ou de la faction le reçoit (joueurs et PNJ). Un groupe secret le reste : seuls ses membres voient ce matériel.'],
     ['special', 'Spéciale', 'Pour une seule personne (objet de scénario, accessoire prêté…).'],
   ];
   const POUR = { joueurs: 'les joueurs', pnj: 'les PNJ', tous: 'joueurs et PNJ' };
   const sansAccent = (t) => String(t ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
   const avecCompetences = () => mod('competences');
-  const sourcesActives = () => SOURCES.filter(([s]) => s !== 'competence' || avecCompetences());
+  const avecGroupes = () => mod('groupes');
+  const sourcesActives = () => SOURCES.filter(([s]) => (s !== 'competence' || avecCompetences()) && (s !== 'groupe' || avecGroupes()));
+  // Groupes et factions du GN, et qui en fait partie (un joueur ne reçoit que ses propres appartenances)
+  async function chargerGroupes() {
+    if (!avecGroupes()) return { groupes: [], membresDe: new Map() };
+    const [groupes, membres] = await Promise.all([api.listGroupes().catch(() => []), api.listGroupeMembres().catch(() => [])]);
+    const membresDe = new Map();
+    membres.forEach((m) => { if (!membresDe.has(m.user_id)) membresDe.set(m.user_id, new Set()); membresDe.get(m.user_id).add(m.groupe_id); });
+    return { groupes, membresDe };
+  }
+  const nomGroupe = (grp, id) => {
+    const g = grp?.groupes?.find((x) => x.id === id);
+    return g ? `${g.genre === 'faction' ? 'faction' : 'groupe'} ${g.nom}` : 'groupe supprimé';
+  };
 
   // ===================================================================
   //  Calcul : ce que reçoit une personne
   // ===================================================================
   // Lignes de dotation qui concernent une personne (joueur ou PNJ), avec leur origine
-  function lignesDe(personne, perso, dotations, regles) {
+  function lignesDe(personne, perso, dotations, regles, grp) {
     if (!personne || personne.liste_attente || !['joueur', 'pnj'].includes(personne.role)) return [];
     const pnj = personne.role === 'pnj';
     const comps = new Set(pnj ? [] : perso?.competences || []);
@@ -33,11 +47,12 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
       if (d.source === 'base') return d.pour === 'tous' || d.pour === (pnj ? 'pnj' : 'joueurs');
       if (d.source === 'archetype') return !pnj && !!perso?.archetype_id && d.archetype_id === perso.archetype_id;
       if (d.source === 'competence') return avecCompetences() && comps.has(d.competence_id);
+      if (d.source === 'groupe') return avecGroupes() && !!grp?.membresDe.get(personne.id)?.has(d.groupe_id);
       return d.user_id === personne.id;
     }).map((d) => ({
       ...d,
       origine: d.source === 'base' ? 'pour tous' : d.source === 'archetype' ? `archétype ${nomArch(d.archetype_id)}`
-        : d.source === 'competence' ? `compétence ${nomComp(d.competence_id)}` : 'spécial',
+        : d.source === 'competence' ? `compétence ${nomComp(d.competence_id)}` : d.source === 'groupe' ? nomGroupe(grp, d.groupe_id) : 'spécial',
     }));
   }
   // Même objet venant de plusieurs sources : une seule ligne, quantités additionnées
@@ -53,7 +68,7 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
     });
     return [...m.values()].sort((a, b) => a.objet.localeCompare(b.objet, 'fr'));
   }
-  const materielDe = (personne, perso, dotations, regles) => regrouper(lignesDe(personne, perso, dotations, regles));
+  const materielDe = (personne, perso, dotations, regles, grp) => regrouper(lignesDe(personne, perso, dotations, regles, grp));
   const texteOrigines = (o) => o.origines.map((x) => `${x.libelle}${o.origines.length > 1 ? ` ×${x.quantite}` : ''}`).join(', ');
   // la fiche n'est pas encore validée : ce qui vient des compétences et de l'archétype peut encore changer
   const provisoire = (perso, materiel) => perso?.statut !== 'valide' && materiel.some((o) => o.origines.some((x) => x.source === 'competence' || x.source === 'archetype'));
@@ -67,17 +82,17 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
 
   // Tout ce qu'il faut pour les vues des orgas
   async function chargerOrga() {
-    const [dotations, profils, persos, regles, remises] = await Promise.all([
-      api.listDotations(), api.listProfiles(), api.listPersonnages(), ctx.regles(), api.listRemisesDotations().catch(() => []),
+    const [dotations, profils, persos, regles, remises, grp] = await Promise.all([
+      api.listDotations(), api.listProfiles(), api.listPersonnages(), ctx.regles(), api.listRemisesDotations().catch(() => []), chargerGroupes(),
     ]);
     const persoDe = new Map(persos.map((p) => [p.joueur_id, p]));
     const remiseDe = new Map(remises.map((r) => [r.user_id, r]));
     const gens = profils.filter((p) => ['joueur', 'pnj'].includes(p.role) && !p.liste_attente).map((p) => {
       const perso = persoDe.get(p.id) || null;
-      const materiel = materielDe(p, perso, dotations, regles);
+      const materiel = materielDe(p, perso, dotations, regles, grp);
       return { p, perso, materiel, remise: remiseDe.get(p.id) || null, nom: perso?.nom || '', joueur: nomDe(p) };
     }).sort((a, b) => (a.p.role === b.p.role ? 0 : a.p.role === 'joueur' ? -1 : 1) || (a.nom || a.joueur).localeCompare(b.nom || b.joueur, 'fr'));
-    return { dotations, profils, persos, regles, gens, ev: gn() };
+    return { dotations, profils, persos, regles, grp, gens, ev: gn() };
   }
 
   // Totaux à préparer : par objet, avec le détail par origine
@@ -125,10 +140,11 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
 
   // ----- Ce qu'on donne : les règles de dotation -----
   function ongletRegles(zone, D, pourQui) {
-    const { dotations, regles, gens } = D;
+    const { dotations, regles, gens, grp } = D;
     const gerer = aDroit('dotations');
     const personnes = gens.map((g) => [g.p.id, `${nomPersonne(g)}${g.p.role === 'pnj' ? ' · PNJ' : ''}`]);
     const nbArch = (id) => gens.filter((g) => g.p.role === 'joueur' && g.perso?.archetype_id === id).length;
+    const nbGroupe = (id) => gens.filter((g) => grp.membresDe.get(g.p.id)?.has(id)).length;
     const nbComp = (id) => gens.filter((g) => g.p.role === 'joueur' && (g.perso?.competences || []).includes(id)).length;
     const opts = (liste, sel) => liste.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
     const ligneHtml = (d) => `<li data-id="${esc(d.id)}"><span class="materiel-qte">${d.quantite} ×</span> <strong>${esc(d.objet)}</strong>
@@ -150,6 +166,8 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
       base: liste(dotations.filter((d) => d.source === 'base')),
       archetype: parCle('archetype', 'archetype_id', nomArch, (id) => pluriel(nbArch(id), 'joueur')),
       competence: parCle('competence', 'competence_id', nomComp, (id) => `${pluriel(nbComp(id), 'joueur')} l'${nbComp(id) > 1 ? 'ont' : 'a'}`),
+      groupe: parCle('groupe', 'groupe_id', (id) => { const n = nomGroupe(grp, id); return n.charAt(0).toUpperCase() + n.slice(1); },
+        (id) => `${pluriel(nbGroupe(id), 'membre')}${grp.groupes.find((x) => x.id === id)?.secret ? ' · secret' : ''}`),
       special: parCle('special', 'user_id', (id) => personnes.find(([p]) => p === id)?.[1] || 'Personne partie', () => ''),
     };
     zone.innerHTML = `
@@ -171,6 +189,9 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
           <div class="champ" data-pour="competence"><label for="dt-comp">Compétence</label>
             ${regles.comps.length ? `<select id="dt-comp" name="competence_id">${opts(regles.comps.map((c) => [c.id, c.nom + (c.archetype_id ? ` (${nomArch(c.archetype_id)})` : '')]))}</select>`
     : '<p class="aide">Aucune compétence : créez-les dans <a href="#competences">Compétences</a>.</p>'}</div>
+          <div class="champ" data-pour="groupe"><label for="dt-groupe">Groupe ou faction</label>
+            ${grp.groupes.length ? `<select id="dt-groupe" name="groupe_id">${opts(grp.groupes.map((g) => [g.id, `${g.nom} (${g.genre === 'faction' ? 'faction' : 'groupe'}${g.secret ? ', secret' : ''})`]))}</select>`
+    : '<p class="aide">Aucun groupe : créez-les dans <a href="#groupes">Groupes et factions</a>.</p>'}</div>
           <div class="champ" data-pour="special"><label for="dt-qui">Personne</label>
             ${personnes.length ? `<select id="dt-qui" name="user_id">${opts(personnes, pourQui)}</select>` : '<p class="aide">Personne n\'a encore de place dans ce GN.</p>'}</div>
           <div class="champ pleine"><label for="dt-note">Note (facultatif, visible de la personne)</label>
@@ -186,7 +207,8 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
         <h2>${esc(titre)}</h2><p class="aide">${esc(aide)}</p>
         ${sections[s] || '<p class="vide">Rien pour l\'instant.</p>'}
       </section>`).join('')}
-      ${!avecCompetences() && dotations.some((d) => d.source === 'competence') ? '<p class="encart encart-discret">Le module Compétences est désactivé : les dotations par compétence ne sont pas distribuées.</p>' : ''}`;
+      ${!avecCompetences() && dotations.some((d) => d.source === 'competence') ? '<p class="encart encart-discret">Le module Compétences est désactivé : les dotations par compétence ne sont pas distribuées.</p>' : ''}
+      ${!avecGroupes() && dotations.some((d) => d.source === 'groupe') ? '<p class="encart encart-discret">Le module Groupes et factions est désactivé : les dotations par groupe ne sont pas distribuées.</p>' : ''}`;
 
     zone.querySelectorAll('[data-retirer]').forEach((b) => {
       b.onclick = () => {
@@ -216,6 +238,7 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
         if (d.archetype_id && form.archetype_id) form.archetype_id.value = d.archetype_id;
         if (d.competence_id && form.competence_id) form.competence_id.value = d.competence_id;
         if (d.user_id && form.user_id) form.user_id.value = d.user_id;
+        if (d.groupe_id && form.groupe_id) form.groupe_id.value = d.groupe_id;
       }
       document.getElementById('dt-titre').textContent = d ? 'Modifier la dotation' : 'Ajouter une dotation';
       document.getElementById('dt-valider').textContent = d ? 'Enregistrer' : 'Ajouter';
@@ -240,10 +263,11 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
         archetype_id: s === 'archetype' ? form.archetype_id?.value || null : null,
         competence_id: s === 'competence' ? form.competence_id?.value || null : null,
         user_id: s === 'special' ? form.user_id?.value || null : null,
+        groupe_id: s === 'groupe' ? form.groupe_id?.value || null : null,
       };
       action(e.submitter, async () => {
         if (!d.objet) throw new Error('Indiquez l\'objet.');
-        if ((s === 'archetype' && !d.archetype_id) || (s === 'competence' && !d.competence_id) || (s === 'special' && !d.user_id)) {
+        if ((s === 'archetype' && !d.archetype_id) || (s === 'competence' && !d.competence_id) || (s === 'special' && !d.user_id) || (s === 'groupe' && !d.groupe_id)) {
           throw new Error('Choisissez à qui va cette dotation.');
         }
         await api.saveDotation(d);
@@ -364,12 +388,12 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
     if (!mod('dotations')) return '';
     const p = moi();
     if (!['joueur', 'pnj'].includes(p.role) || p.liste_attente) return '';
-    const [dotations, regles, remises] = await Promise.all([api.listDotations(), ctx.regles(), api.listRemisesDotations().catch(() => [])]);
-    const materiel = materielDe(p, perso, dotations, regles);
+    const [dotations, regles, remises, grp] = await Promise.all([api.listDotations(), ctx.regles(), api.listRemisesDotations().catch(() => []), chargerGroupes()]);
+    const materiel = materielDe(p, perso, dotations, regles, grp);
     const remise = remises.find((r) => r.user_id === p.id);
     return `<section class="carte" id="mon-materiel">
       <h2>Mon matériel ${remise ? '<span class="badge badge-valide">Remis ✔</span>' : ''}</h2>
-      <p class="aide">Ce que l'orga vous remettra au début du jeu${p.role === 'joueur' ? ', selon votre archétype et vos compétences' : ''}.${remise ? ` Noté remis le ${esc(fmtDateCourte(remise.remis_le))}.` : ''}</p>
+      <p class="aide">Ce que l'orga vous remettra au début du jeu${p.role === 'joueur' ? ', selon votre archétype, vos compétences et vos groupes' : ''}.${remise ? ` Noté remis le ${esc(fmtDateCourte(remise.remis_le))}.` : ''}</p>
       ${materiel.length ? listeMaterielHtml(materiel) : '<p class="vide">Rien de prévu pour l\'instant.</p>'}
       ${provisoire(perso, materiel) ? '<p class="aide">Tant que votre fiche n\'est pas validée, cette liste peut encore changer.</p>' : ''}
     </section>`;
@@ -378,8 +402,8 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
   // Côté orgas, sur la fiche d'un joueur ou d'un PNJ
   async function materielCarteHtml(personne, perso) {
     if (!mod('dotations') || !['joueur', 'pnj'].includes(personne?.role)) return '';
-    const [dotations, regles, remises] = await Promise.all([api.listDotations(), ctx.regles(), api.listRemisesDotations().catch(() => [])]);
-    const materiel = materielDe(personne, perso, dotations, regles);
+    const [dotations, regles, remises, grp] = await Promise.all([api.listDotations(), ctx.regles(), api.listRemisesDotations().catch(() => []), chargerGroupes()]);
+    const materiel = materielDe(personne, perso, dotations, regles, grp);
     const remise = remises.find((r) => r.user_id === personne.id);
     return `<section class="carte">
       <h2>Matériel ${remise ? '<span class="badge badge-valide">Remis ✔</span>' : ''}</h2>
@@ -392,9 +416,9 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
   // Pour l'export PDF des fiches : matériel de chaque joueur (null si le module est coupé)
   async function materielPourFiches(personnes, persos) {
     if (!mod('dotations')) return null;
-    const [dotations, regles] = await Promise.all([api.listDotations(), ctx.regles()]);
+    const [dotations, regles, grp] = await Promise.all([api.listDotations(), ctx.regles(), chargerGroupes()]);
     const persoDe = new Map(persos.map((x) => [x.joueur_id, x]));
-    return new Map(personnes.map((p) => [p.id, materielDe(p, persoDe.get(p.id), dotations, regles)]));
+    return new Map(personnes.map((p) => [p.id, materielDe(p, persoDe.get(p.id), dotations, regles, grp)]));
   }
   const materielImpressionHtml = (materiel) => (materiel?.length
     ? `<h2>Matériel remis par l'orga</h2><ul>${materiel.map((o) => `<li>${o.quantite} × <strong>${esc(o.objet)}</strong>${o.notes.length ? ` · <em>${o.notes.map(esc).join(' · ')}</em>` : ''}</li>`).join('')}</ul>` : '');

@@ -371,3 +371,27 @@ begin
   end if;
 end;
 $$;
+
+-- 11. Dotations par groupe ou faction (20/12) : la Domesticité et la Loge du Corbeau (secrète) ont leur matériel,
+--     ajouté une seule fois.
+do $$
+declare
+  v uuid := (select id from public.gns where slug = 'ombres-de-valmont');
+  dom uuid; loge uuid;
+begin
+  if v is null or exists (select 1 from public.dotations where gn_id = v and source = 'groupe') then
+    return;
+  end if;
+  select id into dom from public.groupes where gn_id = v and nom = 'Domesticité';
+  select id into loge from public.groupes where gn_id = v and nom = 'La Loge du Corbeau';
+  if dom is not null then
+    insert into public.dotations (gn_id, source, groupe_id, objet, quantite, note) values
+      (v, 'groupe', dom, 'Trousseau de clés du manoir', 1, 'Prêté : à rendre');
+  end if;
+  if loge is not null then
+    insert into public.dotations (gn_id, source, groupe_id, objet, quantite, note) values
+      (v, 'groupe', loge, 'Masque de corbeau', 1, null),
+      (v, 'groupe', loge, 'Bougie', 1, 'Pour les réunions de la Loge');
+  end if;
+end;
+$$;

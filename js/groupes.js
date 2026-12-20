@@ -2,7 +2,7 @@
 // et des factions (camp, clan, guilde…), y placent joueurs et PNJ, puis réservent
 // des annonces, des documents et des tâches à un ou plusieurs groupes.
 // À ne pas confondre avec les « groupes d'amis » de l'inscription (tablées, lot O).
-import { esc, toast, action, texteEnParagraphes, lireFormulaire, boutonsFichierHtml, brancherBoutonsFichier } from './ui.js?v=75';
+import { esc, toast, action, texteEnParagraphes, lireFormulaire, boutonsFichierHtml, brancherBoutonsFichier } from './ui.js?v=76';
 
 export const GENRES_GROUPE = { groupe: 'Groupe', faction: 'Faction' };
 const COULEUR_DEFAUT = '#8a9ba8';
@@ -163,7 +163,7 @@ export function creerGroupes(ctx) {
     vue.querySelectorAll('[data-suppr]').forEach((b) => {
       b.onclick = () => {
         const g = groupes.find((x) => x.id === b.dataset.suppr);
-        if (!confirm(`Supprimer « ${g.nom} » ? Ses membres restent inscrits au GN. Les annonces, documents et tâches réservés à ce seul groupe ne seront plus visibles que des orgas.`)) return;
+        if (!confirm(`Supprimer « ${g.nom} » ? Ses membres restent inscrits au GN. Les annonces, documents et tâches réservés à ce seul groupe ne seront plus visibles que des orgas. Son matériel (dotations) est retiré.`)) return;
         action(b, async () => { await api.deleteGroupe(g.id); await vueGroupes(); }, 'Groupe supprimé.');
       };
     });
