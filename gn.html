@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GN · ForgeRôle</title>
-  <link rel="stylesheet" href="css/style.css?v=61">
+  <link rel="stylesheet" href="css/style.css?v=62">
 </head>
 <body>
   <header class="entete">
@@ -15,6 +15,7 @@
       <a href="#infos">Infos pratiques</a>
       <a href="#equipe">L'équipe</a>
       <a href="#documents">Documents</a>
+      <a href="#faq">FAQ</a>
       <a class="bouton bouton-petit" href="espace.html" id="lien-espace">Se connecter</a>
     </nav>
   </header>
@@ -29,6 +30,7 @@
       <div class="zone-inscription">
         <button type="button" class="bouton" id="btn-inscription" hidden>S'inscrire</button>
         <p class="hero-places" id="hero-statut"></p>
+        <p class="encart hero-invitation" id="hero-invitation" hidden></p>
       </div>
     </div>
   </section>
@@ -69,6 +71,13 @@
       <ul id="liste-documents" class="liste-fichiers"></ul>
     </section>
 
+    <!-- lot O : questions fréquentes -->
+    <section id="faq" class="bloc" hidden>
+      <h2>Questions fréquentes</h2>
+      <div class="faq" id="liste-faq"></div>
+      <p class="aide">Une autre question ? Une fois inscrit, posez-la aux orgas depuis votre espace, ou passez par le <a href="contact.html">formulaire de contact</a>.</p>
+    </section>
+
     <!-- lot N : charte et référents bien-être -->
     <section class="bloc" id="securite" hidden>
       <h2>Sécurité et bien-être</h2>
@@ -93,6 +102,6 @@
 
   <footer class="pied"><a href="index.html">ForgeRôle</a> · <a href="calendrier.html">Calendrier des GN</a> · <a href="partenaires.html">Partenaires</a> · <a href="contact.html">Contact</a> · <a href="espace.html">Espace joueurs et orgas</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/site.js?v=61"></script>
+  <script type="module" src="js/site.js?v=62"></script>
 </body>
 </html>

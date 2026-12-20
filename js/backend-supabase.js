@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=61';
-import { VERSION_TEST } from './config.js?v=61';
+import { erreurMotDePasse } from './motdepasse.js?v=62';
+import { VERSION_TEST } from './config.js?v=62';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -280,12 +280,16 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     // Inscription comme joueur ou PNJ (code : GN sur invitation).
     // Renvoie { liste_attente } : vrai s'il n'y avait plus de place
-    async rejoindreGn(id, { role = 'joueur', code = null, charte = null, droit_image = null } = {}) {
+    // lot O : invitation = jeton du lien personnel reçu après un import ; groupe = lien d'un groupe d'amis à rejoindre
+    async rejoindreGn(id, { role = 'joueur', code = null, charte = null, droit_image = null, invitation = null, groupe = null } = {}) {
       // lot N : la charte du GN est acceptée juste avant l'inscription
       if (charte) check(await sb.rpc('accepter_charte', { g: id, v: charte }));
-      const attente = check(await sb.rpc('rejoindre_gn', { g: id, r: role, code_saisi: code }));
+      const attente = check(await sb.rpc('rejoindre_gn', { g: id, r: role, code_saisi: code, invitation }));
       if (droit_image) check(await sb.rpc('regler_droit_image', { g: id, c: droit_image }));
-      return { liste_attente: !!attente };
+      // le groupe d'amis ne doit pas faire échouer une inscription réussie
+      let erreurGroupe = null;
+      if (groupe) await sb.rpc('rejoindre_tablee', { j: groupe }).then(({ error }) => { erreurGroupe = error ? traduire(error.message) : null; });
+      return { liste_attente: !!attente, erreurGroupe };
     },
     // Code d'invitation du GN courant (ORGA+ seulement)
     async getCodeInvitation() {
@@ -309,6 +313,68 @@ export async function create(url, key, { r2 = '' } = {}) {
     // Nombre de joueurs inscrits (hors liste d'attente), lisible par tous
     async nbJoueurs(g, role = 'joueur') {
       return check(await sb.rpc('nb_joueurs', { g, r: role }));
+    },
+
+    // ----- Lot O : groupes d'amis, FAQ, import de joueurs -----
+    async maTablee(g = G()) {
+      return check(await sb.rpc('ma_tablee', { g })) || null;
+    },
+    async creerTablee(nom) {
+      return check(await sb.rpc('creer_tablee', { g: G(), nom }));
+    },
+    async rejoindreTablee(jeton) {
+      check(await sb.rpc('rejoindre_tablee', { j: jeton }));
+    },
+    async quitterTablee() {
+      check(await sb.rpc('quitter_tablee', { g: G() }));
+    },
+    async modifierTablee({ nom = null, nouveauLien = false } = {}) {
+      return check(await sb.rpc('modifier_tablee', { g: G(), nom, nouveau_lien: nouveauLien }));
+    },
+    // ce que montre un lien de groupe (même sans être connecté)
+    async tableeInvitation(jeton) {
+      return check(await sb.rpc('tablee_invitation', { j: jeton }))[0] || null;
+    },
+    async tableesGn() {
+      return check(await sb.rpc('tablees_gn', { g: G() }));
+    },
+    async saveNoteTablee(id, note) {
+      check(await sb.from('tablees').update({ note_orga: note || null }).eq('id', id));
+    },
+    async renommerTablee(id, nom) {
+      check(await sb.from('tablees').update({ nom }).eq('id', id));
+    },
+    async retirerDeTablee(userId) {
+      check(await sb.from('tablee_membres').delete().eq('gn_id', G()).eq('user_id', userId));
+    },
+    async supprimerTablee(id) {
+      check(await sb.from('tablees').delete().eq('id', id));
+    },
+    async listFaq(g = G()) {
+      return check(await sb.from('faq').select('*').eq('gn_id', g).order('ordre').order('created_at'));
+    },
+    async saveFaq(d) {
+      const ligne = { question: d.question, reponse: d.reponse || '', rubrique: d.rubrique || null, ordre: d.ordre ?? 0, updated_at: new Date().toISOString() };
+      if (d.id) check(await sb.from('faq').update(ligne).eq('id', d.id));
+      else check(await sb.from('faq').insert({ ...ligne, gn_id: G() }));
+    },
+    async deleteFaq(id) {
+      check(await sb.from('faq').delete().eq('id', id));
+    },
+    async importerJoueurs(lignes, valider = false) {
+      return check(await sb.rpc('importer_joueurs', { g: G(), lignes, valider }));
+    },
+    async listInvitations() {
+      return check(await sb.from('invitations_gn').select('*').eq('gn_id', G()).order('created_at', { ascending: false }));
+    },
+    async relancerInvitations(une = null) {
+      return check(await sb.rpc('relancer_invitations', { g: G(), une }));
+    },
+    async supprimerInvitation(id) {
+      check(await sb.from('invitations_gn').delete().eq('id', id));
+    },
+    async invitationGn(jeton) {
+      return check(await sb.rpc('invitation_gn', { j: jeton }))[0] || null;
     },
     // ----- Lot N : charte du GN, référents bien-être, signalements confidentiels -----
     // Version en cours de la charte d'un GN (null s'il n'en a pas)

@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=61';
+import { getApi } from './api.js?v=62';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,11 +8,12 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=61';
-import { creerOutils } from './outils.js?v=61';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=61';
-import { creerZip } from './zip.js?v=61';
-import { creerSecurite } from './securite.js?v=61';
+} from './ui.js?v=62';
+import { creerOutils } from './outils.js?v=62';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=62';
+import { creerZip } from './zip.js?v=62';
+import { creerSecurite } from './securite.js?v=62';
+import { creerInscriptions } from './inscriptions.js?v=62';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -60,6 +61,8 @@ const securite = creerSecurite({ api, vue, moi, estMj, estMjPlus, gn: () => gnCo
 let nbSignalementsNouveaux = 0; // à côté de « Signalements » dans le menu des référents
 let referentBienetre = false; // je suis référent bien-être du GN ouvert (je peux aussi rédiger la charte)
 let traiteBienetre = false; // je lis les signalements du GN ouvert (référent bien-être, ou ORGA+ sans référent)
+// Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
+const inscriptions = creerInscriptions({ api, vue, moi, estMj, estMjPlus, aDroit, mod: (m) => mod(m), gn: () => gnCourant });
 
 // ---------------------------------------------------------------------
 //  Menu et navigation (#accueil, #profil, ...)
@@ -99,6 +102,8 @@ const MENU_MJ = [
     ['joueurs', 'Joueurs', 1],
     ['pnjs', 'PNJ', 1],
     ['attente', 'Liste d\'attente', 2],
+    ['groupes-amis', 'Groupes d\'amis', 1],
+    ['import', 'Importer des joueurs', 2],
     ['questions-orga', 'Questions des joueurs', 2],
     ['bienetre', 'Signalements bien-être', 0],
     ['paiements', 'Paiements', 2],
@@ -108,6 +113,7 @@ const MENU_MJ = [
   ['Communication', [
     ['annonces', 'Annonces', 1],
     ['taches', 'Tâches des joueurs', 2],
+    ['faq', 'FAQ', 2],
     ['documents', 'Documents publics', 1],
     ['securite', 'Sécurité et bien-être', 1],
   ]],
@@ -160,7 +166,11 @@ const VUES = {
   'ma-fiche-pnj': vueMaFichePnj,
   journal: vueJournal,
   cloture: vueCloture,
-  questions: (id) => vueMesDemandes(id, { gn: gnCourant.id }),
+  // lot O : la FAQ du GN en haut de la liste de ses questions
+  questions: async (id) => { await vueMesDemandes(id, { gn: gnCourant.id }); if (!id) await inscriptions.encartFaq(); },
+  'groupes-amis': inscriptions.vueGroupesAmis,
+  import: inscriptions.vueImport,
+  faq: inscriptions.vueFaq,
   'questions-orga': (id) => vueDemandes(id, { gn: gnCourant.id }),
   securite: securite.vueSecurite,
   bienetre: securite.vueBienetre,
@@ -171,12 +181,13 @@ const MODULE_VUE = {
   attente: 'attente', competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj',
   liens: 'liens', paiements: 'paiements', logistique: 'logistique', trombi: 'trombi', retour: 'retours', retours: 'retours', souvenir: 'souvenir',
   securite: 'securite', bienetre: 'securite', charte: 'securite',
+  'groupes-amis': 'tablees', faq: 'faq',
 };
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
-const DROIT_VUE = { attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements' };
+const DROIT_VUE = { attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements', import: 'inscriptions', faq: 'questions' };
 const accesVue = (cle, n = NIVEAU_VUE[cle] || 0) => (cle === 'charte' && referentBienetre) || niveau() >= n || (estMj() && DROIT_VUE[cle] && aDroit(DROIT_VUE[cle]));
-const NIVEAU_VUE = { paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
+const NIVEAU_VUE = { 'groupes-amis': 1, import: 2, faq: 2, paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
 // Pages de la plateforme, hors de tout GN : [vue, libellé, réservé au super admin], par blocs titrés
 const MENU_FORGE = [
   ['Mon compte', [
@@ -2246,6 +2257,7 @@ const TABLES_JOURNAL = {
   participations: 'Inscription', personnages: 'Fiche perso', bg_fichiers: 'BG', secrets_mj: 'Fiche secrète ORGA', referents: 'ORGA référent',
   annonces: 'Annonce', documents: 'Document public', mj_fichiers: 'Espace ORGA', competences: 'Compétence', archetypes: 'Archétype',
   taches: 'Tâche', equipe: 'Équipe orga', gns: 'Réglages du GN', fiches_pnj: 'Fiche PNJ',
+  faq: 'FAQ', tablees: 'Groupe d\'amis', invitations_gn: 'Invitation (import)',
 };
 const OPERATIONS_JOURNAL = { INSERT: 'Ajout', UPDATE: 'Modification', DELETE: 'Suppression' };
 const CHAMPS_JOURNAL = {
@@ -2462,6 +2474,7 @@ async function vueInscription() {
       ${p.droit_image_le ? `<p class="aide">Choix enregistré le ${esc(fmtDateCourte(p.droit_image_le))}. Si une photo publiée ne respecte pas votre choix, signalez-la sur la page souvenir du GN : elle est masquée tout de suite.</p>` : ''}
       <div class="actions"><button class="bouton" type="submit">Enregistrer mon choix</button></div>
     </form>` : ''}
+    ${mod('tablees') ? '<!-- lot O --><section class="carte" id="mon-groupe"></section>' : ''}
     <form id="form-inscription" class="formulaire carte">
       <h2>Remarques pour l'orga de ce GN</h2>
       <div class="champ"><label for="i-rem">Covoiturage, contraintes, envies de jeu, personnes avec qui vous venez…</label>
@@ -2473,6 +2486,7 @@ async function vueInscription() {
       <p class="aide">Vous ne serez plus inscrit à ${esc(gnCourant.nom)}. Votre profil et vos autres GN ne changent pas.</p>
       <button type="button" class="bouton bouton-danger" id="quitter">Quitter ${esc(gnCourant.nom)}</button>
     </section>`;
+  if (mod('tablees')) await inscriptions.monGroupe(document.getElementById('mon-groupe'));
   const form = document.getElementById('form-inscription');
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -3822,8 +3836,15 @@ if (brutInscrire) {
   try {
     const deja = (await api.listGns()).find((g) => g.id === aInscrire);
     if (deja && !deja.inscrit && deja.statut === 'publie') {
-      const r = await api.rejoindreGn(aInscrire, { role: demande.role || 'joueur', code: demande.code || null, charte: demande.charte || null, droit_image: demande.droit_image || null });
-      toast(r?.liste_attente ? `Inscription à ${deja.nom} enregistrée en liste d'attente.` : `Vous êtes inscrit à ${deja.nom} ! Un ORGA+ validera votre inscription.`);
+      const r = await api.rejoindreGn(aInscrire, { role: demande.role || 'joueur', code: demande.code || null, charte: demande.charte || null, droit_image: demande.droit_image || null,
+        invitation: demande.invitation || null, groupe: demande.groupe || null });
+      toast(r?.liste_attente ? `Inscription à ${deja.nom} enregistrée en liste d'attente.` : `Vous êtes inscrit à ${deja.nom} !${demande.invitation ? '' : ' Un ORGA+ validera votre inscription.'}`);
+      if (r?.erreurGroupe) toast(`Groupe d'amis : ${r.erreurGroupe}`, 'erreur');
+      location.hash = 'inscription';
+    } else if (deja?.inscrit && demande.groupe) {
+      // déjà inscrit : il ne reste qu'à rejoindre le groupe d'amis du lien
+      await api.rejoindreTablee(demande.groupe);
+      toast('Vous avez rejoint le groupe d\'amis.');
       location.hash = 'inscription';
     }
     if (deja) api.choisirGn(aInscrire);

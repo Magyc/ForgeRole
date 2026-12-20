@@ -804,3 +804,20 @@ span.vitrine-logo { font-size: 3rem; }
 .bloc-charte legend { color: var(--texte-doux); font-size: .85rem; padding: 0 .3rem; }
 .actions-bloc { display: flex; gap: 1rem; flex-wrap: wrap; margin: .2rem 0 .4rem; }
 .actions-bloc button[disabled] { opacity: .4; cursor: default; }
+
+/* ---------- Lot O : groupes d'amis, FAQ, import de joueurs ---------- */
+.hero-invitation { max-width: 40rem; margin: 1rem auto 0; text-align: left; }
+.hero-invitation .bouton { margin-left: .4rem; }
+.faq-rubrique { margin: 1.4rem 0 .4rem; font-size: 1.05rem; }
+.faq-question { border-bottom: 1px solid var(--bordure); padding: .55rem 0; }
+.faq-question summary { cursor: pointer; font-weight: 600; }
+.faq-question[open] summary { margin-bottom: .4rem; }
+.faq-question .texte > :last-child { margin-bottom: 0; }
+.membres-groupe { list-style: none; padding: 0; margin: .4rem 0 1rem; display: flex; flex-wrap: wrap; gap: .4rem .9rem; }
+.groupe-amis .membres-groupe { display: block; }
+.groupe-amis .membres-groupe li { padding: .15rem 0; }
+.grille-groupes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.grille-groupes .carte { margin: 0; }
+.lien-copie { display: flex; gap: .4rem; align-items: center; }
+.lien-copie input { flex: 1; min-width: 0; }
+.ligne-ignoree td { opacity: .55; }

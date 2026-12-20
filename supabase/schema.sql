@@ -415,6 +415,14 @@ begin
     -- plus de place : liste d'attente (joueurs et PNJ comptés séparément)
     places := case new.role when 'pnj' then g.places_pnj else g.places_max end;
     new.liste_attente := places is not null and public.nb_joueurs(new.gn_id, new.role) >= places;
+    -- lot O : invité par l'orga (import) : sa place est gardée, et l'inscription validée si l'orga l'a choisi
+    if coalesce(current_setting('forge.invitation', true), '') = new.gn_id::text then
+      new.liste_attente := false;
+      if coalesce(current_setting('forge.invitation_valide_par', true), '') <> '' then
+        new.inscription_valide_le := now();
+        new.inscription_valide_par := nullif(current_setting('forge.invitation_valide_par', true), 'oui')::uuid;
+      end if;
+    end if;
     -- module « liste d'attente » désactivé : un GN complet refuse les inscriptions
     if new.liste_attente and g.modules ->> 'attente' = 'false' then
       raise exception 'Ce GN est complet : les inscriptions sont fermées';
@@ -1064,17 +1072,38 @@ drop policy if exists "codes: ORGA+" on public.gn_codes;
 create policy "codes: ORGA+" on public.gn_codes
   for all using (public.is_mjplus(gn_id)) with check (public.is_mjplus(gn_id));
 
--- Inscription de la personne connectée, comme joueur ou PNJ, avec le code si le GN est sur invitation
-create or replace function public.rejoindre_gn(g uuid, r text default 'joueur', code_saisi text default null)
+-- Inscription de la personne connectée, comme joueur ou PNJ, avec le code si le GN est sur invitation.
+-- invitation (lot O) : jeton du lien personnel reçu après un import de l'orga (vaut code, garde la place,
+-- impose le rôle prévu et peut valider l'inscription d'office)
+drop function if exists public.rejoindre_gn(uuid, text, text);
+create or replace function public.rejoindre_gn(g uuid, r text default 'joueur', code_saisi text default null, invitation uuid default null)
 returns boolean
 language plpgsql security definer set search_path = public
 as $$
 declare
   attente boolean;
   naissance date;
+  -- invitation (la table est créée plus bas dans ce fichier : pas de type ligne ici)
+  inv_id uuid;
+  inv_role text;
+  inv_valider boolean;
+  inv_par uuid;
+  inv_le timestamptz;
+  inv_utilisee_par uuid;
 begin
   if auth.uid() is null then
     raise exception 'Connectez-vous d''abord';
+  end if;
+  if invitation is not null then
+    execute 'select id, role, valider, invite_par, utilisee_le, utilisee_par from public.invitations_gn where jeton = $1 and gn_id = $2'
+      into inv_id, inv_role, inv_valider, inv_par, inv_le, inv_utilisee_par using invitation, g;
+    if inv_id is null then
+      raise exception 'Ce lien d''invitation n''est plus valable : demandez-en un nouveau à l''orga';
+    end if;
+    if inv_le is not null and inv_utilisee_par is distinct from auth.uid() then
+      raise exception 'Ce lien d''invitation a déjà servi';
+    end if;
+    r := inv_role;
   end if;
   if r not in ('joueur', 'pnj') then
     raise exception 'Rôle invalide';
@@ -1093,7 +1122,7 @@ begin
       raise exception 'Ce GN est réservé aux personnes d''au moins % ans le jour du jeu', (select age_min from public.gns where id = g);
     end if;
   end if;
-  if exists (select 1 from public.gns where id = g and inscription_mode = 'invitation') then
+  if exists (select 1 from public.gns where id = g and inscription_mode = 'invitation') and inv_id is null then
     if not exists (select 1 from public.gn_codes c where c.gn_id = g and lower(trim(c.code)) = lower(trim(coalesce(code_saisi, '')))) then
       raise exception 'Code d''invitation incorrect';
     end if;
@@ -1106,16 +1135,26 @@ begin
     raise exception 'Lisez et acceptez la charte du GN avant de vous inscrire';
   end if;
   perform set_config('forge.rejoindre', auth.uid()::text, true);
+  if inv_id is not null then
+    perform set_config('forge.code_ok', g::text, true);
+    perform set_config('forge.invitation', g::text, true);
+    perform set_config('forge.invitation_valide_par', case when inv_valider then coalesce(inv_par::text, 'oui') else '' end, true);
+  end if;
   insert into public.participations (gn_id, user_id, role) values (g, auth.uid(), r)
     on conflict (gn_id, user_id) do nothing;
+  if inv_id is not null then
+    execute 'update public.invitations_gn set utilisee_par = $1, utilisee_le = coalesce(utilisee_le, now()) where id = $2' using auth.uid(), inv_id;
+  end if;
   perform set_config('forge.rejoindre', '', true);
   perform set_config('forge.code_ok', '', true);
+  perform set_config('forge.invitation', '', true);
+  perform set_config('forge.invitation_valide_par', '', true);
   select liste_attente into attente from public.participations where gn_id = g and user_id = auth.uid();
   return attente;
 end;
 $$;
-revoke execute on function public.rejoindre_gn(uuid, text, text) from public, anon;
-grant execute on function public.rejoindre_gn(uuid, text, text) to authenticated;
+revoke execute on function public.rejoindre_gn(uuid, text, text, uuid) from public, anon;
+grant execute on function public.rejoindre_gn(uuid, text, text, uuid) to authenticated;
 
 -- ---------- Index : chaque page lit les données d'un seul GN ----------
 create index if not exists annonces_gn on public.annonces(gn_id, created_at desc);
@@ -1530,7 +1569,9 @@ begin
   return public.nettoyage_comptes_inactifs() || jsonb_build_object('profils_nettoyes', n, 'rappels_taches', public.rappels_echeances(),
     'alerte_stockage', public.alerte_stockage())
     -- lot N : signalements bien-être
-    || jsonb_build_object('signalements_effaces', public.nettoyage_signalements());
+    || jsonb_build_object('signalements_effaces', public.nettoyage_signalements())
+    -- lot O : invitations des imports de joueurs
+    || jsonb_build_object('invitations_effacees', public.nettoyage_invitations());
 end;
 $$;
 revoke execute on function public.entretien_quotidien() from public, anon;
@@ -4154,3 +4195,441 @@ end;
 $$;
 revoke execute on function public.traiter_signalement_photo(uuid, text, text) from public, anon;
 grant execute on function public.traiter_signalement_photo(uuid, text, text) to authenticated;
+
+-- =====================================================================
+-- ===== Lot O : groupes d'amis à l'inscription, FAQ du GN, import de joueurs
+-- =====================================================================
+-- (« tablées » dans la base pour ne pas confondre avec les groupes et factions en jeu du lot P ;
+--  « groupes d'amis » à l'écran)
+
+-- ---------- Groupes d'amis ----------
+-- Un joueur ou PNJ crée un groupe et envoie le lien à ses amis ; chacun est dans un groupe au plus par GN.
+-- Les orgas les voient (écriture des persos, couchage, covoiturage).
+create table if not exists public.tablees (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  nom text not null check (length(trim(nom)) between 1 and 80),
+  -- lien d'invitation : gn.html?g=<adresse>&groupe=<jeton>
+  jeton uuid not null default gen_random_uuid() unique,
+  -- note des orgas (jamais montrée aux joueurs)
+  note_orga text check (length(note_orga) <= 2000),
+  cree_par uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (id, gn_id)
+);
+create table if not exists public.tablee_membres (
+  tablee_id uuid not null,
+  gn_id uuid not null,
+  user_id uuid not null,
+  rejoint_le timestamptz not null default now(),
+  primary key (gn_id, user_id),
+  foreign key (tablee_id, gn_id) references public.tablees(id, gn_id) on delete cascade,
+  -- quitter le GN fait quitter son groupe
+  foreign key (gn_id, user_id) references public.participations(gn_id, user_id) on delete cascade
+);
+create index if not exists tablee_membres_tablee on public.tablee_membres(tablee_id);
+create index if not exists tablees_gn on public.tablees(gn_id);
+alter table public.tablees enable row level security;
+alter table public.tablee_membres enable row level security;
+-- les membres passent par ma_tablee() (sans la note des orgas) ; les orgas lisent tout
+drop policy if exists "tablees: orgas" on public.tablees;
+drop policy if exists "tablees: modif" on public.tablees;
+drop policy if exists "tablees: suppression" on public.tablees;
+create policy "tablees: orgas" on public.tablees for select using (public.is_staff(gn_id));
+create policy "tablees: modif" on public.tablees for update using (public.a_droit(gn_id, 'inscriptions')) with check (public.a_droit(gn_id, 'inscriptions'));
+create policy "tablees: suppression" on public.tablees for delete using (public.a_droit(gn_id, 'inscriptions'));
+drop policy if exists "tablee_membres: orgas" on public.tablee_membres;
+drop policy if exists "tablee_membres: retrait" on public.tablee_membres;
+create policy "tablee_membres: orgas" on public.tablee_membres for select using (public.is_staff(gn_id));
+create policy "tablee_membres: retrait" on public.tablee_membres for delete using (public.a_droit(gn_id, 'inscriptions') or user_id = auth.uid());
+-- les membres ne changent pas le nom ou le lien directement : fonctions ci-dessous
+revoke insert on public.tablees, public.tablee_membres from anon, authenticated;
+
+-- Un groupe qui n'a plus personne disparaît
+create or replace function public.tablee_videe()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  delete from public.tablees t where t.id = old.tablee_id and not exists (select 1 from public.tablee_membres m where m.tablee_id = old.tablee_id);
+  return null;
+end;
+$$;
+drop trigger if exists tablee_videe on public.tablee_membres;
+create trigger tablee_videe after delete or update of tablee_id on public.tablee_membres
+  for each row execute function public.tablee_videe();
+
+-- Module « Groupes d'amis » (activé sauf si l'ORGA+ le décoche) et GN où l'on peut encore changer de groupe
+create or replace function public.tablees_ouvertes(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select public.module_actif(g, 'tablees', true) and not public.gn_clos(g)
+    and exists (select 1 from public.gns where id = g and desactive_le is null);
+$$;
+
+-- La personne connectée, joueur ou PNJ du GN (les orgas ne sont pas dans les groupes d'amis)
+create or replace function public.inscrit_joueur(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce(public.role_dans(g) in ('joueur', 'pnj'), false); $$;
+
+create or replace function public.creer_tablee(g uuid, nom text)
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t public.tablees;
+begin
+  if not public.inscrit_joueur(g) then
+    raise exception 'Inscrivez-vous d''abord à ce GN comme joueur ou PNJ';
+  end if;
+  if not public.tablees_ouvertes(g) then
+    raise exception 'Les groupes d''amis ne sont pas ouverts sur ce GN';
+  end if;
+  delete from public.tablee_membres where gn_id = g and user_id = auth.uid();
+  insert into public.tablees (gn_id, nom, cree_par) values (g, left(trim(coalesce(nom, '')), 80), auth.uid()) returning * into t;
+  insert into public.tablee_membres (tablee_id, gn_id, user_id) values (t.id, g, auth.uid());
+  return t.jeton;
+end;
+$$;
+
+-- Ce que montre le lien d'invitation, même sans être connecté : le GN, le nom du groupe,
+-- le prénom de qui l'a créé et le nombre de membres (pas leurs noms)
+create or replace function public.tablee_invitation(j uuid)
+returns table (gn_id uuid, slug text, gn_nom text, nom text, par text, nb int, membre boolean)
+language sql stable security definer set search_path = public
+as $$
+  select t.gn_id, g.slug, g.nom, t.nom, pr.prenom,
+         (select count(*)::int from public.tablee_membres m where m.tablee_id = t.id),
+         exists (select 1 from public.tablee_membres m where m.tablee_id = t.id and m.user_id = auth.uid())
+  from public.tablees t join public.gns g on g.id = t.gn_id
+  left join public.profiles pr on pr.id = t.cree_par
+  where t.jeton = j and public.gn_visible(t.gn_id) and public.module_actif(t.gn_id, 'tablees', true);
+$$;
+
+create or replace function public.rejoindre_tablee(j uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t public.tablees;
+begin
+  select * into t from public.tablees where jeton = j;
+  if t.id is null then
+    raise exception 'Ce lien de groupe n''est plus valable : demandez-en un nouveau à vos amis';
+  end if;
+  if not public.inscrit_joueur(t.gn_id) then
+    raise exception 'Inscrivez-vous d''abord à ce GN comme joueur ou PNJ';
+  end if;
+  if not public.tablees_ouvertes(t.gn_id) then
+    raise exception 'Les groupes d''amis ne sont pas ouverts sur ce GN';
+  end if;
+  if exists (select 1 from public.tablee_membres where gn_id = t.gn_id and user_id = auth.uid() and tablee_id = t.id) then
+    return;
+  end if;
+  if (select count(*) from public.tablee_membres where tablee_id = t.id) >= 30 then
+    raise exception 'Ce groupe est déjà au complet (30 personnes)';
+  end if;
+  delete from public.tablee_membres where gn_id = t.gn_id and user_id = auth.uid();
+  insert into public.tablee_membres (tablee_id, gn_id, user_id) values (t.id, t.gn_id, auth.uid());
+end;
+$$;
+
+create or replace function public.quitter_tablee(g uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if public.gn_clos(g) then
+    raise exception 'Ce GN est terminé : il est en lecture seule.';
+  end if;
+  delete from public.tablee_membres where gn_id = g and user_id = auth.uid();
+end;
+$$;
+
+-- Mon groupe dans un GN : nom, lien et membres (sans la note des orgas)
+create or replace function public.ma_tablee(g uuid)
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object('id', t.id, 'nom', t.nom, 'jeton', t.jeton, 'created_at', t.created_at,
+    'membres', (select jsonb_agg(jsonb_build_object('prenom', pr.prenom, 'nom', pr.nom, 'role', p.role, 'moi', m.user_id = auth.uid(),
+                                                   'createur', m.user_id = t.cree_par) order by m.rejoint_le)
+                from public.tablee_membres m join public.profiles pr on pr.id = m.user_id
+                join public.participations p on p.gn_id = m.gn_id and p.user_id = m.user_id
+                where m.tablee_id = t.id))
+  from public.tablee_membres moi join public.tablees t on t.id = moi.tablee_id
+  where moi.gn_id = g and moi.user_id = auth.uid() and public.module_actif(g, 'tablees', true);
+$$;
+
+-- Un membre renomme son groupe ou change le lien (l'ancien ne marche plus)
+create or replace function public.modifier_tablee(g uuid, nom text default null, nouveau_lien boolean default false)
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  t uuid := (select tablee_id from public.tablee_membres where gn_id = g and user_id = auth.uid());
+  j uuid;
+begin
+  if t is null then
+    raise exception 'Vous n''êtes dans aucun groupe d''amis sur ce GN';
+  end if;
+  if not public.tablees_ouvertes(g) then
+    raise exception 'Les groupes d''amis ne sont pas ouverts sur ce GN';
+  end if;
+  update public.tablees set
+      nom = coalesce(nullif(left(trim(modifier_tablee.nom), 80), ''), tablees.nom),
+      jeton = case when nouveau_lien then gen_random_uuid() else jeton end
+    where id = t returning jeton into j;
+  return j;
+end;
+$$;
+
+-- Pour les orgas : les groupes du GN et leurs membres (un ORGA sans « voir tous les joueurs »
+-- ne voit que les joueurs qu'il suit)
+create or replace function public.tablees_gn(g uuid)
+returns table (id uuid, nom text, note_orga text, created_at timestamptz, membres jsonb)
+language sql stable security definer set search_path = public
+as $$
+  select t.id, t.nom, t.note_orga, t.created_at,
+    coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'prenom', pr.prenom, 'nom', pr.nom, 'role', p.role,
+                                                 'liste_attente', p.liste_attente, 'createur', m.user_id = t.cree_par) order by pr.prenom, pr.nom)
+              from public.tablee_membres m join public.profiles pr on pr.id = m.user_id
+              join public.participations p on p.gn_id = m.gn_id and p.user_id = m.user_id
+              where m.tablee_id = t.id and public.peut_gerer(g, m.user_id)), '[]'::jsonb)
+  from public.tablees t
+  where t.gn_id = g and public.is_staff(g)
+    and exists (select 1 from public.tablee_membres m where m.tablee_id = t.id and public.peut_gerer(g, m.user_id))
+  order by t.nom;
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['creer_tablee(uuid, text)', 'rejoindre_tablee(uuid)', 'quitter_tablee(uuid)', 'ma_tablee(uuid)',
+                           'modifier_tablee(uuid, text, boolean)', 'tablees_gn(uuid)'] loop
+    execute format('revoke execute on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+revoke execute on function public.tablee_videe() from public, anon, authenticated;
+grant execute on function public.tablee_invitation(uuid) to anon, authenticated;
+
+-- ---------- FAQ du GN ----------
+-- Questions fréquentes écrites par les ORGA+ (et les ORGA qui répondent aux questions),
+-- sur la page publique du GN et dans l'espace des inscrits.
+create table if not exists public.faq (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  question text not null check (length(trim(question)) between 1 and 500),
+  reponse text not null default '' check (length(reponse) <= 5000),
+  -- rubrique facultative (« Inscription », « Sur place »…) pour regrouper les questions
+  rubrique text check (length(rubrique) <= 80),
+  ordre int not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists faq_gn on public.faq(gn_id, ordre);
+alter table public.faq enable row level security;
+drop policy if exists "faq: lecture" on public.faq;
+drop policy if exists "faq: orgas" on public.faq;
+create policy "faq: lecture" on public.faq for select
+  using ((public.gn_visible(gn_id) and public.module_actif(gn_id, 'faq', true)) or public.is_staff(gn_id));
+create policy "faq: orgas" on public.faq for all
+  using (public.a_droit(gn_id, 'questions')) with check (public.a_droit(gn_id, 'questions'));
+
+-- ---------- Import d'une liste de joueurs (tableur) ----------
+-- L'orga importe nom, prénom, e-mail (et rôle) ; chacun reçoit un lien personnel pour confirmer
+-- son inscription (compte, charte, droit à l'image…). Personne n'est inscrit sans l'avoir confirmé.
+-- Avec le lien : pas besoin du code d'invitation, place gardée même si le GN est complet,
+-- et inscription validée tout de suite si l'orga l'a choisi.
+create table if not exists public.invitations_gn (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  email text not null check (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  prenom text check (length(prenom) <= 100),
+  nom text check (length(nom) <= 100),
+  role text not null default 'joueur' check (role in ('joueur', 'pnj')),
+  valider boolean not null default false,
+  jeton uuid not null default gen_random_uuid() unique,
+  invite_par uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  envoye_le timestamptz,
+  nb_envois int not null default 0,
+  utilisee_par uuid references public.profiles(id) on delete set null,
+  utilisee_le timestamptz,
+  unique (gn_id, email)
+);
+alter table public.invitations_gn enable row level security;
+drop policy if exists "invitations_gn: orgas" on public.invitations_gn;
+drop policy if exists "invitations_gn: retrait" on public.invitations_gn;
+create policy "invitations_gn: orgas" on public.invitations_gn for select using (public.a_droit(gn_id, 'inscriptions'));
+create policy "invitations_gn: retrait" on public.invitations_gn for delete using (public.a_droit(gn_id, 'inscriptions'));
+revoke insert, update on public.invitations_gn from anon, authenticated;
+
+-- E-mail d'invitation (seulement pour un GN publié, ouvert aux inscriptions)
+create or replace function public.envoyer_invitation(i public.invitations_gn)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+declare
+  g public.gns;
+begin
+  select * into g from public.gns where id = i.gn_id;
+  if g.statut <> 'publie' or g.desactive_le is not null or i.utilisee_le is not null then
+    return false;
+  end if;
+  perform public.ajouter_courriel(null, i.email, 'Invitation : ' || g.nom,
+    'Bonjour' || coalesce(' ' || nullif(trim(i.prenom), ''), '') || E',\n\n'
+    || 'L''équipe orga de ' || g.nom || ' vous invite à confirmer votre inscription '
+    || case i.role when 'pnj' then 'comme PNJ' else 'comme joueur' end || ' sur ForgeRôle, le site qui gère le jeu.'
+    || E'\n\nOuvrez le lien ci-dessous, connectez-vous (ou créez votre compte, de préférence avec cette adresse), puis confirmez. '
+    || 'Ce lien est personnel : ne le transférez pas.'
+    || E'\n\nVous ne connaissez pas ce GN ? Ignorez simplement cet e-mail : vous ne serez inscrit à rien.',
+    'invitation_gn', 'gn.html?g=' || g.slug || '&invitation=' || i.jeton, 'Confirmer mon inscription');
+  update public.invitations_gn set envoye_le = now(), nb_envois = nb_envois + 1 where id = i.id;
+  return true;
+end;
+$$;
+revoke execute on function public.envoyer_invitation(public.invitations_gn) from public, anon, authenticated;
+
+-- Import : lignes = [{ email, prenom, nom, role }]. Renvoie le bilan.
+create or replace function public.importer_joueurs(g uuid, lignes jsonb, valider boolean default false)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  l jsonb;
+  mail text;
+  r text;
+  i public.invitations_gn;
+  nb_invites int := 0;
+  nb_deja int := 0;
+  nb_doublons int := 0;
+  invalides text[] := '{}';
+  nb_envoyes int := 0;
+begin
+  if not public.a_droit(g, 'inscriptions') then
+    raise exception 'Réservé aux ORGA+ et aux ORGA chargés des inscriptions';
+  end if;
+  if public.gn_clos(g) then
+    raise exception 'Ce GN est terminé : il est en lecture seule.';
+  end if;
+  if jsonb_typeof(lignes) is distinct from 'array' or jsonb_array_length(lignes) = 0 then
+    raise exception 'Aucune ligne à importer';
+  end if;
+  if jsonb_array_length(lignes) > 500 then
+    raise exception 'Trop de lignes : 500 au plus par import';
+  end if;
+  for l in select * from jsonb_array_elements(lignes) loop
+    mail := lower(trim(coalesce(l ->> 'email', '')));
+    r := case when lower(coalesce(l ->> 'role', '')) = 'pnj' then 'pnj' else 'joueur' end;
+    if mail !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+      invalides := invalides || coalesce(nullif(trim(concat_ws(' ', l ->> 'prenom', l ->> 'nom', l ->> 'email')), ''), '(ligne vide)');
+      continue;
+    end if;
+    -- déjà inscrit à ce GN avec cette adresse
+    if exists (select 1 from public.participations p join auth.users u on u.id = p.user_id
+               where p.gn_id = g and lower(u.email) = mail) then
+      nb_deja := nb_deja + 1;
+      continue;
+    end if;
+    insert into public.invitations_gn (gn_id, email, prenom, nom, role, valider, invite_par)
+      values (g, mail, nullif(left(trim(l ->> 'prenom'), 100), ''), nullif(left(trim(l ->> 'nom'), 100), ''), r, coalesce(valider, false), auth.uid())
+      on conflict (gn_id, email) do nothing
+      returning * into i;
+    if i.id is null then
+      nb_doublons := nb_doublons + 1;
+      continue;
+    end if;
+    nb_invites := nb_invites + 1;
+    if public.envoyer_invitation(i) then
+      nb_envoyes := nb_envoyes + 1;
+    end if;
+    i := null;
+  end loop;
+  return jsonb_build_object('invites', nb_invites, 'envoyes', nb_envoyes, 'deja_inscrits', nb_deja,
+                            'deja_invites', nb_doublons, 'invalides', to_jsonb(invalides));
+end;
+$$;
+
+-- (Re)envoie les invitations pas encore utilisées : toutes celles jamais envoyées, ou une seule
+create or replace function public.relancer_invitations(g uuid, une uuid default null)
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  i public.invitations_gn;
+  n int := 0;
+begin
+  if not public.a_droit(g, 'inscriptions') then
+    raise exception 'Réservé aux ORGA+ et aux ORGA chargés des inscriptions';
+  end if;
+  if not exists (select 1 from public.gns where id = g and statut = 'publie' and desactive_le is null) then
+    raise exception 'Le GN doit être publié pour envoyer les invitations';
+  end if;
+  for i in select * from public.invitations_gn
+           where gn_id = g and utilisee_le is null and (case when une is null then envoye_le is null else id = une end) loop
+    if une is not null and i.envoye_le > now() - interval '1 hour' then
+      raise exception 'Invitation déjà envoyée il y a moins d''une heure';
+    end if;
+    if public.envoyer_invitation(i) then
+      n := n + 1;
+    end if;
+  end loop;
+  return n;
+end;
+$$;
+
+-- Ce que montre le lien personnel : le GN, le rôle et le prénom prévus (rien d'autre)
+create or replace function public.invitation_gn(j uuid)
+returns table (gn_id uuid, slug text, gn_nom text, role text, prenom text, utilisee boolean, par_moi boolean)
+language sql stable security definer set search_path = public
+as $$
+  select i.gn_id, g.slug, g.nom, i.role, i.prenom, i.utilisee_le is not null, i.utilisee_par = auth.uid()
+  from public.invitations_gn i join public.gns g on g.id = i.gn_id
+  where i.jeton = j and public.gn_visible(i.gn_id);
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['importer_joueurs(uuid, jsonb, boolean)', 'relancer_invitations(uuid, uuid)'] loop
+    execute format('revoke execute on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+grant execute on function public.invitation_gn(uuid) to anon, authenticated;
+
+-- Invitations : effacées 3 mois après la fin du GN, ou 1 an après l'envoi si personne ne s'en est servi
+create or replace function public.nettoyage_invitations()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  n int;
+begin
+  delete from public.invitations_gn i
+  where (i.utilisee_le is null and i.created_at < now() - interval '1 year')
+     or exists (select 1 from public.gns g where g.id = i.gn_id
+                and (g.statut = 'archive' or coalesce(g.date_fin, g.date_debut) < current_date) and coalesce(g.date_fin, g.date_debut, current_date) < current_date - 90);
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+revoke execute on function public.nettoyage_invitations() from public, anon, authenticated;
+
+-- Lecture seule des GN terminés et journal des orgas
+do $$
+declare t text;
+begin
+  foreach t in array array['faq', 'tablees'] loop
+    execute format('drop trigger if exists lecture_seule on public.%I', t);
+    execute format('create trigger lecture_seule before insert or update or delete on public.%I for each row execute function public.bloquer_si_clos()', t);
+  end loop;
+  foreach t in array array['faq', 'tablees', 'invitations_gn'] loop
+    execute format('drop trigger if exists journal on public.%I', t);
+    execute format('create trigger journal after insert or update or delete on public.%I for each row execute function public.journaliser()', t);
+  end loop;
+end $$;

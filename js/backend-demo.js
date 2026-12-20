@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=61';
+import { erreurMotDePasse } from './motdepasse.js?v=62';
 
 const CLE_DB = 'forge-demo-db-v13';
 const CLE_GN = 'forge-gn';
@@ -739,6 +739,14 @@ function destinatairesLettre(db, g, cible) {
   });
 }
 
+// Lot O : quitter son groupe d'amis dans un GN (le groupe vide disparaît)
+function demoQuitterTablee(db, g, uid) {
+  const m = (db.tablee_membres || []).find((x) => x.gn_id === g && x.user_id === uid);
+  if (!m) return;
+  db.tablee_membres = db.tablee_membres.filter((x) => x !== m);
+  if (!db.tablee_membres.some((x) => x.tablee_id === m.tablee_id)) db.tablees = (db.tablees || []).filter((x) => x.id !== m.tablee_id);
+}
+
 export function create() {
   // GN courant : choisi après la connexion, gardé dans le navigateur
   let gn = localStorage.getItem(CLE_GN);
@@ -963,7 +971,7 @@ export function create() {
       const db = lireDb();
       return copie(db.gns.find((g) => g.slug === slug && gnVisible(db, g)) || null);
     },
-    async rejoindreGn(gid, { role = 'joueur', code = null, charte = null, droit_image = null } = {}) {
+    async rejoindreGn(gid, { role = 'joueur', code = null, charte = null, droit_image = null, invitation = null, groupe = null } = {}) {
       // lot N : la charte du GN est acceptée juste avant l'inscription
       if (charte) await this.accepterCharte(charte, gid);
       const db = lireDb();
@@ -979,9 +987,14 @@ export function create() {
         if (!p.date_naissance) throw new Error('Ce GN a un âge minimum : renseignez votre date de naissance dans votre profil avant de vous inscrire.');
         if (ageA(p.date_naissance, g.date_debut) < g.age_min) throw new Error(`Ce GN est réservé aux personnes d'au moins ${g.age_min} ans le jour du jeu.`);
       }
+      // lot O : lien personnel reçu après un import de l'orga (vaut code, garde la place, impose le rôle)
+      const inv = invitation ? (db.invitations_gn || []).find((x) => x.jeton === invitation && x.gn_id === gid) : null;
+      if (invitation && !inv) throw new Error('Ce lien d\'invitation n\'est plus valable : demandez-en un nouveau à l\'orga.');
+      if (inv?.utilisee_le && inv.utilisee_par !== p.id) throw new Error('Ce lien d\'invitation a déjà servi.');
+      if (inv) role = inv.role;
       if (!['joueur', 'pnj'].includes(role)) throw new Error('Rôle invalide.');
       if (role === 'pnj' && (!g.places_pnj || g.modules?.pnj === false)) throw new Error('Ce GN ne recrute pas de PNJ.');
-      if (g.inscription_mode === 'invitation') {
+      if (g.inscription_mode === 'invitation' && !inv) {
         const attendu = (db.gn_codes || []).find((x) => x.gn_id === gid)?.code || '';
         if (!attendu || attendu.trim().toLowerCase() !== String(code || '').trim().toLowerCase()) throw new Error('Code d\'invitation incorrect.');
       }
@@ -989,12 +1002,16 @@ export function create() {
       if (!part) {
         const places = role === 'pnj' ? g.places_pnj : g.places_max;
         if (places && nbJoueurs(db, gid, role) >= places && g.modules?.attente === false) throw new Error(`Ce GN est complet côté ${role === 'pnj' ? 'PNJ' : 'joueurs'} : les inscriptions sont fermées.`);
-        part = { gn_id: gid, user_id: p.id, role, created_at: maintenant(), liste_attente: !!places && nbJoueurs(db, gid, role) >= places };
+        part = { gn_id: gid, user_id: p.id, role, created_at: maintenant(), liste_attente: !inv && !!places && nbJoueurs(db, gid, role) >= places };
+        if (inv?.valider) Object.assign(part, { inscription_valide_le: maintenant(), inscription_valide_par: inv.invite_par });
         db.participations.push(part);
       }
+      if (inv) Object.assign(inv, { utilisee_par: p.id, utilisee_le: inv.utilisee_le || maintenant() });
       if (droit_image && DROITS_IMAGE.includes(droit_image)) Object.assign(part, { droit_image, droit_image_le: maintenant() });
       ecrireDb(db);
-      return { liste_attente: !!part.liste_attente };
+      let erreurGroupe = null;
+      if (groupe) await this.rejoindreTablee(groupe).catch((e) => { erreurGroupe = e.message; });
+      return { liste_attente: !!part.liste_attente, erreurGroupe };
     },
     async quitterGn() {
       const db = lireDb();
@@ -1028,6 +1045,170 @@ export function create() {
     },
     async nbJoueurs(g, role = 'joueur') {
       return nbJoueurs(lireDb(), g, role);
+    },
+
+    // ----- Lot O : groupes d'amis, FAQ, import de joueurs -----
+    async maTablee(g = G()) {
+      const db = lireDb();
+      const uid = moiBrut()?.id;
+      const m = (db.tablee_membres || []).find((x) => x.gn_id === g && x.user_id === uid);
+      const t = m && (db.tablees || []).find((x) => x.id === m.tablee_id);
+      if (!t) return null;
+      return copie({ id: t.id, nom: t.nom, jeton: t.jeton, created_at: t.created_at,
+        membres: db.tablee_membres.filter((x) => x.tablee_id === t.id).map((x) => {
+          const pr = db.profiles.find((y) => y.id === x.user_id) || {};
+          return { prenom: pr.prenom, nom: pr.nom, role: participation(db, x.user_id, g)?.role, moi: x.user_id === uid, createur: x.user_id === t.cree_par };
+        }) });
+    },
+    async creerTablee(nom) {
+      const db = lireDb();
+      const uid = moiBrut()?.id;
+      if (!['joueur', 'pnj'].includes(participation(db, uid)?.role)) throw new Error('Inscrivez-vous d\'abord à ce GN comme joueur ou PNJ.');
+      if (!String(nom || '').trim()) throw new Error('Donnez un nom au groupe.');
+      demoQuitterTablee(db, gn, uid);
+      const t = { id: id(), gn_id: gn, nom: String(nom).trim().slice(0, 80), jeton: id(), cree_par: uid, created_at: maintenant(), note_orga: null };
+      (db.tablees ||= []).push(t);
+      (db.tablee_membres ||= []).push({ tablee_id: t.id, gn_id: gn, user_id: uid, rejoint_le: maintenant() });
+      ecrireDb(db);
+      return t.jeton;
+    },
+    async rejoindreTablee(jeton) {
+      const db = lireDb();
+      const uid = moiBrut()?.id;
+      const t = (db.tablees || []).find((x) => x.jeton === jeton);
+      if (!t) throw new Error('Ce lien de groupe n\'est plus valable : demandez-en un nouveau à vos amis.');
+      if (!['joueur', 'pnj'].includes(participation(db, uid, t.gn_id)?.role)) throw new Error('Inscrivez-vous d\'abord à ce GN comme joueur ou PNJ.');
+      if (db.tablee_membres.some((x) => x.tablee_id === t.id && x.user_id === uid)) return;
+      if (db.tablee_membres.filter((x) => x.tablee_id === t.id).length >= 30) throw new Error('Ce groupe est déjà au complet (30 personnes).');
+      demoQuitterTablee(db, t.gn_id, uid);
+      db.tablee_membres.push({ tablee_id: t.id, gn_id: t.gn_id, user_id: uid, rejoint_le: maintenant() });
+      ecrireDb(db);
+    },
+    async quitterTablee() {
+      const db = lireDb();
+      demoQuitterTablee(db, G(), moiBrut()?.id);
+      ecrireDb(db);
+    },
+    async modifierTablee({ nom = null, nouveauLien = false } = {}) {
+      const db = lireDb();
+      const m = (db.tablee_membres || []).find((x) => x.gn_id === G() && x.user_id === moiBrut()?.id);
+      const t = m && db.tablees.find((x) => x.id === m.tablee_id);
+      if (!t) throw new Error('Vous n\'êtes dans aucun groupe d\'amis sur ce GN.');
+      if (String(nom || '').trim()) t.nom = String(nom).trim().slice(0, 80);
+      if (nouveauLien) t.jeton = id();
+      ecrireDb(db);
+      return t.jeton;
+    },
+    async tableeInvitation(jeton) {
+      const db = lireDb();
+      const t = (db.tablees || []).find((x) => x.jeton === jeton);
+      const g = t && db.gns.find((x) => x.id === t.gn_id);
+      if (!t || !g) return null;
+      const membres = db.tablee_membres.filter((x) => x.tablee_id === t.id);
+      return { gn_id: g.id, slug: g.slug, gn_nom: g.nom, nom: t.nom, par: db.profiles.find((y) => y.id === t.cree_par)?.prenom || null, nb: membres.length, membre: membres.some((x) => x.user_id === moiBrut()?.id) };
+    },
+    async tableesGn() {
+      exigerMj();
+      const db = lireDb();
+      return copie((db.tablees || []).filter(duGn).map((t) => ({ ...t,
+        membres: db.tablee_membres.filter((x) => x.tablee_id === t.id && peutGerer(x.user_id)).map((x) => {
+          const pr = db.profiles.find((y) => y.id === x.user_id) || {};
+          const part = participation(db, x.user_id) || {};
+          return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, role: part.role, liste_attente: !!part.liste_attente, createur: x.user_id === t.cree_par };
+        }) })).filter((t) => t.membres.length).sort((a, b) => a.nom.localeCompare(b.nom)));
+    },
+    async saveNoteTablee(tid, note) {
+      if (!aDroit('inscriptions')) throw new Error('Réservé aux ORGA+ et aux ORGA chargés des inscriptions.');
+      const db = lireDb();
+      const t = (db.tablees || []).find((x) => x.id === tid && duGn(x));
+      if (t) t.note_orga = note || null;
+      ecrireDb(db);
+    },
+    async renommerTablee(tid, nom) {
+      if (!aDroit('inscriptions')) throw new Error('Réservé aux ORGA+ et aux ORGA chargés des inscriptions.');
+      const db = lireDb();
+      const t = (db.tablees || []).find((x) => x.id === tid && duGn(x));
+      if (t && String(nom || '').trim()) t.nom = String(nom).trim().slice(0, 80);
+      ecrireDb(db);
+    },
+    async retirerDeTablee(userId) {
+      if (!aDroit('inscriptions')) throw new Error('Réservé aux ORGA+ et aux ORGA chargés des inscriptions.');
+      const db = lireDb();
+      demoQuitterTablee(db, G(), userId);
+      ecrireDb(db);
+    },
+    async supprimerTablee(tid) {
+      if (!aDroit('inscriptions')) throw new Error('Réservé aux ORGA+ et aux ORGA chargés des inscriptions.');
+      const db = lireDb();
+      db.tablees = (db.tablees || []).filter((x) => x.id !== tid);
+      db.tablee_membres = (db.tablee_membres || []).filter((x) => x.tablee_id !== tid);
+      ecrireDb(db);
+    },
+    async listFaq(g = G()) {
+      return copie((lireDb().faq || []).filter((x) => x.gn_id === g).sort((a, b) => a.ordre - b.ordre || a.created_at.localeCompare(b.created_at)));
+    },
+    async saveFaq(d) {
+      if (!aDroit('questions')) throw new Error('Réservé aux ORGA+ et aux ORGA qui répondent aux questions.');
+      if (!String(d.question || '').trim()) throw new Error('Écrivez la question.');
+      const db = lireDb();
+      db.faq ||= [];
+      const ligne = { question: d.question.trim(), reponse: d.reponse || '', rubrique: d.rubrique || null, ordre: d.ordre ?? 0, updated_at: maintenant() };
+      const x = d.id && db.faq.find((y) => y.id === d.id && duGn(y));
+      if (x) Object.assign(x, ligne);
+      else db.faq.push({ id: id(), gn_id: G(), created_at: maintenant(), ...ligne });
+      ecrireDb(db);
+    },
+    async deleteFaq(fid) {
+      if (!aDroit('questions')) throw new Error('Réservé aux ORGA+ et aux ORGA qui répondent aux questions.');
+      const db = lireDb();
+      db.faq = (db.faq || []).filter((x) => x.id !== fid);
+      ecrireDb(db);
+    },
+    async importerJoueurs(lignes, valider = false) {
+      if (!aDroit('inscriptions')) throw new Error('Réservé aux ORGA+ et aux ORGA chargés des inscriptions.');
+      if (lignes.length > 500) throw new Error('Trop de lignes : 500 au plus par import.');
+      const db = lireDb();
+      db.invitations_gn ||= [];
+      const g = db.gns.find((x) => x.id === G());
+      const bilan = { invites: 0, envoyes: 0, deja_inscrits: 0, deja_invites: 0, invalides: [] };
+      lignes.forEach((l) => {
+        const mail = String(l.email || '').trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { bilan.invalides.push([l.prenom, l.nom, l.email].filter(Boolean).join(' ') || '(ligne vide)'); return; }
+        if (db.participations.some((x) => duGn(x) && db.profiles.find((y) => y.id === x.user_id)?.email?.toLowerCase() === mail)) { bilan.deja_inscrits++; return; }
+        if (db.invitations_gn.some((x) => duGn(x) && x.email === mail)) { bilan.deja_invites++; return; }
+        const envoye = g.statut === 'publie';
+        db.invitations_gn.push({ id: id(), gn_id: G(), email: mail, prenom: l.prenom || null, nom: l.nom || null, role: String(l.role || '').toLowerCase() === 'pnj' ? 'pnj' : 'joueur',
+          valider: !!valider, jeton: id(), invite_par: moiBrut()?.id, created_at: maintenant(), envoye_le: envoye ? maintenant() : null, nb_envois: envoye ? 1 : 0, utilisee_par: null, utilisee_le: null });
+        bilan.invites++;
+        if (envoye) bilan.envoyes++;
+      });
+      ecrireDb(db);
+      return bilan;
+    },
+    async listInvitations() {
+      if (!aDroit('inscriptions')) throw new Error('Réservé aux ORGA+ et aux ORGA chargés des inscriptions.');
+      return copie((lireDb().invitations_gn || []).filter(duGn).sort((a, b) => b.created_at.localeCompare(a.created_at)));
+    },
+    async relancerInvitations(une = null) {
+      if (!aDroit('inscriptions')) throw new Error('Réservé aux ORGA+ et aux ORGA chargés des inscriptions.');
+      const db = lireDb();
+      if (db.gns.find((x) => x.id === G())?.statut !== 'publie') throw new Error('Le GN doit être publié pour envoyer les invitations.');
+      const liste = (db.invitations_gn || []).filter((x) => duGn(x) && !x.utilisee_le && (une ? x.id === une : !x.envoye_le));
+      liste.forEach((x) => { x.envoye_le = maintenant(); x.nb_envois = (x.nb_envois || 0) + 1; });
+      ecrireDb(db);
+      return liste.length;
+    },
+    async supprimerInvitation(iid) {
+      if (!aDroit('inscriptions')) throw new Error('Réservé aux ORGA+ et aux ORGA chargés des inscriptions.');
+      const db = lireDb();
+      db.invitations_gn = (db.invitations_gn || []).filter((x) => x.id !== iid);
+      ecrireDb(db);
+    },
+    async invitationGn(jeton) {
+      const db = lireDb();
+      const i = (db.invitations_gn || []).find((x) => x.jeton === jeton);
+      const g = i && db.gns.find((x) => x.id === i.gn_id);
+      return i && g ? { gn_id: g.id, slug: g.slug, gn_nom: g.nom, role: i.role, prenom: i.prenom, utilisee: !!i.utilisee_le, par_moi: i.utilisee_par === moiBrut()?.id } : null;
     },
 
     // ----- Lot N : charte du GN, référents bien-être, signalements confidentiels -----

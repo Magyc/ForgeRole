@@ -457,6 +457,9 @@ export const MODULES = [
   ['pnj', 'PNJ', 'Inscriptions comme PNJ, page PNJ et fiche PNJ pour les ORGA.'],
   ['securite', 'Charte et bien-être', 'Charte et règlement à accepter pour s\'inscrire, référents bien-être et signalements confidentiels.'],
   ['attente', 'Liste d\'attente', 'Quand le GN est complet, les nouvelles inscriptions passent en liste d\'attente. Désactivée : un GN complet refuse les inscriptions.'],
+  // lot O : inscriptions
+  ['tablees', 'Groupes d\'amis', 'Les inscrits invitent leurs amis par un lien ; les orgas voient qui vient avec qui (écriture des persos, couchage, covoiturage).'],
+  ['faq', 'FAQ', 'Questions fréquentes écrites par l\'orga, sur la page publique du GN et dans l\'espace des inscrits.'],
   ['droit_image', 'Droit à l\'image', 'Chacun choisit à l\'inscription ce que l\'orga peut faire des photos où il apparaît (publier, garder entre participants, refuser) ; les ORGA+ voient les choix avant de publier.'],
   // outils des orgas (lot J) : désactivés tant que l'ORGA+ ne les coche pas
   ['liens', 'Liens entre persos', 'Alliés, rivaux, familles… et carte des relations. Chaque joueur voit les liens connus sur sa fiche.', false],
@@ -542,8 +545,9 @@ export function choixDroitImageHtml(actuel, prefixe = 'di', { titre = true } = {
     </fieldset>`;
 }
 
-export async function demanderInscription(api, g) {
-  const pnj = recrutePnj(g);
+// invitation (lot O) : lien personnel reçu après un import de l'orga (rôle imposé, pas de code, place gardée)
+export async function demanderInscription(api, g, { invitation = null } = {}) {
+  const pnj = recrutePnj(g) && !invitation;
   const [nbJ, nbP, charte] = await Promise.all([api.nbJoueurs(g.id, 'joueur'), pnj ? api.nbJoueurs(g.id, 'pnj') : 0, modulesActifs(g).securite ? api.getCharte(g.id).catch(() => null) : null]);
   const choix = (role, libelle, places, nb, prix) => `
     <label class="choix-role-inscription"><input type="radio" name="role" value="${role}"${role === 'joueur' ? ' checked' : ''}>
@@ -556,8 +560,9 @@ export async function demanderInscription(api, g) {
       ${pnj ? `<fieldset class="champ"><legend>Vous venez comme…</legend>
         ${choix('joueur', 'Joueur', g.places_max, nbJ, g.prix_joueur)}
         ${choix('pnj', 'PNJ', g.places_pnj, nbP, g.prix_pnj)}</fieldset>`
+      : invitation ? `<p>Inscription comme <strong>${invitation.role === 'pnj' ? 'PNJ' : 'joueur'}</strong>${(invitation.role === 'pnj' ? g.prix_pnj : g.prix_joueur) ? ` · ${esc(invitation.role === 'pnj' ? g.prix_pnj : g.prix_joueur)}` : ''}, à l'invitation de l'orga : votre place est gardée.</p>`
       : `<p>Inscription comme joueur${g.prix_joueur ? ` · ${esc(g.prix_joueur)}` : ''}. <small class="aide">${esc(textePlaces(g.places_max, nbJ, avecListeAttente(g)))}</small></p>`}
-      ${g.inscription_mode === 'invitation' ? `<div class="champ"><label for="ins-code">Code d'invitation <span class="requis">*</span></label>
+      ${g.inscription_mode === 'invitation' && !invitation ? `<div class="champ"><label for="ins-code">Code d'invitation <span class="requis">*</span></label>
         <input id="ins-code" name="code" required autocomplete="off"><small>Les inscriptions à ce GN se font sur invitation : demandez le code à l'orga.</small></div>` : ''}
       ${charte ? `<!-- lot N --><fieldset class="champ charte-inscription"><legend>Charte et règlement du GN <span class="requis">*</span></legend>
         <details><summary>Lire la charte (version ${charte.version})</summary><div class="charte-texte">${charteHtml(charte)}</div></details>
@@ -565,7 +570,7 @@ export async function demanderInscription(api, g) {
       ${g.age_min ? `<p class="aide">Âge minimum : <strong>${g.age_min} ans</strong> le premier jour du jeu (votre date de naissance doit être dans votre profil).</p>` : ''}
       <!-- lot M : droit à l'image -->
       ${modulesActifs(g).droit_image ? choixDroitImageHtml(null, 'ins-di') : ''}
-      <p class="aide">Un ORGA+ du GN validera votre inscription.</p>
+      ${invitation ? '' : '<p class="aide">Un ORGA+ du GN validera votre inscription.</p>'}
       <div class="actions"><button type="button" class="bouton bouton-secondaire" value="annuler">Annuler</button><button class="bouton" value="ok">Confirmer</button></div>
     </form>`;
   document.body.appendChild(d);
@@ -578,7 +583,7 @@ export async function demanderInscription(api, g) {
       d.close('ok');
     };
     d.onclose = () => {
-      const r = d.returnValue === 'ok' ? { role: form.role?.value || 'joueur', code: form.code?.value || null, charte: form.charte?.checked ? Number(form.charte.value) : null, droit_image: form.droit_image?.value || null } : null;
+      const r = d.returnValue === 'ok' ? { role: invitation?.role || form.role?.value || 'joueur', code: form.code?.value || null, charte: form.charte?.checked ? Number(form.charte.value) : null, droit_image: form.droit_image?.value || null } : null;
       d.remove();
       ok(r);
     };
