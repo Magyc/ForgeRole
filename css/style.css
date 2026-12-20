@@ -1,3 +1,7 @@
+/* Polices de ForgeRôle (Google Fonts, licence SIL OFL, hébergées sur le site) */
+@font-face { font-family: 'Cinzel'; src: url('polices/cinzel.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('polices/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
 /* =====================================================================
    Style du site. Changez les couleurs ici pour adapter l'ambiance du GN.
    ===================================================================== */
@@ -22,7 +26,8 @@
   --danger-clair: rgba(224, 106, 95, .15);
   --rayon: 10px;
   --ombre: 0 1px 3px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
-  --titres: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  --titres: 'Cinzel', 'Trebuchet MS', Georgia, serif;
+  --texte-police: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --hero: radial-gradient(ellipse at 50% 0%, #2b3a40 0%, #0e1215 70%);
 }
 
@@ -31,7 +36,7 @@ html { scroll-behavior: smooth; }
 body {
   margin: 0;
   color-scheme: dark;
-  font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 16px/1.6 var(--texte-police);
   color: var(--texte);
   background: var(--fond);
 }
@@ -69,7 +74,11 @@ code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
 .entete a { color: var(--texte); text-decoration: none; }
 .entete nav { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; }
 .entete .bouton { color: var(--accent-texte); }
-.marque { font-family: var(--titres); font-size: 1.3rem; font-weight: bold; letter-spacing: .12em; text-transform: uppercase; }
+.marque { font-family: var(--titres); font-size: 1.3rem; font-weight: bold; letter-spacing: .06em; text-transform: uppercase; display: inline-flex; align-items: center; gap: .55em; }
+.marque-logo { height: 1.9em; width: auto; flex: none; }
+.marque .or, .hero-forge h1 .or { color: var(--accent); }
+.hero-logo { display: block; width: clamp(150px, 22vw, 220px); height: auto; margin: 0 auto .8em; filter: drop-shadow(0 6px 24px rgba(217, 164, 65, .18)); }
+.connexion-logo { display: block; width: 110px; height: auto; margin: .5em auto 1em; }
 .utilisateur { display: flex; align-items: center; gap: .8rem; }
 .utilisateur .bouton-secondaire { color: var(--texte); border-color: var(--bordure); }
 .utilisateur .bouton-secondaire:hover { background: rgba(255, 255, 255, .1); }

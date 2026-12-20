@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=68';
+import { getApi } from './api.js?v=69';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=68';
-import { creerOutils } from './outils.js?v=68';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=68';
-import { creerZip } from './zip.js?v=68';
-import { creerSecurite } from './securite.js?v=68';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=68';
-import { creerInscriptions } from './inscriptions.js?v=68';
+} from './ui.js?v=69';
+import { creerOutils } from './outils.js?v=69';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=69';
+import { creerZip } from './zip.js?v=69';
+import { creerSecurite } from './securite.js?v=69';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=69';
+import { creerInscriptions } from './inscriptions.js?v=69';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -4144,7 +4144,7 @@ function dessinerEntete() {
   document.getElementById('choix-gn')?.remove();
   appliquerApparence(gnCourant);
   if (!gnCourant) {
-    marque.textContent = 'ForgeRôle';
+    marque.innerHTML = '<img class="marque-logo" src="img/logo.svg" alt=""><span>Forge<span class="or">Rôle</span></span>';
     marque.href = 'index.html';
     document.title = 'Mon espace · ForgeRôle';
     return;
