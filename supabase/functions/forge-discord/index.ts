@@ -242,6 +242,19 @@ function messageBienvenue(site: string, nomServeur: string) {
   };
 }
 
+// Voir, écrire, intégrer des liens, lire l'historique
+const ACCES_BOT = P.VOIR | P.ECRIRE | 16384n | 65536n;
+async function accesBot(salon: string) {
+  try {
+    await discord('PUT', `/channels/${salon}/permissions/${APP_ID}`, { type: 1, allow: String(ACCES_BOT), deny: '0' }, 'ForgeRôle : accès du bot');
+  } catch (e) {
+    if (e instanceof ErreurDiscord && (e.status === 403 || e.status === 404)) {
+      throw new Error('Le bot n\'a pas accès aux salons privés du serveur ForgeRôle. Sur Discord, donnez le droit « Administrateur » au rôle du bot (Paramètres du serveur > Rôles), puis recommencez.');
+    }
+    throw e;
+  }
+}
+
 async function installerForge(guild: string) {
   const { site, bot } = await reglagesForge();
   const config = { ...bot, guild, roles: { ...(bot.roles || {}) }, salons: { ...(bot.salons || {}) }, messages: { ...(bot.messages || {}) } };
@@ -268,8 +281,11 @@ async function installerForge(guild: string) {
     if (cat.prive) {
       droitsCat.push({ id: tous, type: 0, allow: '0', deny: String(P.VOIR) });
       for (const r of cat.prive) droitsCat.push({ id: config.roles[r], type: 0, allow: String(P.VOIR), deny: '0' });
+      // le bot lui-même garde l'accès, même sans le droit administrateur
+      droitsCat.push({ id: APP_ID, type: 1, allow: String(ACCES_BOT), deny: '0' });
     }
     let catId = config.salons[`cat_${cat.cle}`];
+    if (catId && parId.has(catId) && cat.prive) await accesBot(catId);
     if (!catId || !parId.has(catId)) {
       const existe = trouver(cat.nom, 4, null);
       catId = existe ? existe.id
@@ -279,7 +295,11 @@ async function installerForge(guild: string) {
     rang++;
     for (const s of cat.salons) {
       const id = config.salons[s.cle];
-      if (id && parId.has(id)) continue;
+      if (id && parId.has(id)) {
+        // salon privé déjà là : on (re)donne l'accès au bot
+        if (cat.prive) await accesBot(id);
+        continue;
+      }
       let type = s.type;
       if (!communaute && (type === 5 || type === 15)) type = 0; // annonces et forums : serveur « communauté » seulement
       const existe = trouver(s.nom, type, catId);
