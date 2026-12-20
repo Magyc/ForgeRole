@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=58';
-import { VERSION_TEST } from './config.js?v=58';
+import { erreurMotDePasse } from './motdepasse.js?v=60';
+import { VERSION_TEST } from './config.js?v=60';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -280,7 +280,9 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     // Inscription comme joueur ou PNJ (code : GN sur invitation).
     // Renvoie { liste_attente } : vrai s'il n'y avait plus de place
-    async rejoindreGn(id, { role = 'joueur', code = null, droit_image = null } = {}) {
+    async rejoindreGn(id, { role = 'joueur', code = null, charte = null, droit_image = null } = {}) {
+      // lot N : la charte du GN est acceptée juste avant l'inscription
+      if (charte) check(await sb.rpc('accepter_charte', { g: id, v: charte }));
       const attente = check(await sb.rpc('rejoindre_gn', { g: id, r: role, code_saisi: code }));
       if (droit_image) check(await sb.rpc('regler_droit_image', { g: id, c: droit_image }));
       return { liste_attente: !!attente };
@@ -308,6 +310,59 @@ export async function create(url, key, { r2 = '' } = {}) {
     async nbJoueurs(g, role = 'joueur') {
       return check(await sb.rpc('nb_joueurs', { g, r: role }));
     },
+    // ----- Lot N : charte du GN, référents bien-être, signalements confidentiels -----
+    // Version en cours de la charte d'un GN (null s'il n'en a pas)
+    async getCharte(g = G()) {
+      return check(await sb.from('chartes').select('*').eq('gn_id', g).order('version', { ascending: false }).limit(1))[0] || null;
+    },
+    async listVersionsCharte() {
+      return check(await sb.from('chartes').select('*').eq('gn_id', G()).order('version', { ascending: false }));
+    },
+    async publierCharte(d) {
+      return check(await sb.rpc('publier_charte', { g: G(), reglement: d.reglement, securite: d.securite, mots_securite: d.mots_securite, consentement: d.consentement }));
+    },
+    async accepterCharte(version, g = G()) {
+      check(await sb.rpc('accepter_charte', { g, v: version }));
+    },
+    // Mes acceptations dans le GN courant (la plus récente d'abord)
+    async mesAcceptationsCharte() {
+      return check(await sb.from('charte_acceptations').select('version, accepte_le').eq('gn_id', G()).eq('user_id', await uid()).order('version', { ascending: false }));
+    },
+    async acceptationsCharte() {
+      return check(await sb.rpc('acceptations_charte', { g: G() }));
+    },
+    async referentsBienetre(g = G()) {
+      return check(await sb.rpc('referents_bienetre_gn', { g }));
+    },
+    async nommerReferentBienetre(userId) {
+      check(await sb.from('referents_bienetre').insert({ gn_id: G(), user_id: userId }));
+    },
+    async retirerReferentBienetre(userId) {
+      check(await sb.from('referents_bienetre').delete().eq('gn_id', G()).eq('user_id', userId));
+    },
+    async saveContactReferent(contact) {
+      check(await sb.rpc('contact_referent', { g: G(), contact }));
+    },
+    // Vrai si je lis les signalements du GN courant (référent, ou ORGA+ d'un GN sans référent)
+    async traiteBienetre() {
+      return !!check(await sb.rpc('traite_bienetre', { g: G() }));
+    },
+    async signalerBienetre({ moment, message, anonyme = false }) {
+      return check(await sb.rpc('signaler_bienetre', { g: G(), moment, message, anonyme }));
+    },
+    async mesSignalements() {
+      return check(await sb.rpc('mes_signalements', { g: G() }));
+    },
+    async signalementsGn() {
+      return check(await sb.rpc('signalements_gn', { g: G() }));
+    },
+    async repondreSignalement(id, texte) {
+      check(await sb.rpc('repondre_signalement', { sid: id, texte }));
+    },
+    async statutSignalement(id, statut) {
+      check(await sb.rpc('statut_signalement', { sid: id, nouveau: statut }));
+    },
+
     // GN courant ; sur les pages publiques sans GN choisi : le premier GN publié
     async getEvent() {
       if (evCache && evCache.gn === gn) return { ...(await evCache.promesse) };

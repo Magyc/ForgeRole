@@ -1,10 +1,10 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=58';
+import { getApi } from './api.js?v=60';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
-  fmtDateCourte,
-} from './ui.js?v=58';
+  charteHtml, fmtDateCourte,
+} from './ui.js?v=60';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -179,6 +179,20 @@ try {
           ${boutonsFichierHtml(i, d.nom)}
         </li>`).join('');
       brancherBoutonsFichier(ul, docs, api.documentUrl);
+    }
+  }
+
+  // Lot N : charte du GN et référents bien-être (noms seulement : leur contact est réservé aux inscrits)
+  const [charte, referents] = ev.id && mods.securite ? await Promise.all([api.getCharte(ev.id).catch(() => null), api.referentsBienetre(ev.id).catch(() => [])]) : [null, []];
+  if (charte || referents.length) {
+    document.getElementById('securite').hidden = false;
+    const noms = referents.map((r) => `${r.prenom || ''} ${r.nom || ''}`.trim()).filter(Boolean);
+    document.getElementById('securite-referents').textContent = noms.length
+      ? `Référent${noms.length > 1 ? 's' : ''} bien-être : ${noms.join(', ')}. Avant, pendant et après le jeu, les inscrits peuvent ${noms.length > 1 ? 'leur' : 'lui'} parler ou ${noms.length > 1 ? 'leur' : 'lui'} faire un signalement confidentiel depuis leur espace.`
+      : 'La charte ci-dessous est à accepter pour s\'inscrire.';
+    if (charte) {
+      document.getElementById('securite-charte').hidden = false;
+      document.getElementById('securite-charte-texte').innerHTML = charteHtml(charte);
     }
   }
 

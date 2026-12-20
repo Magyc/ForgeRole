@@ -1099,6 +1099,12 @@ begin
     end if;
     perform set_config('forge.code_ok', g::text, true);
   end if;
+  -- lot N charte : la version en cours de la charte du GN doit avoir été acceptée
+  if public.module_securite(g) and exists (select 1 from public.chartes ch where ch.gn_id = g) and not exists (
+    select 1 from public.charte_acceptations a where a.gn_id = g and a.user_id = auth.uid()
+      and a.version = (select max(ch.version) from public.chartes ch where ch.gn_id = g)) then
+    raise exception 'Lisez et acceptez la charte du GN avant de vous inscrire';
+  end if;
   perform set_config('forge.rejoindre', auth.uid()::text, true);
   insert into public.participations (gn_id, user_id, role) values (g, auth.uid(), r)
     on conflict (gn_id, user_id) do nothing;
@@ -1522,7 +1528,9 @@ begin
   delete from public.demandes where updated_at < now() - interval '2 years';
   delete from public.journal where created_at < now() - interval '1 year';
   return public.nettoyage_comptes_inactifs() || jsonb_build_object('profils_nettoyes', n, 'rappels_taches', public.rappels_echeances(),
-    'alerte_stockage', public.alerte_stockage());
+    'alerte_stockage', public.alerte_stockage())
+    -- lot N : signalements bien-être
+    || jsonb_build_object('signalements_effaces', public.nettoyage_signalements());
 end;
 $$;
 revoke execute on function public.entretien_quotidien() from public, anon;
@@ -3494,6 +3502,392 @@ as $$
     and exists (select 1 from public.partenaires p where p.id = a and (p.actif or public.is_super_admin() or public.gere_vitrine(a)))
   order by g.date_debut desc nulls last;
 $$;
+
+-- =====================================================================
+-- ===== Lot N : charte du GN, référents bien-être, signalements confidentiels
+-- =====================================================================
+
+-- ---------- Charte et règlement du GN ----------
+-- Chaque publication par un ORGA+ crée une nouvelle version ; les anciennes sont gardées
+-- pour savoir exactement quel texte chaque personne a accepté.
+create table if not exists public.chartes (
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  version int not null check (version > 0),
+  reglement text,
+  securite text,
+  mots_securite text,
+  consentement text,
+  publiee_par uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (gn_id, version)
+);
+alter table public.chartes enable row level security;
+drop policy if exists "chartes: lecture" on public.chartes;
+-- texte public comme la page du GN : on le lit avant de s'inscrire
+create policy "chartes: lecture" on public.chartes for select using (public.gn_visible(gn_id));
+
+-- Acceptations : qui a accepté quelle version, et quand (trace gardée tant que le GN et le compte existent)
+create table if not exists public.charte_acceptations (
+  gn_id uuid not null,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  version int not null,
+  accepte_le timestamptz not null default now(),
+  primary key (gn_id, user_id, version),
+  foreign key (gn_id, version) references public.chartes(gn_id, version) on delete cascade
+);
+alter table public.charte_acceptations enable row level security;
+drop policy if exists "charte_acceptations: lecture" on public.charte_acceptations;
+create policy "charte_acceptations: lecture" on public.charte_acceptations for select
+  using (user_id = auth.uid() or public.is_staff(gn_id));
+
+-- Module « Charte et bien-être » du GN (activé sauf si l'ORGA+ le décoche)
+create or replace function public.module_securite(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce((select (modules ->> 'securite')::boolean from public.gns where id = g), true); $$;
+
+create or replace function public.version_charte(g uuid)
+returns int
+language sql stable security definer set search_path = public
+as $$ select max(version) from public.chartes where gn_id = g; $$;
+
+-- Publication d'une nouvelle version par un ORGA+ (rien ne change si le texte est identique)
+create or replace function public.publier_charte(g uuid, reglement text, securite text, mots_securite text, consentement text)
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v int := public.version_charte(g);
+  c public.chartes;
+begin
+  if not public.is_mjplus(g) then
+    raise exception 'Réservé aux ORGA+ de ce GN';
+  end if;
+  reglement := nullif(trim(coalesce(reglement, '')), '');
+  securite := nullif(trim(coalesce(securite, '')), '');
+  mots_securite := nullif(trim(coalesce(mots_securite, '')), '');
+  consentement := nullif(trim(coalesce(consentement, '')), '');
+  if coalesce(reglement, securite, mots_securite, consentement) is null then
+    raise exception 'La charte est vide : écrivez au moins une partie';
+  end if;
+  if length(coalesce(reglement, '') || coalesce(securite, '') || coalesce(mots_securite, '') || coalesce(consentement, '')) > 40000 then
+    raise exception 'La charte est trop longue (40 000 caractères au plus)';
+  end if;
+  select * into c from public.chartes where gn_id = g and version = v;
+  if found and c.reglement is not distinct from reglement and c.securite is not distinct from securite
+     and c.mots_securite is not distinct from mots_securite and c.consentement is not distinct from consentement then
+    return v;
+  end if;
+  insert into public.chartes (gn_id, version, reglement, securite, mots_securite, consentement, publiee_par)
+    values (g, coalesce(v, 0) + 1, reglement, securite, mots_securite, consentement, auth.uid());
+  return coalesce(v, 0) + 1;
+end;
+$$;
+revoke execute on function public.publier_charte(uuid, text, text, text, text) from public, anon;
+grant execute on function public.publier_charte(uuid, text, text, text, text) to authenticated;
+
+-- La personne connectée accepte la version en cours (avant de s'inscrire, ou quand la charte change)
+create or replace function public.accepter_charte(g uuid, v int)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Connectez-vous d''abord';
+  end if;
+  if not public.gn_visible(g) then
+    raise exception 'GN introuvable';
+  end if;
+  if v is distinct from public.version_charte(g) then
+    raise exception 'La charte vient d''être modifiée par l''orga : relisez-la avant de l''accepter';
+  end if;
+  insert into public.charte_acceptations (gn_id, user_id, version) values (g, auth.uid(), v)
+    on conflict do nothing;
+end;
+$$;
+revoke execute on function public.accepter_charte(uuid, int) from public, anon;
+grant execute on function public.accepter_charte(uuid, int) to authenticated;
+
+-- Pour l'orga : où en est chaque inscrit (dernière version acceptée)
+create or replace function public.acceptations_charte(g uuid)
+returns table (user_id uuid, prenom text, nom text, role text, liste_attente boolean, version int, accepte_le timestamptz)
+language sql stable security definer set search_path = public
+as $$
+  select p.user_id, pr.prenom, pr.nom, p.role, p.liste_attente, a.version, a.accepte_le
+  from public.participations p
+  join public.profiles pr on pr.id = p.user_id
+  left join lateral (select x.version, x.accepte_le from public.charte_acceptations x
+                     where x.gn_id = g and x.user_id = p.user_id order by x.version desc limit 1) a on true
+  where p.gn_id = g and public.is_staff(g)
+  order by p.role, pr.nom, pr.prenom;
+$$;
+revoke execute on function public.acceptations_charte(uuid) from public, anon;
+grant execute on function public.acceptations_charte(uuid) to authenticated;
+
+-- ---------- Référents bien-être ----------
+-- Nommés par les ORGA+ parmi les membres du GN ; ils reçoivent les signalements confidentiels.
+create table if not exists public.referents_bienetre (
+  gn_id uuid not null,
+  user_id uuid not null,
+  contact text check (length(contact) <= 500),
+  created_at timestamptz not null default now(),
+  primary key (gn_id, user_id),
+  foreign key (gn_id, user_id) references public.participations(gn_id, user_id) on delete cascade
+);
+alter table public.referents_bienetre enable row level security;
+drop policy if exists "referents_bienetre: lecture" on public.referents_bienetre;
+drop policy if exists "referents_bienetre: ORGA+" on public.referents_bienetre;
+drop policy if exists "referents_bienetre: son contact" on public.referents_bienetre;
+create policy "referents_bienetre: lecture" on public.referents_bienetre for select using (public.is_membre(gn_id));
+create policy "referents_bienetre: ORGA+" on public.referents_bienetre for all
+  using (public.is_mjplus(gn_id)) with check (public.is_mjplus(gn_id));
+-- le référent écrit lui-même comment le joindre
+create or replace function public.contact_referent(g uuid, contact text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  update public.referents_bienetre r set contact = nullif(trim(coalesce(contact_referent.contact, '')), '')
+    where r.gn_id = g and r.user_id = auth.uid();
+  if not found then
+    raise exception 'Vous n''êtes pas référent bien-être de ce GN';
+  end if;
+end;
+$$;
+revoke execute on function public.contact_referent(uuid, text) from public, anon;
+grant execute on function public.contact_referent(uuid, text) to authenticated;
+
+-- Noms des référents (et contact pour les membres du GN) : publics sur la page du GN
+create or replace function public.referents_bienetre_gn(g uuid)
+returns table (user_id uuid, prenom text, nom text, contact text)
+language sql stable security definer set search_path = public
+as $$
+  select r.user_id, pr.prenom, pr.nom, case when public.is_membre(g) then r.contact end
+  from public.referents_bienetre r join public.profiles pr on pr.id = r.user_id
+  where r.gn_id = g and public.gn_visible(g)
+  order by pr.prenom, pr.nom;
+$$;
+grant execute on function public.referents_bienetre_gn(uuid) to anon, authenticated;
+
+-- Qui lit les signalements d'un GN : ses référents bien-être ; s'il n'en a aucun, ses ORGA+
+-- (le super admin de ForgeRôle n'y a pas accès)
+create or replace function public.traite_bienetre(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.referents_bienetre r join public.gns on gns.id = r.gn_id
+                 where r.gn_id = g and r.user_id = auth.uid() and gns.desactive_le is null)
+    or (not exists (select 1 from public.referents_bienetre where gn_id = g)
+        and exists (select 1 from public.participations p join public.gns on gns.id = p.gn_id
+                    where p.gn_id = g and p.user_id = auth.uid() and p.role = 'mjplus' and gns.desactive_le is null));
+$$;
+
+-- ---------- Signalements confidentiels ----------
+create table if not exists public.signalements_bienetre (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  -- vide : signalement anonyme (personne ne peut savoir qui l'a envoyé, ni lui répondre)
+  auteur uuid references public.profiles(id) on delete set null,
+  anonyme boolean not null default false,
+  moment text not null check (moment in ('avant', 'pendant', 'apres')),
+  message text not null check (length(message) between 1 and 5000),
+  statut text not null default 'nouveau' check (statut in ('nouveau', 'en_cours', 'traite')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists signalements_bienetre_gn on public.signalements_bienetre(gn_id, created_at desc);
+alter table public.signalements_bienetre enable row level security;
+drop policy if exists "signalements_bienetre: lecture" on public.signalements_bienetre;
+create policy "signalements_bienetre: lecture" on public.signalements_bienetre for select
+  using ((auteur = auth.uid() and not anonyme) or public.traite_bienetre(gn_id));
+
+create table if not exists public.signalement_messages (
+  id uuid primary key default gen_random_uuid(),
+  signalement_id uuid not null references public.signalements_bienetre(id) on delete cascade,
+  auteur uuid references public.profiles(id) on delete set null,
+  du_referent boolean not null,
+  texte text not null check (length(texte) between 1 and 5000),
+  created_at timestamptz not null default now()
+);
+create index if not exists signalement_messages_s on public.signalement_messages(signalement_id, created_at);
+alter table public.signalement_messages enable row level security;
+drop policy if exists "signalement_messages: lecture" on public.signalement_messages;
+create policy "signalement_messages: lecture" on public.signalement_messages for select
+  using (exists (select 1 from public.signalements_bienetre s where s.id = signalement_id
+                 and ((s.auteur = auth.uid() and not s.anonyme) or public.traite_bienetre(s.gn_id))));
+
+-- Prévient les personnes qui traitent les signalements du GN, sans jamais mettre le message dans l'e-mail
+create or replace function public.prevenir_bienetre(s public.signalements_bienetre, sujet text, corps text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  r record;
+begin
+  for r in
+    select user_id from public.referents_bienetre where gn_id = s.gn_id
+    union
+    select user_id from public.participations
+      where gn_id = s.gn_id and role = 'mjplus' and not exists (select 1 from public.referents_bienetre where gn_id = s.gn_id)
+  loop
+    perform public.ajouter_courriel(r.user_id, public.email_de(r.user_id), sujet, corps, 'bienetre',
+      public.lien_gn(s.gn_id, 'bienetre/' || s.id), 'Ouvrir sur ForgeRôle');
+  end loop;
+end;
+$$;
+revoke execute on function public.prevenir_bienetre(public.signalements_bienetre, text, text) from public, anon, authenticated;
+
+-- Un membre du GN envoie un signalement (avant, pendant ou après le jeu, même une fois le GN terminé)
+create or replace function public.signaler_bienetre(g uuid, moment text, message text, anonyme boolean default false)
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  s public.signalements_bienetre;
+begin
+  if auth.uid() is null or not exists (select 1 from public.participations p join public.gns on gns.id = p.gn_id
+                                       where p.gn_id = g and p.user_id = auth.uid() and gns.desactive_le is null) then
+    raise exception 'Seuls les participants de ce GN peuvent faire un signalement';
+  end if;
+  if not public.module_securite(g) then
+    raise exception 'Les signalements ne sont pas activés pour ce GN';
+  end if;
+  message := trim(coalesce(message, ''));
+  if message = '' then
+    raise exception 'Écrivez votre message';
+  end if;
+  if (select count(*) from public.signalements_bienetre x where x.gn_id = g and x.auteur = auth.uid()
+      and x.created_at > now() - interval '1 day') >= 10 then
+    raise exception 'Vous avez déjà envoyé beaucoup de signalements aujourd''hui : les référents vont vous répondre.';
+  end if;
+  insert into public.signalements_bienetre (gn_id, auteur, anonyme, moment, message)
+    values (g, case when anonyme then null else auth.uid() end, coalesce(anonyme, false), moment, message)
+    returning * into s;
+  perform public.prevenir_bienetre(s, 'Nouveau signalement bien-être · ' || (select nom from public.gns where id = g),
+    'Un signalement confidentiel vient d''être envoyé' || case when s.anonyme then ' (anonyme)' else '' end
+    || '. Pour protéger la personne, son message n''est pas recopié dans cet e-mail : lisez-le sur ForgeRôle.');
+  return s.id;
+end;
+$$;
+revoke execute on function public.signaler_bienetre(uuid, text, text, boolean) from public, anon;
+grant execute on function public.signaler_bienetre(uuid, text, text, boolean) to authenticated;
+
+-- Échange suivi : la personne (si elle n'est pas anonyme) et les référents se répondent
+create or replace function public.repondre_signalement(sid uuid, texte text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  s public.signalements_bienetre;
+  referent boolean;
+begin
+  select * into s from public.signalements_bienetre where id = sid;
+  if not found then
+    raise exception 'Signalement introuvable';
+  end if;
+  referent := public.traite_bienetre(s.gn_id);
+  if not referent and not (s.auteur = auth.uid() and not s.anonyme) then
+    raise exception 'Vous ne pouvez pas répondre à ce signalement';
+  end if;
+  texte := trim(coalesce(texte, ''));
+  if texte = '' then
+    raise exception 'Écrivez votre message';
+  end if;
+  if not referent and (select count(*) from public.signalement_messages m where m.signalement_id = sid
+                       and not m.du_referent and m.created_at > now() - interval '1 day') >= 20 then
+    raise exception 'Vous avez envoyé beaucoup de messages aujourd''hui : attendez la réponse des référents.';
+  end if;
+  insert into public.signalement_messages (signalement_id, auteur, du_referent, texte) values (sid, auth.uid(), referent, texte);
+  update public.signalements_bienetre set updated_at = now(),
+    statut = case when referent and statut = 'nouveau' then 'en_cours' when not referent and statut = 'traite' then 'en_cours' else statut end
+    where id = sid;
+  if referent and s.auteur is not null and not s.anonyme then
+    perform public.ajouter_courriel(s.auteur, public.email_de(s.auteur), 'Réponse à votre signalement · ' || (select nom from public.gns where id = s.gn_id),
+      'Un référent bien-être vous a répondu. Par discrétion, la réponse n''est pas recopiée dans cet e-mail : lisez-la sur ForgeRôle.',
+      'bienetre', public.lien_gn(s.gn_id, 'securite/' || s.id), 'Lire la réponse');
+  elsif not referent then
+    perform public.prevenir_bienetre(s, 'Nouveau message sur un signalement · ' || (select nom from public.gns where id = s.gn_id),
+      'La personne qui a fait un signalement confidentiel a écrit un nouveau message. Lisez-le sur ForgeRôle.');
+  end if;
+end;
+$$;
+revoke execute on function public.repondre_signalement(uuid, text) from public, anon;
+grant execute on function public.repondre_signalement(uuid, text) to authenticated;
+
+create or replace function public.statut_signalement(sid uuid, nouveau text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if nouveau not in ('nouveau', 'en_cours', 'traite') then
+    raise exception 'Statut invalide';
+  end if;
+  if not exists (select 1 from public.signalements_bienetre s where s.id = sid and public.traite_bienetre(s.gn_id)) then
+    raise exception 'Réservé aux référents bien-être de ce GN';
+  end if;
+  update public.signalements_bienetre set statut = nouveau, updated_at = now() where id = sid;
+end;
+$$;
+revoke execute on function public.statut_signalement(uuid, text) from public, anon;
+grant execute on function public.statut_signalement(uuid, text) to authenticated;
+
+-- Signalements vus par les référents, avec le nom de la personne (sauf anonyme) et les messages
+create or replace function public.signalements_gn(g uuid)
+returns table (id uuid, auteur uuid, prenom text, nom text, anonyme boolean, moment text, message text, statut text,
+               created_at timestamptz, updated_at timestamptz, messages jsonb)
+language sql stable security definer set search_path = public
+as $$
+  select s.id, s.auteur, pr.prenom, pr.nom, s.anonyme, s.moment, s.message, s.statut, s.created_at, s.updated_at,
+    coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'du_referent', m.du_referent, 'texte', m.texte, 'created_at', m.created_at,
+                'auteur', trim(coalesce(a.prenom, '') || ' ' || coalesce(a.nom, ''))) order by m.created_at)
+              from public.signalement_messages m left join public.profiles a on a.id = m.auteur
+              where m.signalement_id = s.id), '[]'::jsonb)
+  from public.signalements_bienetre s left join public.profiles pr on pr.id = s.auteur and not s.anonyme
+  where s.gn_id = g and public.traite_bienetre(g)
+  order by s.statut = 'traite', s.updated_at desc;
+$$;
+revoke execute on function public.signalements_gn(uuid) from public, anon;
+grant execute on function public.signalements_gn(uuid) to authenticated;
+
+-- Mes signalements (non anonymes) dans un GN, avec les réponses (prénom des référents seulement)
+create or replace function public.mes_signalements(g uuid)
+returns table (id uuid, moment text, message text, statut text, created_at timestamptz, updated_at timestamptz, messages jsonb)
+language sql stable security definer set search_path = public
+as $$
+  select s.id, s.moment, s.message, s.statut, s.created_at, s.updated_at,
+    coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'du_referent', m.du_referent, 'texte', m.texte, 'created_at', m.created_at,
+                'auteur', case when m.du_referent then coalesce(a.prenom, 'Référent') else 'Vous' end) order by m.created_at)
+              from public.signalement_messages m left join public.profiles a on a.id = m.auteur
+              where m.signalement_id = s.id), '[]'::jsonb)
+  from public.signalements_bienetre s
+  where s.gn_id = g and s.auteur = auth.uid() and not s.anonyme
+  order by s.created_at desc;
+$$;
+revoke execute on function public.mes_signalements(uuid) from public, anon;
+grant execute on function public.mes_signalements(uuid) to authenticated;
+
+-- Conservation : un signalement est effacé un an après la fin du GN (2 ans après son envoi pour un GN sans date)
+create or replace function public.nettoyage_signalements()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  n int;
+begin
+  if auth.uid() is not null and not public.is_super_admin() then
+    raise exception 'Réservé au super admin';
+  end if;
+  delete from public.signalements_bienetre s using public.gns g
+  where g.id = s.gn_id
+    and case when coalesce(g.date_fin, g.date_debut) is null then s.updated_at < now() - interval '2 years'
+             else coalesce(g.date_fin, g.date_debut) < current_date - interval '1 year' and s.updated_at < now() - interval '1 year' end;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+revoke execute on function public.nettoyage_signalements() from public, anon;
+grant execute on function public.nettoyage_signalements() to authenticated;
+-- ===== fin du lot N
 
 -- =====================================================================
 --  Lot M : droit à l'image, signalement de photos, archives photos

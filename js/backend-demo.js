@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=58';
+import { erreurMotDePasse } from './motdepasse.js?v=60';
 
 const CLE_DB = 'forge-demo-db-v13';
 const CLE_GN = 'forge-gn';
@@ -715,6 +715,8 @@ function ageA(naissance, date) {
 }
 
 const copie = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
+// Version en cours de la charte d'un GN (lot N), null s'il n'en a pas
+const versionCharte = (db, g) => (db.chartes || []).filter((c) => c.gn_id === g).reduce((m, c) => Math.max(m, c.version), 0) || null;
 
 // Droit à l'image (lot M) et photos signalées de la page souvenir (masquées tant qu'un ORGA+ n'a pas tranché)
 const DROITS_IMAGE = ['oui', 'interne', 'non'];
@@ -784,6 +786,16 @@ export function create() {
   const exigerSuperAdmin = () => {
     if (!moiBrut()?.super_admin) throw new Error('Réservé au super admin.');
   };
+  // Lot N : qui lit les signalements bien-être du GN courant (ses référents ; sans référent, ses ORGA+)
+  const traiteBienetre = (db) => {
+    const uid = moiBrut()?.id;
+    const refs = (db.referents_bienetre || []).filter(duGn);
+    return refs.length ? refs.some((r) => r.user_id === uid) : participation(db, uid)?.role === 'mjplus';
+  };
+  const messagesSignalement = (db, sid, pourAuteur) => (db.signalement_messages || []).filter((m) => m.signalement_id === sid).map((m) => {
+    const a = db.profiles.find((y) => y.id === m.auteur) || {};
+    return { ...copie(m), auteur: pourAuteur ? (m.du_referent ? a.prenom || 'Référent' : 'Vous') : `${a.prenom || ''} ${a.nom || ''}`.trim() };
+  });
   // Demandes : le super admin traite celles de ForgeRôle, les orgas chargés des questions celles de leur GN
   const traiteDemande = (x) => (x?.gn_id ? (x.gn_id === gn && aDroit('questions')) || !!moiBrut()?.super_admin : !!moiBrut()?.super_admin);
   const exigerTraiterDemande = (demandeId) => {
@@ -951,11 +963,17 @@ export function create() {
       const db = lireDb();
       return copie(db.gns.find((g) => g.slug === slug && gnVisible(db, g)) || null);
     },
-    async rejoindreGn(gid, { role = 'joueur', code = null, droit_image = null } = {}) {
+    async rejoindreGn(gid, { role = 'joueur', code = null, charte = null, droit_image = null } = {}) {
+      // lot N : la charte du GN est acceptée juste avant l'inscription
+      if (charte) await this.accepterCharte(charte, gid);
       const db = lireDb();
       const p = moiBrut();
       if (!p) throw new Error('Connectez-vous d\'abord.');
       const g = db.gns.find((x) => x.id === gid);
+      const vCharte = g?.modules?.securite === false ? null : versionCharte(db, gid);
+      if (vCharte && !(db.charte_acceptations || []).some((a) => a.gn_id === gid && a.user_id === p.id && a.version === vCharte)) {
+        throw new Error('Lisez et acceptez la charte du GN avant de vous inscrire.');
+      }
       if (!g || g.statut !== 'publie' || g.desactive_le) throw new Error('Ce GN n\'est pas ouvert aux inscriptions.');
       if (g.age_min) {
         if (!p.date_naissance) throw new Error('Ce GN a un âge minimum : renseignez votre date de naissance dans votre profil avant de vous inscrire.');
@@ -1010,6 +1028,131 @@ export function create() {
     },
     async nbJoueurs(g, role = 'joueur') {
       return nbJoueurs(lireDb(), g, role);
+    },
+
+    // ----- Lot N : charte du GN, référents bien-être, signalements confidentiels -----
+    async getCharte(g = G()) {
+      const db = lireDb();
+      return copie((db.chartes || []).find((c) => c.gn_id === g && c.version === versionCharte(db, g))) || null;
+    },
+    async listVersionsCharte() {
+      return copie((lireDb().chartes || []).filter(duGn).sort((a, b) => b.version - a.version));
+    },
+    async publierCharte(d) {
+      exigerMjPlus();
+      const db = lireDb();
+      const net = (t) => String(t ?? '').trim() || null;
+      const c = { reglement: net(d.reglement), securite: net(d.securite), mots_securite: net(d.mots_securite), consentement: net(d.consentement) };
+      if (!Object.values(c).some(Boolean)) throw new Error('La charte est vide : écrivez au moins une partie.');
+      const v = versionCharte(db, G());
+      const actuelle = (db.chartes || []).find((x) => x.gn_id === gn && x.version === v);
+      if (actuelle && Object.keys(c).every((k) => actuelle[k] === c[k])) return v;
+      (db.chartes ||= []).push({ gn_id: gn, version: (v || 0) + 1, ...c, publiee_par: moiBrut().id, created_at: maintenant() });
+      ecrireDb(db);
+      return (v || 0) + 1;
+    },
+    async accepterCharte(version, g = G()) {
+      const db = lireDb();
+      const p = moiBrut();
+      if (!p) throw new Error('Connectez-vous d\'abord.');
+      if (version !== versionCharte(db, g)) throw new Error('La charte vient d\'être modifiée par l\'orga : relisez-la avant de l\'accepter.');
+      db.charte_acceptations ||= [];
+      if (!db.charte_acceptations.some((a) => a.gn_id === g && a.user_id === p.id && a.version === version)) {
+        db.charte_acceptations.push({ gn_id: g, user_id: p.id, version, accepte_le: maintenant() });
+        ecrireDb(db);
+      }
+    },
+    async mesAcceptationsCharte() {
+      const uid = moiBrut()?.id;
+      return copie((lireDb().charte_acceptations || []).filter((a) => duGn(a) && a.user_id === uid).sort((a, b) => b.version - a.version));
+    },
+    async acceptationsCharte() {
+      exigerMj();
+      const db = lireDb();
+      return db.participations.filter(duGn).map((x) => {
+        const p = db.profiles.find((y) => y.id === x.user_id) || {};
+        const a = (db.charte_acceptations || []).filter((y) => duGn(y) && y.user_id === x.user_id).sort((m, n) => n.version - m.version)[0];
+        return { user_id: x.user_id, prenom: p.prenom, nom: p.nom, role: x.role, liste_attente: !!x.liste_attente, version: a?.version ?? null, accepte_le: a?.accepte_le ?? null };
+      });
+    },
+    async referentsBienetre(g = G()) {
+      const db = lireDb();
+      const membre = !!participation(db, moiBrut()?.id, g) || !!moiBrut()?.super_admin;
+      return (db.referents_bienetre || []).filter((r) => r.gn_id === g).map((r) => {
+        const p = db.profiles.find((y) => y.id === r.user_id) || {};
+        return { user_id: r.user_id, prenom: p.prenom, nom: p.nom, contact: membre ? r.contact || null : null };
+      });
+    },
+    async nommerReferentBienetre(userId) {
+      exigerMjPlus();
+      const db = lireDb();
+      if (!participation(db, userId)) throw new Error('Cette personne ne participe pas à ce GN.');
+      db.referents_bienetre ||= [];
+      if (db.referents_bienetre.some((r) => duGn(r) && r.user_id === userId)) throw new Error('Cette personne est déjà référente.');
+      db.referents_bienetre.push({ gn_id: gn, user_id: userId, contact: null, created_at: maintenant() });
+      ecrireDb(db);
+    },
+    async retirerReferentBienetre(userId) {
+      exigerMjPlus();
+      const db = lireDb();
+      db.referents_bienetre = (db.referents_bienetre || []).filter((r) => !(duGn(r) && r.user_id === userId));
+      ecrireDb(db);
+    },
+    async saveContactReferent(contact) {
+      const db = lireDb();
+      const r = (db.referents_bienetre || []).find((x) => duGn(x) && x.user_id === moiBrut()?.id);
+      if (!r) throw new Error('Vous n\'êtes pas référent bien-être de ce GN.');
+      r.contact = String(contact || '').trim() || null;
+      ecrireDb(db);
+    },
+    async traiteBienetre() {
+      return traiteBienetre(lireDb());
+    },
+    async signalerBienetre({ moment, message, anonyme = false }) {
+      const db = lireDb();
+      const p = moiBrut();
+      if (!p || !participation(db, p.id)) throw new Error('Seuls les participants de ce GN peuvent faire un signalement.');
+      if (db.gns.find((x) => x.id === gn)?.modules?.securite === false) throw new Error('Les signalements ne sont pas activés pour ce GN.');
+      if (!String(message || '').trim()) throw new Error('Écrivez votre message.');
+      const s = { id: id(), gn_id: gn, auteur: anonyme ? null : p.id, anonyme: !!anonyme, moment, message: message.trim(), statut: 'nouveau', created_at: maintenant(), updated_at: maintenant() };
+      (db.signalements_bienetre ||= []).push(s);
+      ecrireDb(db);
+      return s.id;
+    },
+    async mesSignalements() {
+      const db = lireDb();
+      const uid = moiBrut()?.id;
+      return (db.signalements_bienetre || []).filter((s) => duGn(s) && s.auteur === uid && !s.anonyme)
+        .map((s) => ({ ...copie(s), messages: messagesSignalement(db, s.id, true) })).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    async signalementsGn() {
+      const db = lireDb();
+      if (!traiteBienetre(db)) return [];
+      return (db.signalements_bienetre || []).filter(duGn).map((s) => {
+        const p = s.anonyme ? {} : db.profiles.find((y) => y.id === s.auteur) || {};
+        return { ...copie(s), prenom: p.prenom || null, nom: p.nom || null, messages: messagesSignalement(db, s.id, false) };
+      }).sort((a, b) => (a.statut === 'traite') - (b.statut === 'traite') || b.updated_at.localeCompare(a.updated_at));
+    },
+    async repondreSignalement(sid, texte) {
+      const db = lireDb();
+      const s = (db.signalements_bienetre || []).find((x) => x.id === sid);
+      if (!s) throw new Error('Signalement introuvable.');
+      const referent = s.gn_id === gn && traiteBienetre(db);
+      if (!referent && !(s.auteur === moiBrut()?.id && !s.anonyme)) throw new Error('Vous ne pouvez pas répondre à ce signalement.');
+      if (!String(texte || '').trim()) throw new Error('Écrivez votre message.');
+      (db.signalement_messages ||= []).push({ id: id(), signalement_id: sid, auteur: moiBrut().id, du_referent: referent, texte: texte.trim(), created_at: maintenant() });
+      s.updated_at = maintenant();
+      if (referent && s.statut === 'nouveau') s.statut = 'en_cours';
+      if (!referent && s.statut === 'traite') s.statut = 'en_cours';
+      ecrireDb(db);
+    },
+    async statutSignalement(sid, statut) {
+      const db = lireDb();
+      const s = (db.signalements_bienetre || []).find((x) => x.id === sid);
+      if (!s || s.gn_id !== gn || !traiteBienetre(db)) throw new Error('Réservé aux référents bien-être de ce GN.');
+      s.statut = statut;
+      s.updated_at = maintenant();
+      ecrireDb(db);
     },
     async getCodeInvitation() {
       exigerMjPlus();
