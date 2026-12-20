@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=61';
-import { VERSION_TEST } from './config.js?v=61';
+import { erreurMotDePasse } from './motdepasse.js?v=62';
+import { VERSION_TEST } from './config.js?v=62';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -409,10 +409,39 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.from('gns').update(maj).eq('id', G()));
     },
 
+    // ----- Lot P : groupes et factions -----
+    async listGroupes() {
+      return check(await sb.from('groupes').select('*').eq('gn_id', G()).order('ordre').order('nom'));
+    },
+    async saveGroupe({ id, ...d }) {
+      const champs = choisir(d, ['nom', 'genre', 'description', 'couleur', 'secret', 'membres_visibles', 'ordre']);
+      if (id) check(await sb.from('groupes').update(champs).eq('id', id));
+      else check(await sb.from('groupes').insert({ ...champs, gn_id: G() }));
+    },
+    async deleteGroupe(id) {
+      check(await sb.from('groupes').delete().eq('id', id));
+    },
+    // Appartenances lisibles : toutes pour l'équipe orga, les siennes pour un joueur
+    async listGroupeMembres() {
+      return check(await sb.from('groupe_membres').select('groupe_id, user_id').eq('gn_id', G()));
+    },
+    // Membres avec leur nom et leur perso (groupes dont on voit les membres)
+    async membresGroupes() {
+      return check(await sb.rpc('membres_groupes', { g: G() }));
+    },
+    async ajouterMembresGroupe(groupeId, userIds) {
+      if (!userIds.length) return;
+      check(await sb.from('groupe_membres').upsert(userIds.map((u) => ({ groupe_id: groupeId, user_id: u, gn_id: G() })), { onConflict: 'groupe_id,user_id', ignoreDuplicates: true }));
+    },
+    async retirerMembreGroupe(groupeId, userId) {
+      check(await sb.from('groupe_membres').delete().eq('groupe_id', groupeId).eq('user_id', userId));
+    },
+
     // ----- Annonces -----
     async listAnnonces() {
       return check(await sb.from('annonces').select('*').eq('gn_id', G()).order('created_at', { ascending: false }));
     },
+    // d.cible_groupes : null = tout le GN, sinon les groupes visés (lot P)
     async createAnnonce(d) {
       check(await sb.from('annonces').insert({ ...d, gn_id: G() }));
     },
@@ -576,7 +605,9 @@ export async function create(url, key, { r2 = '' } = {}) {
         sb.from('demandes').select('id, motif, sujet, message, statut, gn_id, created_at, demande_messages(texte, de_la_forge, created_at)').eq('user_id', u).then(check),
         de('droits_image', 'user_id'), de('signalements_photos', 'auteur'),
       ]);
-      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos };
+      // groupes et factions dont on fait partie (lot P)
+      const groupes = check(await sb.from('groupe_membres').select('gn_id, created_at, groupes(nom, genre)').eq('user_id', u));
+      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos, groupes };
     },
     // Place prise sur le stockage gratuit (super admin) ; null si les fichiers restent dans Supabase
     // Chiffres clés de ForgeRôle (super admin)
@@ -879,7 +910,8 @@ export async function create(url, key, { r2 = '' } = {}) {
       return check(await sb.from('taches').select('*').eq('gn_id', G()).order('ordre').order('created_at'));
     },
     async saveTache(d) {
-      const { id, ...champs } = d;
+      const { id, ...reste } = d;
+      const champs = choisir(reste, ['titre', 'description', 'verification', 'echeance', 'ordre', 'cible_groupes']);
       if (id) check(await sb.from('taches').update(champs).eq('id', id));
       else check(await sb.from('taches').insert({ ...champs, gn_id: G() }));
     },
@@ -1015,14 +1047,17 @@ export async function create(url, key, { r2 = '' } = {}) {
       if (!ev.id) return [];
       return check(await sb.from('documents').select('*').eq('gn_id', ev.id).order('created_at', { ascending: false }));
     },
-    async uploadDocument({ titre, description, file }) {
-      const chemin = `${G()}/${Date.now()}-${nomDeFichierSur(file.name)}`;
-      await deposer('documents', chemin, file, async () => check(await sb.from('documents').insert({ gn_id: G(), titre, description, nom: file.name, chemin })));
+    // Un document ciblé sur des groupes (lot P) n'est pas public : son fichier va dans l'espace privé « mj »
+    async uploadDocument({ titre, description, file, cible_groupes = null }) {
+      const cible = cible_groupes?.length ? cible_groupes : null;
+      const chemin = `${G()}/${cible ? 'groupes/' : ''}${Date.now()}-${nomDeFichierSur(file.name)}`;
+      await deposer(cible ? 'mj' : 'documents', chemin, file, async () => check(await sb.from('documents').insert({ gn_id: G(), titre, description, nom: file.name, chemin, cible_groupes: cible })));
     },
     async deleteDocument(item) {
       check(await sb.from('documents').delete().eq('id', item.id));
     },
     async documentUrl(item, telecharger = true) {
+      if (item.cible_groupes) return check(await stockage.from('mj').createSignedUrl(item.chemin, 3600, telecharger ? { download: item.nom } : undefined)).signedUrl;
       return stockage.from('documents').getPublicUrl(item.chemin, telecharger ? { download: item.nom } : undefined).data.publicUrl;
     },
   };

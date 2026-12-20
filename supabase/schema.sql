@@ -217,7 +217,8 @@ $$;
 
 -- Responsabilité donnée par l'ORGA+ à un ORGA (les ORGA+ et le super admin les ont toutes) :
 -- tous_joueurs (suit tous les joueurs), inscriptions (infos perso et validation des inscriptions),
--- annonces, regles (archétypes et compétences), suppression (documents et BG), questions (répond aux joueurs)
+-- annonces, regles (archétypes et compétences), suppression (documents et BG), questions (répond aux joueurs),
+-- paiements, groupes (crée les groupes et factions et y place les joueurs)
 create or replace function public.a_droit(g uuid, d text)
 returns boolean
 language sql stable security definer set search_path = public
@@ -1157,6 +1158,7 @@ $$;
 --             forge/partenaires/...   : lecture publique ; dépôt par le super admin
 --             forge/vitrines/<vitrine>/... : lecture publique ; dépôt par les gérants de la vitrine
 --   mj        <GN>/<catégorie>/...  : orgas du GN
+--             <GN>/groupes/...      : documents ciblés sur des groupes, lus aussi par leurs membres
 --   photos    <personne>/photo.jpg  : ceux qui voient son profil
 create or replace function public.droit_fichier(b text, chemin text, op text)
 returns boolean
@@ -1181,8 +1183,9 @@ begin
         or (split_part(chemin, '/', 2) = 'vitrines' and split_part(chemin, '/', 1) = 'forge' and public.gere_vitrine(public.dossier_uuid(chemin, 3)))
       when 'supprimer' then public.a_droit(d1, 'suppression') or (split_part(chemin, '/', 1) = 'forge' and public.is_super_admin())
         or (split_part(chemin, '/', 2) = 'vitrines' and split_part(chemin, '/', 1) = 'forge' and public.gere_vitrine(public.dossier_uuid(chemin, 3))) end
+    -- <GN>/groupes/… : documents ciblés sur des groupes (lot P), lus aussi par les membres visés
     when 'mj' then case op
-      when 'lire' then public.is_staff(d1)
+      when 'lire' then public.is_staff(d1) or (split_part(chemin, '/', 2) = 'groupes' and public.document_groupe_lisible(chemin))
       when 'ecrire' then public.is_staff(d1)
       when 'supprimer' then public.a_droit(d1, 'suppression') end
     when 'photos' then case op
@@ -1637,7 +1640,7 @@ begin
     from public.competences o
     where o.gn_id = source and o.prerequis_id is not null and n.id = (comp ->> o.id::text)::uuid;
   insert into public.taches (gn_id, titre, description, verification, ordre)
-    select cible, titre, description, verification, ordre from public.taches where gn_id = source;
+    select cible, titre, description, verification, ordre from public.taches where gn_id = source and cible_groupes is null;
 end;
 $$;
 
@@ -2213,6 +2216,7 @@ begin
       join public.participations pa on pa.gn_id = t.gn_id and pa.role = 'joueur' and not pa.liste_attente
     where t.echeance = current_date + 3
       and coalesce((g.modules ->> 'taches')::boolean, true)
+      and public.cible_pour(t.gn_id, t.cible_groupes, pa.user_id)
   loop
     if not public.tache_faite(r.t, r.user_id) then
       perform public.ajouter_courriel(r.user_id, public.email_de(r.user_id),
@@ -2661,7 +2665,8 @@ begin
     if not public.a_droit(g, 'annonces') then
       raise exception 'Réservé aux orgas chargés des annonces';
     end if;
-    if cible not in ('tous', 'joueurs', 'pnj', 'attente', 'orgas') then
+    if cible not in ('tous', 'joueurs', 'pnj', 'attente', 'orgas')
+       and cible !~ '^groupes:[0-9a-f-]{36}(,[0-9a-f-]{36})*$' then
       raise exception 'Destinataires inconnus';
     end if;
   end if;
@@ -4154,3 +4159,240 @@ end;
 $$;
 revoke execute on function public.traiter_signalement_photo(uuid, text, text) from public, anon;
 grant execute on function public.traiter_signalement_photo(uuid, text, text) to authenticated;
+
+-- =====================================================================
+--  Lot P : groupes et factions dans un GN (module « groupes », activé par défaut)
+--  Les orgas créent des groupes (familles, équipages, guildes…) et des
+--  factions, y placent des joueurs et PNJ, puis ciblent des annonces,
+--  des documents et des tâches sur un ou plusieurs groupes.
+--  Rien à voir avec les « tablées » (groupes d'amis à l'inscription, lot O).
+-- =====================================================================
+create table if not exists public.groupes (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  nom text not null check (length(trim(nom)) between 1 and 80),
+  -- groupe (famille, équipage…) ou faction (camp, clan, guilde…) : seulement un libellé
+  genre text not null default 'groupe' check (genre in ('groupe', 'faction')),
+  description text check (length(description) <= 5000),
+  couleur text check (couleur ~ '^#[0-9a-fA-F]{6}$'),
+  -- secret : seuls ses membres (et les orgas) savent qu'il existe
+  secret boolean not null default false,
+  -- les membres voient qui d'autre en fait partie (nom et nom de perso)
+  membres_visibles boolean not null default true,
+  ordre int not null default 0,
+  created_at timestamptz not null default now(),
+  unique (gn_id, nom)
+);
+create index if not exists groupes_gn on public.groupes(gn_id, ordre);
+
+-- Membres : des joueurs et PNJ du GN (quitter le GN fait quitter ses groupes)
+create table if not exists public.groupe_membres (
+  groupe_id uuid not null references public.groupes(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  gn_id uuid not null,
+  created_at timestamptz not null default now(),
+  primary key (groupe_id, user_id),
+  foreign key (gn_id, user_id) references public.participations(gn_id, user_id) on delete cascade
+);
+create index if not exists groupe_membres_gn on public.groupe_membres(gn_id, user_id);
+
+-- Le GN d'un membre est toujours celui de son groupe
+create or replace function public.gn_groupe_membre()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  select gn_id into new.gn_id from public.groupes where id = new.groupe_id;
+  if new.gn_id is null then
+    raise exception 'Groupe introuvable';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists gn_groupe_membre on public.groupe_membres;
+create trigger gn_groupe_membre before insert or update on public.groupe_membres
+  for each row execute function public.gn_groupe_membre();
+
+-- Je fais partie de ce groupe
+create or replace function public.dans_groupe(gr uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.groupe_membres where groupe_id = gr and user_id = auth.uid());
+$$;
+
+-- Un contenu ciblé (annonce, document, tâche) est-il pour moi ?
+-- Pas de cible (null) = tout le GN ; sinon les membres d'un des groupes visés, et toute l'équipe orga.
+-- Une liste vide (tous ses groupes ont été supprimés) = l'équipe orga seulement.
+create or replace function public.cible_pour_moi(g uuid, cibles uuid[])
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select cibles is null or public.is_staff(g)
+    or exists (select 1 from public.groupe_membres where gn_id = g and user_id = auth.uid() and groupe_id = any(cibles));
+$$;
+
+-- Même question pour une autre personne (rappels de tâches, avancement côté orgas)
+create or replace function public.cible_pour(g uuid, cibles uuid[], u uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select cibles is null
+    or exists (select 1 from public.groupe_membres where gn_id = g and user_id = u and groupe_id = any(cibles));
+$$;
+revoke execute on function public.cible_pour(uuid, uuid[], uuid) from public, anon, authenticated;
+
+alter table public.groupes enable row level security;
+alter table public.groupe_membres enable row level security;
+drop policy if exists "groupes: lecture" on public.groupes;
+drop policy if exists "groupes: gestion" on public.groupes;
+create policy "groupes: lecture" on public.groupes for select
+  using (public.is_staff(gn_id) or (public.is_membre(gn_id) and (not secret or public.dans_groupe(id))));
+create policy "groupes: gestion" on public.groupes
+  for all using (public.a_droit(gn_id, 'groupes')) with check (public.a_droit(gn_id, 'groupes'));
+
+-- Les joueurs ne lisent que leurs propres appartenances ; la liste des membres passe par membres_groupes()
+drop policy if exists "groupe membres: lecture" on public.groupe_membres;
+drop policy if exists "groupe membres: ajout" on public.groupe_membres;
+drop policy if exists "groupe membres: retrait" on public.groupe_membres;
+create policy "groupe membres: lecture" on public.groupe_membres for select
+  using (user_id = auth.uid() or public.is_staff(gn_id));
+create policy "groupe membres: ajout" on public.groupe_membres for insert
+  with check (
+    exists (select 1 from public.groupes gr where gr.id = groupe_id and public.a_droit(gr.gn_id, 'groupes'))
+    and exists (select 1 from public.groupes gr join public.participations p on p.gn_id = gr.gn_id
+                where gr.id = groupe_id and p.user_id = groupe_membres.user_id and p.role in ('joueur', 'pnj'))
+  );
+create policy "groupe membres: retrait" on public.groupe_membres for delete
+  using (public.a_droit(gn_id, 'groupes'));
+
+-- Les membres des groupes que je vois : tous pour l'équipe orga ;
+-- pour un joueur, ceux de ses propres groupes quand les membres sont visibles.
+-- Renvoie le nom de la personne et le nom de son perso.
+create or replace function public.membres_groupes(g uuid)
+returns table (groupe_id uuid, user_id uuid, prenom text, nom text, perso text, role text)
+language sql stable security definer set search_path = public
+as $$
+  select m.groupe_id, m.user_id, p.prenom, p.nom, x.nom, pa.role
+  from public.groupe_membres m
+  join public.groupes gr on gr.id = m.groupe_id
+  join public.profiles p on p.id = m.user_id
+  join public.participations pa on pa.gn_id = m.gn_id and pa.user_id = m.user_id
+  left join public.personnages x on x.gn_id = m.gn_id and x.joueur_id = m.user_id
+  where m.gn_id = g and public.is_membre(g)
+    and (public.is_staff(g) or (gr.membres_visibles and public.dans_groupe(gr.id)))
+  order by p.prenom, p.nom;
+$$;
+revoke execute on function public.membres_groupes(uuid) from public, anon;
+grant execute on function public.membres_groupes(uuid) to authenticated;
+
+-- Contenus ciblés : vide (null) = tout le GN
+alter table public.annonces add column if not exists cible_groupes uuid[];
+alter table public.documents add column if not exists cible_groupes uuid[];
+alter table public.taches add column if not exists cible_groupes uuid[];
+
+-- Les groupes visés doivent être du même GN
+create or replace function public.verifier_cible_groupes()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if exists (select 1 from unnest(new.cible_groupes) c where not exists (select 1 from public.groupes where id = c and gn_id = new.gn_id)) then
+    raise exception 'Groupe ciblé inconnu dans ce GN';
+  end if;
+  return new;
+end;
+$$;
+do $$
+declare t text;
+begin
+  foreach t in array array['annonces', 'documents', 'taches'] loop
+    execute format('drop trigger if exists verifier_cible_groupes on public.%I', t);
+    execute format('create trigger verifier_cible_groupes before insert or update of cible_groupes on public.%I for each row execute function public.verifier_cible_groupes()', t);
+  end loop;
+end $$;
+
+-- Un groupe supprimé disparaît des cibles ; un contenu qui ne vise plus aucun groupe (liste vide)
+-- n'est plus visible que des orgas, jamais de tout le GN
+create or replace function public.retirer_groupe_des_cibles()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  update public.annonces set cible_groupes = array_remove(cible_groupes, old.id) where gn_id = old.gn_id and old.id = any(cible_groupes);
+  update public.documents set cible_groupes = array_remove(cible_groupes, old.id) where gn_id = old.gn_id and old.id = any(cible_groupes);
+  update public.taches set cible_groupes = array_remove(cible_groupes, old.id) where gn_id = old.gn_id and old.id = any(cible_groupes);
+  return old;
+end;
+$$;
+drop trigger if exists retirer_groupe_des_cibles on public.groupes;
+create trigger retirer_groupe_des_cibles after delete on public.groupes
+  for each row execute function public.retirer_groupe_des_cibles();
+
+-- Lecture des contenus ciblés
+drop policy if exists "annonces: lecture membres" on public.annonces;
+create policy "annonces: lecture membres" on public.annonces for select
+  using (public.is_membre(gn_id) and public.cible_pour_moi(gn_id, cible_groupes));
+drop policy if exists "documents: lecture" on public.documents;
+create policy "documents: lecture" on public.documents for select
+  using (public.gn_visible(gn_id) and public.cible_pour_moi(gn_id, cible_groupes));
+drop policy if exists "taches: lecture" on public.taches;
+create policy "taches: lecture" on public.taches for select
+  using (public.is_membre(gn_id) and public.cible_pour_moi(gn_id, cible_groupes));
+
+-- Fichier d'un document ciblé : rangé dans l'espace privé « mj » sous <GN>/groupes/…,
+-- lisible par les membres des groupes visés (voir droit_fichier)
+create or replace function public.document_groupe_lisible(chemin text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.documents d where d.chemin = document_groupe_lisible.chemin
+                 and d.cible_groupes is not null and public.is_membre(d.gn_id) and public.cible_pour_moi(d.gn_id, d.cible_groupes));
+$$;
+
+-- Fichier d'un document effacé : bucket public « documents », ou « mj » pour un document ciblé
+drop trigger if exists fichier_document on public.documents;
+create trigger fichier_document after delete on public.documents for each row when (old.cible_groupes is null)
+  execute function public.noter_fichier_supprime('documents', 'chemin');
+drop trigger if exists fichier_document_groupe on public.documents;
+create trigger fichier_document_groupe after delete on public.documents for each row when (old.cible_groupes is not null)
+  execute function public.noter_fichier_supprime('mj', 'chemin');
+
+-- Lettres (e-mails) d'une annonce ciblée : cible « groupes:<id>,<id>… »
+create or replace function public.destinataires_lettre(g uuid, cible text)
+returns table (id uuid, email text)
+language sql stable security definer set search_path = public
+as $$
+  select u.id, lower(u.email::text)
+  from auth.users u join public.coordonnees c on c.id = u.id
+  where u.email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and lower(u.email) not like '%.invalid'
+    and case
+      when g is null then cible = 'tous' or c.lettres_forge
+      when cible like 'groupes:%' then c.lettres_gn and exists (
+        select 1 from public.groupe_membres m join public.participations p on p.gn_id = m.gn_id and p.user_id = m.user_id
+        where m.gn_id = g and m.user_id = u.id and not p.liste_attente
+          and m.groupe_id::text = any(string_to_array(substr(cible, 9), ',')))
+      else c.lettres_gn and exists (
+        select 1 from public.participations p
+        where p.gn_id = g and p.user_id = u.id and case cible
+          when 'tous' then true
+          when 'joueurs' then p.role = 'joueur' and not p.liste_attente
+          when 'pnj' then p.role = 'pnj' and not p.liste_attente
+          when 'attente' then p.liste_attente
+          when 'orgas' then p.role in ('mj', 'mjplus')
+        end)
+    end;
+$$;
+revoke execute on function public.destinataires_lettre(uuid, text) from public, anon, authenticated;
+
+-- Archivage (lecture seule) et journal des actions orgas
+do $$
+declare t text;
+begin
+  foreach t in array array['groupes', 'groupe_membres'] loop
+    execute format('drop trigger if exists lecture_seule on public.%I', t);
+    execute format('create trigger lecture_seule before insert or update or delete on public.%I for each row execute function public.bloquer_si_clos()', t);
+    execute format('drop trigger if exists journal on public.%I', t);
+    execute format('create trigger journal after insert or update or delete on public.%I for each row execute function public.journaliser()', t);
+  end loop;
+end $$;

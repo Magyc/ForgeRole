@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=61';
+import { getApi } from './api.js?v=62';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,11 +8,12 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=61';
-import { creerOutils } from './outils.js?v=61';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=61';
-import { creerZip } from './zip.js?v=61';
-import { creerSecurite } from './securite.js?v=61';
+} from './ui.js?v=62';
+import { creerOutils } from './outils.js?v=62';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=62';
+import { creerZip } from './zip.js?v=62';
+import { creerSecurite } from './securite.js?v=62';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=62';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -45,6 +46,7 @@ const DROITS_ORGA = [
   ['questions', 'Répondre aux questions des joueurs', ''],
   ['suppression', 'Supprimer des documents', 'BG, documents publics, fichiers de l\'espace ORGA'],
   ['paiements', 'Suivre les paiements', 'module Suivi des paiements : montants, import de la billetterie'],
+  ['groupes', 'Gérer les groupes et factions', 'les créer et y placer les joueurs et PNJ'],
 ];
 const aDroit = (d) => estMjPlus() || (estMj() && !!moi().droits?.[d]);
 const moi = () => session.profile;
@@ -61,6 +63,15 @@ let nbSignalementsNouveaux = 0; // à côté de « Signalements » dans le menu 
 let referentBienetre = false; // je suis référent bien-être du GN ouvert (je peux aussi rédiger la charte)
 let traiteBienetre = false; // je lis les signalements du GN ouvert (référent bien-être, ou ORGA+ sans référent)
 
+// Groupes et factions (lot P) : répartition des joueurs, contenus réservés à certains groupes
+const groupesUi = creerGroupes({
+  api, vue, moi, estMj, aDroit,
+  participants: async () => { const { joueurs, pnjs } = await chargerTout(); return [...joueurs, ...pnjs]; },
+});
+let nbGroupesVisibles = 0; // un joueur ne voit « Mes groupes » que si le GN a des groupes qu'il peut voir
+// Groupes du GN ouvert (vide si le module est désactivé)
+const groupesDuGn = () => (mod('groupes') ? api.listGroupes().catch(() => []) : Promise.resolve([]));
+
 // ---------------------------------------------------------------------
 //  Menu et navigation (#accueil, #profil, ...)
 // ---------------------------------------------------------------------
@@ -69,6 +80,7 @@ const MENU_JOUEUR = [
   ['inscription', 'Mon inscription'],
   ['personnage', 'Ma fiche de perso'],
   ['bg', 'Mon BG'],
+  ['groupes', 'Mes groupes'],
   ['logistique', 'Venir au GN'],
   ['trombi', 'Trombinoscope'],
   ['envois', 'Envoyer un document'],
@@ -83,6 +95,7 @@ const MENU_PNJ = [
   ['accueil', 'Accueil'],
   ['inscription', 'Mon inscription'],
   ['ma-fiche-pnj', 'Ma fiche PNJ'],
+  ['groupes', 'Mes groupes'],
   ['logistique', 'Venir au GN'],
   ['trombi', 'Trombinoscope'],
   ['envois', 'Envoyer un document'],
@@ -99,6 +112,7 @@ const MENU_MJ = [
     ['joueurs', 'Joueurs', 1],
     ['pnjs', 'PNJ', 1],
     ['attente', 'Liste d\'attente', 2],
+    ['groupes', 'Groupes et factions', 1],
     ['questions-orga', 'Questions des joueurs', 2],
     ['bienetre', 'Signalements bien-être', 0],
     ['paiements', 'Paiements', 2],
@@ -165,12 +179,13 @@ const VUES = {
   securite: securite.vueSecurite,
   bienetre: securite.vueBienetre,
   charte: securite.vueCharteOrga,
+  groupes: groupesUi.vueGroupes,
 };
 // Vues qui dépendent d'un module du GN (désactivable dans « Infos du GN », onglet Apparence et modules)
 const MODULE_VUE = {
   attente: 'attente', competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj',
   liens: 'liens', paiements: 'paiements', logistique: 'logistique', trombi: 'trombi', retour: 'retours', retours: 'retours', souvenir: 'souvenir',
-  securite: 'securite', bienetre: 'securite', charte: 'securite',
+  securite: 'securite', bienetre: 'securite', charte: 'securite', groupes: 'groupes',
 };
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
@@ -225,7 +240,8 @@ function dessinerMenu(courante) {
   let html = '';
   // Deux espaces séparés : la plateforme (hors GN) ou le GN ouvert, jamais les deux
   if (gnCourant) {
-    const avecModule = ([id]) => (!MODULE_VUE[id] || mod(MODULE_VUE[id])) && (id !== 'retour' || gnTermine(gnCourant)) && (id !== 'bienetre' || traiteBienetre) && (id !== 'charte' || accesVue('charte'));
+    const avecModule = ([id]) => (!MODULE_VUE[id] || mod(MODULE_VUE[id])) && (id !== 'retour' || gnTermine(gnCourant)) && (id !== 'bienetre' || traiteBienetre) && (id !== 'charte' || accesVue('charte'))
+      && (id !== 'groupes' || estMj() || nbGroupesVisibles > 0);
     if (estMj()) {
       html = `<form class="recherche-menu" id="form-recherche-orga" role="search"><input type="search" id="recherche-orga" placeholder="Rechercher dans le GN…" aria-label="Rechercher dans le GN"></form>`
         + blocs(MENU_MJ, (l) => accesVue(l[0], l[2]) && avecModule(l));
@@ -288,6 +304,7 @@ async function router() {
     nbQuestionsNouvelles = await api.listDemandes({ gn: gnCourant.id }).then((l) => l.filter((d) => d.statut === 'nouvelle').length).catch(() => 0);
   }
   if (MODULE_VUE[cle] && !mod(MODULE_VUE[cle])) cle = 'accueil';
+  nbGroupesVisibles = !estMj() && mod('groupes') ? await api.listGroupes().then((l) => l.length).catch(() => 0) : 0;
   if (cle === 'bienetre' && !traiteBienetre) cle = 'accueil';
   nbSignalementsNouveaux = traiteBienetre ? await api.signalementsGn().then((l) => l.filter((x) => x.statut === 'nouveau').length).catch(() => 0) : 0;
   // un PNJ n'a ni fiche perso ni BG ; un joueur n'a pas de fiche PNJ
@@ -377,9 +394,9 @@ function echeanceHtml(date, fait) {
 }
 
 async function vueAccueilJoueur() {
-  const [ev, annonces, perso, bgs, refs, taches, faites, discord] = await Promise.all([
+  const [ev, annonces, perso, bgs, refs, taches, faites, discord, groupes] = await Promise.all([
     api.getEvent(), api.listAnnonces(), api.getPersonnage(moi().id), api.listBg(moi().id), mesReferents(),
-    api.listTaches(), api.listTachesFaites(), api.getDiscord().catch(() => null),
+    api.listTaches(), api.listTachesFaites(), api.getDiscord().catch(() => null), groupesDuGn(),
   ]);
   const ctx = {
     profil: moi(), perso, nbBg: bgs.length,
@@ -409,13 +426,14 @@ async function vueAccueilJoueur() {
     return `<li class="${t.fait ? 'fait' : ''}">
         ${coche}
         <div><strong>${lien && !t.fait ? `<a href="${lien}">${esc(t.titre)}</a>` : esc(t.titre)}</strong> ${echeanceHtml(t.echeance, t.fait)}
+          ${cibleHtml(t, groupes)}
           ${t.description ? `<p>${esc(t.description)}</p>` : ''}</div>
       </li>`;
   }).join('') || '<li class="vide">Rien à faire pour l\'instant.</li>'}</ul>
     </section>
     <section>
       <h2>Communications des ORGA</h2>
-      ${listeAnnoncesHtml(annonces, false)}
+      ${listeAnnoncesHtml(annonces, false, groupes)}
     </section>`;
   vue.querySelectorAll('[data-tache]').forEach((c) => {
     c.onchange = () => action(c, async () => {
@@ -446,11 +464,12 @@ function brancherSuppressions(zone, selecteur, { trouver, question, supprimer, r
   });
 }
 
-function listeAnnoncesHtml(annonces, supprimable) {
+function listeAnnoncesHtml(annonces, supprimable, groupes = []) {
   if (!annonces.length) return '<p class="vide">Aucune communication pour l\'instant.</p>';
   return annonces.map((a) => `
     <article class="annonce">
       <header><h3>${esc(a.titre)}</h3><time>${esc(fmtDateCourte(a.created_at))}</time></header>
+      ${cibleHtml(a, groupes)}
       <div class="texte">${texteEnParagraphes(a.contenu)}</div>
       ${supprimable ? `<button type="button" class="lien lien-danger" data-suppr="${esc(a.id)}">Supprimer</button>` : ''}
     </article>`).join('');
@@ -996,7 +1015,9 @@ function alertePoints(j, budget) {
 }
 
 async function vueJoueurs(filtreInitial) {
-  const [{ profils, joueurs, pnjs, budget, suivi }, taches, faites] = await Promise.all([chargerTout(), api.listTaches(), api.listTachesFaites()]);
+  const [{ profils, joueurs, pnjs, budget, suivi }, taches, faites, appartenances] = await Promise.all([
+    chargerTout(), api.listTaches(), api.listTachesFaites(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
+  ]);
   const mjs = profils.filter((p) => estOrgaRole(p.role));
   const tous = joueurs;
   const plus = aDroit('inscriptions'); // coordonnées, inscriptions, liste d'attente
@@ -1005,8 +1026,10 @@ async function vueJoueurs(filtreInitial) {
   // part des tâches faites par chaque joueur (0 à 1)
   joueurs.forEach((j) => {
     const ctx = { profil: j, perso: j.perso, nbBg: j.nbBgValides, faites: new Set(faites.filter((f) => f.joueur_id === j.id).map((f) => f.tache_id)) };
-    j.tachesFaites = taches.filter((t) => tacheFaite(t, ctx)).length;
-    j.tachesToutes = taches.length > 0 && j.tachesFaites === taches.length;
+    const siennes = taches.filter((t) => ciblePour(t, j.id, appartenances));
+    j.nbTaches = siennes.length;
+    j.tachesFaites = siennes.filter((t) => tacheFaite(t, ctx)).length;
+    j.tachesToutes = taches.length > 0 && j.tachesFaites === siennes.length;
   });
   const envoyee = (j) => j.perso && j.perso.statut !== 'brouillon';
   // [clé, libellé, test « c'est fait », réservé ORGA+]
@@ -1038,7 +1061,8 @@ async function vueJoueurs(filtreInitial) {
       <span class="jauge-detail">${ok} / ${n}${n - ok ? ` · ${n - ok} en attente` : ''}</span>
     </button>`;
   }).join('')}</div>`;
-  const moyenneTaches = n && taches.length ? Math.round((joueurs.reduce((t, j) => t + j.tachesFaites, 0) / (n * taches.length)) * 100) : null;
+  const totalTaches = joueurs.reduce((t, j) => t + j.nbTaches, 0); // chacun ses tâches (certaines sont réservées à des groupes)
+  const moyenneTaches = n && totalTaches ? Math.round((joueurs.reduce((t, j) => t + j.tachesFaites, 0) / totalTaches) * 100) : null;
   vue.innerHTML = `
     <h1>${vueComplete ? 'Joueurs' : 'Mes joueurs'} <span class="compteur">${joueurs.length}</span>${pnjs.length && mod('pnj') ? ` <a class="aide" href="#pnjs">+ ${pnjs.length} PNJ</a>` : ''}</h1>
     ${vueComplete ? '' : '<p class="aide">Vous voyez les joueurs dont vous êtes ORGA référent. Les ORGA+ attribuent les joueurs aux ORGA.</p>'}
@@ -1195,10 +1219,11 @@ function boutonsValidationHtml(obj, jeSuisReferent, attr) {
 }
 
 async function vueFicheJoueur(id) {
-  const [p, perso, bgs, secret, regles, referents, orgas] = await Promise.all([
+  const [p, perso, bgs, secret, regles, referents, orgas, groupes, appartenances] = await Promise.all([
     api.getProfile(id), api.getPersonnage(id), api.listBg(id), api.getSecret(id), chargerReglesCompetences(),
-    api.listReferents(), api.listOrganisateurs(),
+    api.listReferents(), api.listOrganisateurs(), groupesDuGn(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
   ]);
+  const sesGroupes = groupes.filter((g) => appartenances.some((m) => m.groupe_id === g.id && m.user_id === id));
   if (!p) {
     vue.innerHTML = '<p class="vide">Ce joueur n\'existe pas ou vous n\'en êtes pas ORGA référent.</p><p><a href="#joueurs">← Retour</a></p>';
     return;
@@ -1233,6 +1258,7 @@ async function vueFicheJoueur(id) {
     ${['joueur', 'pnj'].includes(p.role) ? `<section class="carte">
       <h2>Suivi</h2>
       <ul class="liste-simple">
+        ${groupes.length ? `<li><a href="#groupes">Groupes et factions</a> : ${sesGroupes.length ? sesGroupes.map(pastilleGroupeHtml).join(' ') : '<span class="vide">aucun</span>'}</li>` : ''}
         ${mod('droit_image') ? `<li>Droit à l'image : ${badgeDroitImage(p.droit_image)}${p.droit_image_le ? ` <small class="aide">depuis le ${esc(fmtDateCourte(p.droit_image_le))}</small>` : ''}</li>` : ''}
         ${'paiement' in suivi ? `<li><a href="#paiements">Paiement</a> : ${outils.badgePaiement(suivi.paiement)} ${esc(outils.euros(suivi.paiement.paye))} payé${suivi.paiement.du != null ? ` sur ${esc(outils.euros(suivi.paiement.du))}` : ''}</li>` : ''}
         ${'logistique' in suivi ? `<li><a href="#logistique">Logistique</a> : ${suivi.logistique ? `${esc(outils.texteLogistique(suivi.logistique))}${(suivi.logistique.repas || []).length ? ` · ${suivi.logistique.repas.length} repas` : ''}${suivi.logistique.remarques ? `<br><small>${esc(suivi.logistique.remarques)}</small>` : ''}` : '<span class="vide">pas encore remplie</span>'}</li>` : ''}
@@ -1447,39 +1473,60 @@ async function vueFicheJoueur(id) {
 
 const CIBLES_LETTRE_GN = { tous: 'tous les inscrits (joueurs, PNJ, liste d\'attente, orgas)', joueurs: 'les joueurs', pnj: 'les PNJ', attente: 'la liste d\'attente', orgas: 'l\'équipe orga' };
 async function vueAnnonces() {
-  const [annonces, lettres] = await Promise.all([api.listAnnonces(), aDroit('annonces') ? api.listLettres({ gn: gnCourant.id }).catch(() => []) : []]);
+  const [annonces, lettres, groupes] = await Promise.all([api.listAnnonces(), aDroit('annonces') ? api.listLettres({ gn: gnCourant.id }).catch(() => []) : [], groupesDuGn()]);
+  // lettre d'une annonce ciblée : « groupes:<id>,<id>… »
+  const libelleCible = (c) => (c?.startsWith('groupes:')
+    ? `les groupes ${c.slice(8).split(',').map((id) => groupes.find((g) => g.id === id)?.nom || '(supprimé)').join(', ')}`
+    : CIBLES_LETTRE_GN[c] || c);
   vue.innerHTML = `
     <h1>Annonces aux joueurs</h1>
     ${aDroit('annonces') ? '' : '<p class="aide">Seuls les ORGA+ (et les ORGA à qui ils l\'ont confié) peuvent publier ou supprimer une annonce.</p>'}
     <form id="form-annonce" class="formulaire carte"${aDroit('annonces') ? '' : ' hidden'}>
       <div class="champ"><label for="a-titre">Titre</label><input id="a-titre" name="titre" required></div>
       <div class="champ"><label for="a-contenu">Message</label><textarea id="a-contenu" name="contenu" rows="5" required></textarea></div>
+      ${champCibleHtml(groupes, 'a')}
       <div class="champ"><label for="a-mail">Envoyer aussi par e-mail</label>
-        <select id="a-mail" name="cible">
-          <option value="">Non, seulement dans l'espace du GN</option>
-          ${Object.entries(CIBLES_LETTRE_GN).map(([k, l]) => `<option value="${k}">Oui : ${esc(l)}</option>`).join('')}
-        </select>
+        <select id="a-mail" name="cible"></select>
         <small class="aide" id="a-mail-nb">Les personnes qui ont refusé les lettres des GN dans leur profil ne reçoivent pas l'e-mail.</small></div>
       <div class="actions"><button class="bouton" type="submit">Publier</button></div>
     </form>
     ${lettres.length ? `<details class="carte"><summary><strong>Annonces envoyées par e-mail</strong> <span class="aide">(${lettres.length})</span></summary>
-      <ul class="liste-simple">${lettres.map((l) => `<li>${esc(fmtDateCourte(l.created_at))} · <strong>${esc(l.sujet)}</strong> · ${esc(CIBLES_LETTRE_GN[l.cible] || l.cible)} · ${l.nb} e-mail(s)</li>`).join('')}</ul></details>` : ''}
+      <ul class="liste-simple">${lettres.map((l) => `<li>${esc(fmtDateCourte(l.created_at))} · <strong>${esc(l.sujet)}</strong> · ${esc(libelleCible(l.cible))} · ${l.nb} e-mail(s)</li>`).join('')}</ul></details>` : ''}
     <h2>Annonces publiées</h2>
-    ${listeAnnoncesHtml(annonces, aDroit('annonces'))}`;
+    ${listeAnnoncesHtml(annonces, aDroit('annonces'), groupes)}`;
   const form = document.getElementById('form-annonce');
   const nbMail = document.getElementById('a-mail-nb');
   const aideMail = nbMail.textContent;
-  form.cible.onchange = async () => {
-    if (!form.cible.value) { nbMail.textContent = aideMail; return; }
-    const n = await api.nbDestinatairesLettre({ gn: gnCourant.id, cible: form.cible.value }).catch(() => null);
+  // destinataires de l'e-mail : ceux de l'annonce (tout le GN, ou les membres des groupes choisis)
+  const cibleMail = () => (form.cible.value === 'groupes' ? `groupes:${(lireCible(form, 'a') || []).join(',')}` : form.cible.value);
+  const majNbMail = async () => {
+    const c = cibleMail();
+    if (!c || c === 'groupes:') { nbMail.textContent = aideMail; return; }
+    const n = await api.nbDestinatairesLettre({ gn: gnCourant.id, cible: c }).catch(() => null);
     nbMail.textContent = n == null ? aideMail : `${n} personne(s) recevront l'e-mail. ${aideMail}`;
   };
+  const optionsMail = (pourGroupes) => {
+    form.cible.innerHTML = `<option value="">Non, seulement dans l'espace du GN</option>${pourGroupes
+      ? '<option value="groupes">Oui : les membres des groupes choisis</option>'
+      : Object.entries(CIBLES_LETTRE_GN).map(([k, l]) => `<option value="${k}">Oui : ${esc(l)}</option>`).join('')}`;
+  };
+  optionsMail(false);
+  brancherCible(form, 'a', (c) => {
+    const avant = form.cible.value;
+    optionsMail(!!c);
+    if (avant && [...form.cible.options].some((o) => o.value === avant)) form.cible.value = avant;
+    majNbMail();
+  });
+  form.cible.onchange = majNbMail;
   form.onsubmit = (e) => {
     e.preventDefault();
-    const { titre, contenu, cible } = lireFormulaire(form);
+    const { titre, contenu } = lireFormulaire(form);
+    const groupesVises = lireCible(form, 'a');
+    if (groupesVises && !groupesVises.length) { toast('Cochez au moins un groupe, ou choisissez « Tout le GN ».', 'erreur'); return; }
+    const cible = cibleMail();
     if (cible && !confirm('Publier cette annonce et l\'envoyer aussi par e-mail ? Un e-mail envoyé ne peut pas être rattrapé.')) return;
     action(e.submitter, async () => {
-      await api.createAnnonce({ titre, contenu });
+      await api.createAnnonce({ titre, contenu, cible_groupes: groupesVises });
       if (cible) {
         const n = await api.envoyerLettre({ gn: gnCourant.id, cible, sujet: titre, corps: contenu });
         toast(`Annonce publiée et envoyée à ${n} personne(s).`);
@@ -1535,31 +1582,36 @@ async function vueFichiersMj(categorieChoisie) {
 }
 
 async function vueDocuments() {
-  const docs = await api.listDocuments();
+  const [docs, groupes] = await Promise.all([api.listDocuments(), groupesDuGn()]);
   vue.innerHTML = `
     <h1>Documents publics</h1>
-    <p class="aide">Ces documents sont visibles par tout le monde sur la page publique du GN (règles, guide du joueur…).</p>
+    <p class="aide">Ces documents sont visibles par tout le monde sur la page publique du GN (règles, guide du joueur…).${groupes.length ? ' Un document réservé à des groupes ou factions n\'est pas public : seuls leurs membres (dans « Mes groupes ») et l\'équipe orga le voient.' : ''}</p>
     <ul class="liste-fichiers">${docs.length ? docs.map((d, i) => `
-      <li><div><strong>${esc(d.titre)}</strong>${d.description ? `<p>${esc(d.description)}</p>` : ''}<p class="aide">${esc(d.nom)}</p></div>
+      <li><div><strong>${esc(d.titre)}</strong> ${cibleHtml(d, groupes)}${d.description ? `<p>${esc(d.description)}</p>` : ''}<p class="aide">${esc(d.nom)}</p></div>
       ${boutonsFichierHtml(i, d.nom, { supprimer: aDroit('suppression') })}</li>`).join('') : '<li class="vide">Aucun document.</li>'}</ul>
     <form id="form-doc" class="formulaire grille carte">
       <h2 class="pleine">Publier un document</h2>
       <div class="champ"><label for="d-titre">Titre</label><input id="d-titre" name="titre" required></div>
       <div class="champ"><label for="d-desc">Description (facultatif)</label><input id="d-desc" name="description"></div>
       <div class="champ pleine"><label for="d-fichier">Fichier</label><input id="d-fichier" name="fichier" type="file" required></div>
+      ${champCibleHtml(groupes, 'd')}
       <div class="actions pleine"><button class="bouton" type="submit">Publier</button></div>
     </form>`;
   const form = document.getElementById('form-doc');
+  brancherCible(form, 'd');
   form.onsubmit = (e) => {
     e.preventDefault();
+    const cible = lireCible(form, 'd');
+    if (cible && !cible.length) { toast('Cochez au moins un groupe, ou choisissez « Tout le GN ».', 'erreur'); return; }
+    const { titre, description } = lireFormulaire(form);
     action(e.submitter, async () => {
-      await api.uploadDocument({ ...lireFormulaire(form), file: form.fichier.files[0] });
+      await api.uploadDocument({ titre, description, file: form.fichier.files[0], cible_groupes: cible });
       await vueDocuments();
     }, 'Document publié.');
   };
   brancherBoutonsFichier(vue, docs, api.documentUrl);
   brancherSuppressions(vue, '[data-suppr]', {
-    trouver: (i) => docs[i], question: (item) => `Supprimer « ${item.titre} » du site ?`,
+    trouver: (i) => docs[i], question: (item) => `Supprimer « ${item.titre} »${item.cible_groupes ? '' : ' du site'} ?`,
     supprimer: api.deleteDocument, recharger: vueDocuments, message: 'Document supprimé.',
   });
 }
@@ -1885,7 +1937,9 @@ async function vueCompetences() {
 //  Gestion des tâches des joueurs (ORGA+ et admin)
 // ---------------------------------------------------------------------
 async function vueTaches() {
-  const [taches, faites, { joueurs }] = await Promise.all([api.listTaches(), api.listTachesFaites(), chargerTout()]);
+  const [taches, faites, { joueurs }, groupes, appartenances] = await Promise.all([
+    api.listTaches(), api.listTachesFaites(), chargerTout(), groupesDuGn(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
+  ]);
   const ctxDe = (j) => ({
     profil: j, perso: j.perso, nbBg: j.nbBgValides,
     faites: new Set(faites.filter((f) => f.joueur_id === j.id).map((f) => f.tache_id)),
@@ -1895,17 +1949,19 @@ async function vueTaches() {
 
   vue.innerHTML = `
     <h1>Tâches des joueurs</h1>
-    <p class="aide">Ces tâches s'affichent sur l'accueil de chaque joueur, avec un compte à rebours jusqu'à l'échéance. Les tâches « automatiques » se cochent toutes seules ; les tâches « manuelles » sont cochées par le joueur.</p>
+    <p class="aide">Ces tâches s'affichent sur l'accueil de chaque joueur, avec un compte à rebours jusqu'à l'échéance. Les tâches « automatiques » se cochent toutes seules ; les tâches « manuelles » sont cochées par le joueur.${groupes.length ? ' Une tâche réservée à des groupes ne compte que pour leurs membres.' : ''}</p>
     <div class="tableau-conteneur">
       <table class="tableau">
         <thead><tr><th>Ordre</th><th>Tâche</th><th>Échéance</th><th>Avancement</th><th></th></tr></thead>
         <tbody>${taches.map((t) => {
-    const ok = ctxs.filter(([, c]) => tacheFaite(t, c));
-    const pas = ctxs.filter(([, c]) => !tacheFaite(t, c)).map(([j]) => nomComplet(j));
+    const concernes = ctxs.filter(([j]) => ciblePour(t, j.id, appartenances));
+    const n = concernes.length;
+    const ok = concernes.filter(([, c]) => tacheFaite(t, c));
+    const pas = concernes.filter(([, c]) => !tacheFaite(t, c)).map(([j]) => nomComplet(j));
     const pct = n ? Math.round((ok.length / n) * 100) : 0;
     return `<tr>
           <td>${t.ordre}</td>
-          <td><strong>${esc(t.titre)}</strong>${t.description ? `<br><small>${esc(t.description)}</small>` : ''}<br><small class="aide">${esc(VERIFICATIONS[t.verification]?.[0] || '')}</small></td>
+          <td><strong>${esc(t.titre)}</strong>${t.description ? `<br><small>${esc(t.description)}</small>` : ''}<br><small class="aide">${esc(VERIFICATIONS[t.verification]?.[0] || '')}</small>${t.cible_groupes ? `<br>${cibleHtml(t, groupes)}` : ''}</td>
           <td>${t.echeance ? `${esc(fmtDateCourte(t.echeance + 'T12:00:00'))}<br>${echeanceHtml(t.echeance, false).split('</span>')[0]}</span>` : '<span class="vide">—</span>'}</td>
           <td><span class="barre barre-avancement"><span style="width:${pct}%"></span></span> ${ok.length}/${n}
             ${pas.length && pas.length <= 8 ? `<br><small title="Pas encore fait">Reste : ${esc(pas.join(', '))}</small>` : ''}</td>
@@ -1925,6 +1981,7 @@ async function vueTaches() {
           <select id="t-verif" name="verification">${Object.entries(VERIFICATIONS).map(([k, [l]]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
         <div class="champ"><label for="t-ech">Échéance (facultatif)</label><input id="t-ech" name="echeance" type="date"></div>
         <div class="champ"><label for="t-ordre">Ordre d'affichage</label><input id="t-ordre" name="ordre" type="number" value="${(Math.max(0, ...taches.map((t) => t.ordre)) + 1)}"></div>
+        ${champCibleHtml(groupes, 't')}
         <div class="actions pleine"><button type="button" class="bouton bouton-secondaire" id="annuler-tache" hidden>Annuler</button><button class="bouton" type="submit">Enregistrer la tâche</button></div>
       </form>
     </section>`;
@@ -1933,12 +1990,22 @@ async function vueTaches() {
   const annuler = document.getElementById('annuler-tache');
   const titre = document.getElementById('titre-form-tache');
   annuler.onclick = () => vueTaches();
+  brancherCible(form, 't');
+  // coche « tout le GN » ou les groupes d'une tâche (formulaire de modification)
+  const montrerCible = (c) => {
+    const zone = form.querySelector('[data-cible="t"]');
+    if (!zone) return;
+    zone.querySelector(`input[name="t-pour"][value="${c ? 'groupes' : 'tous'}"]`).checked = true;
+    zone.querySelectorAll('input[name="t-groupe"]').forEach((x) => { x.checked = !!c?.includes(x.value); });
+    zone.querySelector('.cases-groupes').hidden = !c;
+  };
   form.onsubmit = (e) => {
     e.preventDefault();
-    const d = lireFormulaire(form);
-    d.ordre = Number(d.ordre || 0);
-    if (d.tid) d.id = d.tid;
-    delete d.tid;
+    const { tid, titre, description, verification, echeance, ordre } = lireFormulaire(form);
+    const d = { titre, description, verification, echeance, ordre: Number(ordre || 0) };
+    if (tid) d.id = tid;
+    if (groupes.length || !tid) d.cible_groupes = lireCible(form, 't');
+    if (d.cible_groupes && !d.cible_groupes.length) { toast('Cochez au moins un groupe, ou choisissez « Tout le GN ».', 'erreur'); return; }
     action(e.submitter, async () => { await api.saveTache(d); await vueTaches(); }, 'Tâche enregistrée.');
   };
   vue.querySelectorAll('[data-modif]').forEach((b) => {
@@ -1950,6 +2017,7 @@ async function vueTaches() {
       form.verification.value = t.verification;
       form.echeance.value = t.echeance || '';
       form.ordre.value = t.ordre;
+      montrerCible(t.cible_groupes);
       titre.textContent = `Modifier « ${t.titre} »`;
       annuler.hidden = false;
       document.getElementById('edition-tache').scrollIntoView({ behavior: 'smooth' });
@@ -2200,13 +2268,15 @@ async function vueCloture() {
 async function exporterGn(joueurs, ev, etat) {
   const sur = (t) => String(t || 'sans-nom').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 80);
   etat.textContent = 'Préparation des données…';
-  const [pnjs, fiches, docs, mjDocs, bgs, comps, archs, taches, equipe, annonces] = await Promise.all([
+  const [pnjs, fiches, docs, mjDocs, bgs, comps, archs, taches, equipe, annonces, groupes, membresGroupes] = await Promise.all([
     Promise.resolve(joueurs.filter((j) => j.role === 'pnj')), api.listFichesPnj().catch(() => []), api.listDocuments(), api.listMjFichiers(),
     api.listBg(), api.listCompetences(), api.listArchetypes(), api.listTaches().catch(() => []), api.listEquipe(), api.listAnnonces(),
+    api.listGroupes().catch(() => []), api.listGroupeMembres().catch(() => []),
   ]);
   const fichiers = [
     { nom: 'joueurs.csv', contenu: '\ufeff' + csvJoueurs(joueurs.filter((j) => j.role !== 'pnj')) },
-    { nom: 'gn.json', contenu: JSON.stringify({ exporte_le: new Date().toISOString(), gn: ev, archetypes: archs, competences: comps, taches, equipe, annonces }, null, 2) },
+    { nom: 'gn.json', contenu: JSON.stringify({ exporte_le: new Date().toISOString(), gn: ev, archetypes: archs, competences: comps, taches, equipe, annonces,
+      groupes: groupes.map((g) => ({ ...g, membres: membresGroupes.filter((m) => m.groupe_id === g.id).map((m) => nomComplet(joueurs.find((j) => j.id === m.user_id) || {}) || m.user_id) })) }, null, 2) },
     { nom: 'joueurs.json', contenu: JSON.stringify(joueurs.map(({ referents, ...j }) => ({ ...j, referents: (referents || []).map(nomComplet) })), null, 2) },
     { nom: 'fiches-pnj.json', contenu: JSON.stringify(fiches.map((f) => ({ ...f, nom: nomComplet(pnjs.find((p) => p.id === f.user_id) || {}) })), null, 2) },
   ];
@@ -3596,7 +3666,8 @@ const DROITS = [
   ['Créer archétypes et compétences, régler coûts et points', 'si confié', true, true],
   ['Gérer les tâches des joueurs et la page équipe', false, true, true],
   ['Répondre aux questions des joueurs du GN', 'si confié', true, true],
-  ['Confier des responsabilités à un ORGA (inscriptions, annonces, règles, questions, suppressions)', false, true, true],
+  ['Créer les groupes et factions, y placer les joueurs', 'si confié', true, true],
+  ['Confier des responsabilités à un ORGA (inscriptions, annonces, règles, questions, suppressions, groupes)', false, true, true],
   ['Gérer les comptes (rôles dans chaque GN, suppression)', false, false, true],
   ['Créer les GN et nommer leur équipe orga', false, false, true],
 ];

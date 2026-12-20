@@ -1,10 +1,10 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=61';
+import { getApi } from './api.js?v=62';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
   charteHtml, fmtDateCourte,
-} from './ui.js?v=61';
+} from './ui.js?v=62';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -123,7 +123,8 @@ try {
   const [session, equipe, docs, nb, nbPnj, discord] = await Promise.all([
     api.getSession(),
     mods.equipe ? api.listEquipe() : [],
-    mods.documents ? api.listDocuments() : [],
+    // les documents réservés à des groupes (lot P) ne vont pas sur la page publique
+    mods.documents ? api.listDocuments().then((l) => l.filter((d) => !d.cible_groupes)) : [],
     ev.id ? api.nbJoueurs(ev.id) : 0,
     ev.id && recrutePnj(ev) ? api.nbJoueurs(ev.id, 'pnj') : 0,
     ev.id ? api.getDiscord(ev.id).catch(() => null) : null,

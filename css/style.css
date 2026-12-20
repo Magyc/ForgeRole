@@ -804,3 +804,25 @@ span.vitrine-logo { font-size: 3rem; }
 .bloc-charte legend { color: var(--texte-doux); font-size: .85rem; padding: 0 .3rem; }
 .actions-bloc { display: flex; gap: 1rem; flex-wrap: wrap; margin: .2rem 0 .4rem; }
 .actions-bloc button[disabled] { opacity: .4; cursor: default; }
+
+/* ---------- Lot P : groupes et factions ---------- */
+.grille-groupes { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.grille-groupes .carte { margin: 0; }
+.carte-groupe { border-top: 4px solid var(--couleur-groupe, var(--accent)); }
+.carte-groupe header { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+.carte-groupe header h2 { margin: 0 0 .4rem; }
+.carte-groupe header .actions-ligne .lien { display: inline; margin: 0 0 0 .8rem; }
+.carte-groupe h3 { font-size: 1rem; margin: 1rem 0 .3rem; }
+.membres-groupe { list-style: none; padding: 0; margin: .3rem 0 .8rem; display: grid; gap: .25rem; }
+.membres-groupe .lien { margin-left: .5rem; font-size: .85rem; }
+.ajout-membres { display: grid; gap: .4rem; }
+.ajout-membres select { width: 100%; }
+.ajout-membres .bouton { justify-self: start; }
+.pastille-groupe { display: inline-block; font-size: .8rem; padding: .1rem .55rem; border-radius: 999px; border: 1px solid var(--couleur-groupe); color: var(--texte); background: color-mix(in srgb, var(--couleur-groupe) 18%, transparent); }
+.cible-groupes { display: inline-flex; flex-wrap: wrap; gap: .3rem; align-items: center; font-size: .85rem; color: var(--texte-doux); margin: .2rem 0; }
+.champ-cible { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: .6rem 1rem; }
+.champ-cible legend { padding: 0 .3rem; }
+.champ-cible > .case { margin-bottom: .3rem; }
+.cases-groupes { margin: .4rem 0 .4rem 1.6rem; }
+.autres-groupes { list-style: none; padding: 0; display: grid; gap: .7rem; }
+.autres-groupes .texte { margin-top: .2rem; font-size: .92rem; }

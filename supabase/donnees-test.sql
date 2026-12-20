@@ -180,3 +180,51 @@ begin
   end if;
 end;
 $$;
+
+-- 8. Groupes et factions (lot P), ajoutés une seule fois dans Les Ombres de Valmont :
+--    deux groupes (Famille de Valmont, Domesticité), une faction publique (Les Enquêteurs)
+--    et une faction secrète (La Loge du Corbeau), avec une annonce et une tâche ciblées.
+do $$
+declare
+  valmont uuid := (select id from public.gns where slug = 'ombres-de-valmont');
+  famille uuid; domestiques uuid; enqueteurs uuid; loge uuid;
+  -- une personne fictive, si elle est joueur ou PNJ de Valmont
+  qui text;
+  u uuid;
+  repartition text[][] := array[
+    array['hugo.petit', 'famille'], array['manon.laurent', 'famille'], array['nathan.richard', 'domestiques'],
+    array['sarah.michel', 'domestiques'], array['ines.bernard', 'enqueteurs'], array['jules.lefebvre', 'enqueteurs'],
+    array['chloe.moreau', 'loge'], array['theo.simon', 'loge'], array['hugo.petit', 'loge']];
+  i int;
+begin
+  if valmont is null or exists (select 1 from public.groupes where gn_id = valmont) then
+    return;
+  end if;
+  insert into public.groupes (gn_id, nom, genre, description, couleur, ordre) values
+    (valmont, 'Famille de Valmont', 'groupe', 'Les héritiers du comte, réunis au manoir pour la lecture du testament.', '#a0522d', 1)
+    returning id into famille;
+  insert into public.groupes (gn_id, nom, genre, description, couleur, ordre) values
+    (valmont, 'Domesticité', 'groupe', 'Ceux qui servent au manoir et en connaissent tous les couloirs.', '#6b8e23', 2)
+    returning id into domestiques;
+  insert into public.groupes (gn_id, nom, genre, description, couleur, ordre) values
+    (valmont, 'Les Enquêteurs', 'faction', 'Venus de la ville pour faire la lumière sur la mort du comte.', '#1e6091', 3)
+    returning id into enqueteurs;
+  insert into public.groupes (gn_id, nom, genre, description, couleur, secret, ordre) values
+    (valmont, 'La Loge du Corbeau', 'faction', 'Société secrète qui se réunit sous le manoir depuis deux siècles.', '#6a3d9a', true, 4)
+    returning id into loge;
+  for i in 1 .. array_length(repartition, 1) loop
+    select p.user_id into u from public.participations p join auth.users a on a.id = p.user_id
+      where p.gn_id = valmont and p.role in ('joueur', 'pnj') and a.email = repartition[i][1] || '@forgerole-test.invalid';
+    if u is not null then
+      insert into public.groupe_membres (groupe_id, user_id, gn_id)
+        values (case repartition[i][2] when 'famille' then famille when 'domestiques' then domestiques
+                                       when 'enqueteurs' then enqueteurs else loge end, u, valmont)
+        on conflict do nothing;
+    end if;
+  end loop;
+  insert into public.annonces (gn_id, titre, contenu, cible_groupes) values
+    (valmont, 'Réunion de la Loge', 'Frères et sœurs du Corbeau : rendez-vous dans la crypte à minuit, le premier soir. Venez masqués.', array[loge]);
+  insert into public.taches (gn_id, titre, description, verification, echeance, ordre, cible_groupes) values
+    (valmont, 'Préparer l''arbre généalogique', 'Mettez-vous d''accord entre héritiers sur qui est le cousin de qui.', 'manuelle', current_date + 40, 10, array[famille]);
+end;
+$$;

@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=61';
+import { erreurMotDePasse } from './motdepasse.js?v=62';
 
 const CLE_DB = 'forge-demo-db-v13';
 const CLE_GN = 'forge-gn';
@@ -854,6 +854,17 @@ export function create() {
     return courant || db.gns.filter((g) => g.statut === 'publie' && !g.desactive_le).sort((a, b) => (a.date_debut || '').localeCompare(b.date_debut || ''))[0] || null;
   };
   const liste = (table) => (lireDb()[table] || []).filter(duGn);
+  // Lot P : appartenances aux groupes du GN courant (seulement des personnes encore inscrites)
+  const membresDuGn = (db) => (db.groupe_membres || []).filter((m) => duGn(m) && participation(db, m.user_id));
+  const dansGroupe = (db, gr, u = moiBrut()?.id) => membresDuGn(db).some((m) => m.groupe_id === gr && m.user_id === u);
+  // Contenu ciblé (annonce, document, tâche) : null = tout le GN ; sinon membres des groupes visés et équipe orga
+  const ciblePour = (db, x, u) => !x.cible_groupes || x.cible_groupes.some((gr) => dansGroupe(db, gr, u));
+  const ciblePourMoi = (x) => niveau() >= 1 || ciblePour(lireDb(), x, moiBrut()?.id);
+  const verifierCible = (db, c) => {
+    if (!c?.length) return null;
+    if (c.some((gr) => !(db.groupes || []).some((x) => x.id === gr && duGn(x)))) throw new Error('Groupe ciblé inconnu dans ce GN.');
+    return c;
+  };
   // Les modules du lot J sont désactivés tant que l'ORGA+ ne les coche pas
   const moduleActif = (db, m) => db.gns.find((x) => x.id === gn)?.modules?.[m] === true;
 
@@ -1201,15 +1212,79 @@ export function create() {
       ecrireDb(db);
     },
 
+    // ----- Lot P : groupes et factions -----
+    async listGroupes() {
+      exigerMembre();
+      const db = lireDb();
+      return copie(liste('groupes').filter((x) => niveau() >= 1 || !x.secret || dansGroupe(db, x.id)))
+        .sort((a, b) => a.ordre - b.ordre || a.nom.localeCompare(b.nom));
+    },
+    async saveGroupe({ id: gid, ...d }) {
+      exigerDroit('groupes');
+      const db = lireDb();
+      db.groupes ||= [];
+      const champs = {};
+      ['nom', 'genre', 'description', 'couleur', 'secret', 'membres_visibles', 'ordre'].forEach((k) => { if (k in d) champs[k] = d[k]; });
+      if (!champs.nom?.trim() && !gid) throw new Error('Donnez un nom au groupe.');
+      if (db.groupes.some((x) => duGn(x) && x.id !== gid && x.nom === champs.nom)) throw new Error('Un groupe porte déjà ce nom dans ce GN.');
+      if (gid) Object.assign(db.groupes.find((x) => x.id === gid && duGn(x)), champs);
+      else db.groupes.push({ genre: 'groupe', secret: false, membres_visibles: true, ordre: 0, ...champs, id: id(), gn_id: G(), created_at: maintenant() });
+      ecrireDb(db);
+    },
+    async deleteGroupe(gid) {
+      exigerDroit('groupes');
+      const db = lireDb();
+      db.groupes = (db.groupes || []).filter((x) => !(x.id === gid && duGn(x)));
+      db.groupe_membres = (db.groupe_membres || []).filter((m) => m.groupe_id !== gid);
+      // le contenu qui ne vise plus aucun groupe reste réservé aux orgas
+      ['annonces', 'documents', 'taches'].forEach((t) => (db[t] || []).forEach((x) => {
+        if (duGn(x) && x.cible_groupes?.includes(gid)) x.cible_groupes = x.cible_groupes.filter((c) => c !== gid);
+      }));
+      ecrireDb(db);
+    },
+    async listGroupeMembres() {
+      exigerMembre();
+      return copie(membresDuGn(lireDb()).filter((m) => niveau() >= 1 || m.user_id === moiBrut()?.id)).map(({ groupe_id, user_id }) => ({ groupe_id, user_id }));
+    },
+    async membresGroupes() {
+      exigerMembre();
+      const db = lireDb();
+      return membresDuGn(db).filter((m) => {
+        const gr = (db.groupes || []).find((x) => x.id === m.groupe_id);
+        return gr && (niveau() >= 1 || (gr.membres_visibles !== false && dansGroupe(db, gr.id)));
+      }).map((m) => {
+        const p = db.profiles.find((x) => x.id === m.user_id) || {};
+        const perso = (db.personnages || []).find((x) => duGn(x) && x.joueur_id === m.user_id);
+        return { groupe_id: m.groupe_id, user_id: m.user_id, prenom: p.prenom, nom: p.nom, perso: perso?.nom || null, role: participation(db, m.user_id)?.role };
+      });
+    },
+    async ajouterMembresGroupe(groupeId, userIds) {
+      exigerDroit('groupes');
+      const db = lireDb();
+      if (!(db.groupes || []).some((x) => x.id === groupeId && duGn(x))) throw new Error('Groupe introuvable.');
+      db.groupe_membres ||= [];
+      userIds.forEach((u) => {
+        if (!['joueur', 'pnj'].includes(participation(db, u)?.role)) throw new Error('Seuls les joueurs et PNJ du GN vont dans un groupe.');
+        if (!db.groupe_membres.some((m) => m.groupe_id === groupeId && m.user_id === u)) db.groupe_membres.push({ groupe_id: groupeId, user_id: u, gn_id: G(), created_at: maintenant() });
+      });
+      ecrireDb(db);
+    },
+    async retirerMembreGroupe(groupeId, userId) {
+      exigerDroit('groupes');
+      const db = lireDb();
+      db.groupe_membres = (db.groupe_membres || []).filter((m) => !(m.groupe_id === groupeId && m.user_id === userId && duGn(m)));
+      ecrireDb(db);
+    },
+
     // ----- Annonces -----
     async listAnnonces() {
       exigerMembre();
-      return copie(liste('annonces')).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return copie(liste('annonces').filter(ciblePourMoi)).sort((a, b) => b.created_at.localeCompare(a.created_at));
     },
     async createAnnonce(d) {
       exigerDroit('annonces');
       const db = lireDb();
-      db.annonces.push({ id: id(), gn_id: G(), created_at: maintenant(), ...d });
+      db.annonces.push({ id: id(), gn_id: G(), created_at: maintenant(), ...d, cible_groupes: verifierCible(db, d.cible_groupes) });
       ecrireDb(db);
     },
     async deleteAnnonce(aid) {
@@ -1613,6 +1688,7 @@ export function create() {
         exporte_le: maintenant(), profil: p, participations: de('participations', 'user_id'), personnages: de('personnages', 'joueur_id'),
         fiches_pnj: de('fiches_pnj', 'user_id'), bg: de('bg_fichiers', 'joueur_id'), taches_faites: de('taches_faites', 'joueur_id'),
         signalements_photos: de('signalements_photos', 'auteur'),
+        groupes: de('groupe_membres', 'user_id').map((m) => ({ ...m, groupe: (db.groupes || []).find((x) => x.id === m.groupe_id)?.nom })),
         demandes: de('demandes', 'user_id').map(({ notes_internes, ...d }) => ({ ...d, messages: (db.demande_messages || []).filter((m) => m.demande_id === d.id) })),
       };
     },
@@ -2220,11 +2296,12 @@ export function create() {
     // ----- Tâches des joueurs -----
     async listTaches() {
       exigerMembre();
-      return copie(liste('taches')).sort((a, b) => a.ordre - b.ordre);
+      return copie(liste('taches').filter(ciblePourMoi)).sort((a, b) => a.ordre - b.ordre);
     },
     async saveTache(d) {
       exigerMjPlus();
       const db = lireDb();
+      if ('cible_groupes' in d) d = { ...d, cible_groupes: verifierCible(db, d.cible_groupes) };
       if (d.id) Object.assign(db.taches.find((t) => t.id === d.id && duGn(t)), d);
       else db.taches.push({ ...d, id: id(), gn_id: G() });
       ecrireDb(db);
@@ -2475,13 +2552,14 @@ export function create() {
     // ----- Documents publics (du GN affiché) -----
     async listDocuments() {
       const g = gnPublic();
-      return copie(lireDb().documents.filter((d) => d.gn_id === g?.id)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      // un document ciblé sur des groupes n'est vu que de leurs membres et de l'équipe orga du GN
+      return copie(lireDb().documents.filter((d) => d.gn_id === g?.id && (!d.cible_groupes || (g.id === gn && ciblePourMoi(d))))).sort((a, b) => b.created_at.localeCompare(a.created_at));
     },
-    async uploadDocument({ titre, description, file }) {
+    async uploadDocument({ titre, description, file, cible_groupes = null }) {
       exigerMj();
       const url = await lireFichier(file);
       const db = lireDb();
-      db.documents.push({ id: id(), gn_id: G(), titre, description, nom: file.name, url, created_at: maintenant() });
+      db.documents.push({ id: id(), gn_id: G(), titre, description, nom: file.name, url, created_at: maintenant(), cible_groupes: verifierCible(db, cible_groupes) });
       ecrireDb(db);
     },
     async deleteDocument(item) {
@@ -2498,7 +2576,7 @@ export function create() {
   // GN terminé (archivé) : lecture seule pour tous, sauf ses ORGA+ et le super admin (comme dans la vraie base)
   const ECRITURES = ['saveMaParticipation', 'validerInscription', 'setReferents', 'saveFichePnj', 'savePersonnage', 'validerPerso',
     'deverrouillerPerso', 'uploadBg', 'deleteBg', 'validerBg', 'saveArchetype', 'deleteArchetype', 'saveCompetence', 'deleteCompetence',
-    'saveSecret', 'uploadMjFichier', 'deleteMjFichier', 'saveTache', 'deleteTache', 'cocherTache', 'saveEquipe', 'deleteEquipe',
+    'saveSecret', 'saveGroupe', 'deleteGroupe', 'ajouterMembresGroupe', 'retirerMembreGroupe', 'uploadMjFichier', 'deleteMjFichier', 'saveTache', 'deleteTache', 'cocherTache', 'saveEquipe', 'deleteEquipe',
     'uploadDocument', 'deleteDocument', 'createAnnonce', 'deleteAnnonce', 'importerPerso', 'quitterGn'];
   ECRITURES.forEach((nom) => {
     const f = api[nom];
