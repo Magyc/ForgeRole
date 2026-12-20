@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=63';
+import { getApi } from './api.js?v=65';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=63';
-import { creerOutils } from './outils.js?v=63';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=63';
-import { creerZip } from './zip.js?v=63';
-import { creerSecurite } from './securite.js?v=63';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=63';
-import { creerInscriptions } from './inscriptions.js?v=63';
+} from './ui.js?v=65';
+import { creerOutils } from './outils.js?v=65';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=65';
+import { creerZip } from './zip.js?v=65';
+import { creerSecurite } from './securite.js?v=65';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=65';
+import { creerInscriptions } from './inscriptions.js?v=65';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -108,43 +108,49 @@ const MENU_PNJ = [
   ['charte', 'Rédiger la charte'],
   ['retour', 'Mon retour sur le jeu'],
 ];
-// [vue, libellé, niveau minimum : 1 = ORGA, 2 = ORGA+, 3 = admin], rangées par blocs titrés
+// [vue, libellé, niveau minimum : 1 = ORGA, 2 = ORGA+, 3 = admin]
+// Lot S : le tableau de bord reste en haut, le reste est rangé par tâche dans des blocs repliables
+// (seul le bloc de la page ouverte est déplié d'office ; les blocs ouverts à la main sont retenus).
+const MENU_MJ_HAUT = [['accueil', 'Tableau de bord', 1]];
 const MENU_MJ = [
   ['Participants', [
-    ['accueil', 'Tableau de bord', 1],
     ['joueurs', 'Joueurs', 1],
     ['pnjs', 'PNJ', 1],
     ['attente', 'Liste d\'attente', 2],
     ['groupes', 'Groupes et factions', 1],
     ['groupes-amis', 'Groupes d\'amis', 1],
     ['import', 'Importer des joueurs', 2],
-    ['questions-orga', 'Questions des joueurs', 2],
-    ['bienetre', 'Signalements bien-être', 0],
-    ['paiements', 'Paiements', 2],
-    ['logistique', 'Logistique', 1],
-    ['trombi', 'Trombinoscope', 1],
   ]],
   ['Communication', [
     ['annonces', 'Annonces', 1],
-    ['taches', 'Tâches des joueurs', 2],
+    ['questions-orga', 'Questions des joueurs', 2],
     ['faq', 'FAQ', 2],
+    ['taches', 'Tâches des joueurs', 2],
     ['documents', 'Documents publics', 1],
-    ['securite', 'Sécurité et bien-être', 1],
   ]],
   ['Contenu du jeu', [
     ['competences', 'Compétences', 1],
-    ['liens', 'Liens entre persos', 1],
     ['fiches', 'Modèles de fiches', 2],
+    ['liens', 'Liens entre persos', 1],
     ['fichiers-mj', 'Espace ORGA', 1],
+  ]],
+  ['Pratique', [
+    ['logistique', 'Logistique', 1],
+    ['paiements', 'Paiements', 2],
+    ['trombi', 'Trombinoscope', 1],
+  ]],
+  ['Sécurité et bien-être', [
+    ['bienetre', 'Signalements', 0, 'Signalements bien-être'],
+    ['charte', 'Charte et référents', 2],
+    ['securite', 'Vue des joueurs', 1, 'Sécurité et bien-être'],
   ]],
   ['Réglages du GN', [
     ['evenement', 'Infos du GN', 2],
     ['equipe', 'Équipe orga', 2],
-    ['charte', 'Charte et bien-être', 2],
     ['journal', 'Journal', 2],
-    ['cloture', 'Fin du GN', 2],
   ]],
-  ['Après le jeu', [
+  ['Fin du GN', [
+    ['cloture', 'Clôture', 2, 'Clôturer le GN'],
     ['retours', 'Retours des joueurs', 2],
     ['souvenir', 'Page souvenir', 2],
   ]],
@@ -235,18 +241,27 @@ let nbQuestionsNouvelles = 0; // à côté de « Questions des joueurs » dans l
 const estSuperAdmin = () => !!session.profile.super_admin;
 
 let ficheDePnj = false; // la fiche ouverte (#joueur/…) est celle d'un PNJ
+// Blocs du menu dépliés à la main (retenus d'une page à l'autre)
+const BLOCS_OUVERTS = 'forge.menu.ouverts';
+const blocsOuverts = () => { try { return JSON.parse(localStorage.getItem(BLOCS_OUVERTS)) || []; } catch { return []; } };
 function dessinerMenu(courante) {
-  const lien = ([id, libelle]) => {
-    const actif = id === courante || (courante === 'joueur' && id === (ficheDePnj ? 'pnjs' : 'joueurs'));
-    const nb = { demandes: nbDemandesNouvelles, 'questions-orga': nbQuestionsNouvelles, bienetre: nbSignalementsNouveaux, vitrines: nbVitrinesAValider }[id];
-    const compteur = nb ? ` <span class="compteur" title="Nouvelles demandes">${nb}</span>` : '';
-    return `<a href="#${id}"${actif ? ' class="actif" aria-current="page"' : ''}>${esc(libelle)}${compteur}</a>`;
-  };
-  // un bloc titré n'apparaît que s'il lui reste au moins un lien
+  const compteurDe = (id) => ({ demandes: nbDemandesNouvelles, 'questions-orga': nbQuestionsNouvelles, bienetre: nbSignalementsNouveaux, vitrines: nbVitrinesAValider }[id] || 0);
+  const pastille = (nb) => (nb ? ` <span class="compteur" title="Nouveaux éléments à traiter">${nb}</span>` : '');
+  const estActif = (id) => id === courante || (courante === 'joueur' && id === (ficheDePnj ? 'pnjs' : 'joueurs'));
+  const lien = ([id, libelle]) => `<a href="#${id}"${estActif(id) ? ' class="actif" aria-current="page"' : ''}>${esc(libelle)}${pastille(compteurDe(id))}</a>`;
+  // Blocs repliables : un bloc sans lien disparaît, un bloc d'un seul lien devient un lien simple
   const blocs = (groupes, garder) => {
     const visibles = groupes.map(([titre, liens]) => [titre, liens.filter(garder)]).filter(([, liens]) => liens.length);
     if (visibles.length < 2) return visibles.flatMap(([, liens]) => liens).map(lien).join('');
-    return visibles.map(([titre, liens]) => `<p class="menu-titre">${esc(titre)}</p>${liens.map(lien).join('')}`).join('');
+    const ouverts = blocsOuverts();
+    return visibles.map(([titre, liens]) => {
+      // seul dans son bloc : libellé autonome (4e élément) s'il y en a un
+      if (liens.length === 1) return lien([liens[0][0], liens[0][3] || liens[0][1]]);
+      const actif = liens.some(([id]) => estActif(id));
+      const nb = liens.reduce((t, [id]) => t + compteurDe(id), 0);
+      return `<details class="menu-bloc${actif ? ' menu-bloc-actif' : ''}" data-bloc="${esc(titre)}"${actif || ouverts.includes(titre) ? ' open' : ''}>
+        <summary>${esc(titre)}${pastille(nb)}</summary><div class="menu-sous">${liens.map(lien).join('')}</div></details>`;
+    }).join('');
   };
   let html = '';
   // Deux espaces séparés : la plateforme (hors GN) ou le GN ouvert, jamais les deux
@@ -254,8 +269,9 @@ function dessinerMenu(courante) {
     const avecModule = ([id]) => (!MODULE_VUE[id] || mod(MODULE_VUE[id])) && (id !== 'retour' || gnTermine(gnCourant)) && (id !== 'bienetre' || traiteBienetre) && (id !== 'charte' || accesVue('charte'))
       && (id !== 'groupes' || estMj() || nbGroupesVisibles > 0);
     if (estMj()) {
+      const garder = (l) => accesVue(l[0], l[2]) && avecModule(l);
       html = `<form class="recherche-menu" id="form-recherche-orga" role="search"><input type="search" id="recherche-orga" placeholder="Rechercher dans le GN…" aria-label="Rechercher dans le GN"></form>`
-        + blocs(MENU_MJ, (l) => accesVue(l[0], l[2]) && avecModule(l));
+        + MENU_MJ_HAUT.filter(garder).map(lien).join('') + blocs(MENU_MJ, garder);
     }
     // un PNJ n'a pas de fiche de personnage à remplir
     else html = (moi().role === 'pnj' ? MENU_PNJ : MENU_JOUEUR).filter(avecModule).map(lien).join('');
@@ -263,8 +279,23 @@ function dessinerMenu(courante) {
     // le super admin traite les demandes reçues : il ne s'en écrit pas à lui-même
     html = blocs(MENU_FORGE, ([id, , sa]) => (id !== 'ma-vitrine' || mesVitrines.length) && (estSuperAdmin() ? id !== 'mes-demandes' : !sa));
   }
-  document.getElementById('menu').innerHTML = html;
+  const menu = document.getElementById('menu');
+  // Sur téléphone, le menu se replie derrière un bouton qui affiche la page ouverte
+  const ici = menu && html ? (html.match(/class="actif"[^>]*>([^<]*)/) || [])[1]?.trim() : '';
+  menu.innerHTML = html && `<button type="button" class="menu-bascule" aria-expanded="false" aria-controls="menu-contenu"><span aria-hidden="true">☰</span> ${ici || 'Menu'}</button><div class="menu-contenu" id="menu-contenu">${html}</div>`;
+  menu.classList.remove('menu-deplie');
   document.querySelector('.espace-corps').classList.toggle('sans-menu', !html);
+  const bascule = menu.querySelector('.menu-bascule');
+  if (bascule) bascule.onclick = () => bascule.setAttribute('aria-expanded', String(menu.classList.toggle('menu-deplie')));
+  // on ne retient que les clics (l'événement toggle part aussi quand le bloc de la page ouverte se déplie seul)
+  menu.querySelectorAll('details.menu-bloc > summary').forEach((sm) => {
+    sm.addEventListener('click', () => {
+      const d = sm.parentElement;
+      const ouverts = new Set(blocsOuverts());
+      if (!d.open) ouverts.add(d.dataset.bloc); else ouverts.delete(d.dataset.bloc);
+      try { localStorage.setItem(BLOCS_OUVERTS, JSON.stringify([...ouverts])); } catch { /* navigation privée */ }
+    });
+  });
   const fr = document.getElementById('form-recherche-orga');
   if (fr) {
     if (courante === 'recherche') fr.querySelector('input').value = decodeURIComponent(location.hash.split('/')[1] || '');
