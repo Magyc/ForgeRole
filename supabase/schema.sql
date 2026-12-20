@@ -1799,7 +1799,7 @@ create policy "reglages: super admin" on public.forge_reglages for update using 
 -- =====================================================================
 create table if not exists public.demandes (
   id uuid primary key default gen_random_uuid(),
-  motif text not null check (motif in ('creer_gn', 'question', 'partenariat', 'technique', 'autre')),
+  motif text not null check (motif in ('creer_gn', 'question', 'partenariat', 'technique', 'suggestion', 'autre')),
   nom text not null check (length(nom) between 1 and 120),
   email text not null check (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
   sujet text check (length(sujet) <= 200),
@@ -1815,6 +1815,10 @@ create table if not exists public.demandes (
 );
 -- question posée aux ORGA+ d'un GN (vide = demande adressée au super admin de ForgeRôle)
 alter table public.demandes add column if not exists gn_id uuid references public.gns(id) on delete cascade;
+-- lot Q : motif « suggestion » (bouton « Suggérer une amélioration »)
+alter table public.demandes drop constraint if exists demandes_motif_check;
+alter table public.demandes add constraint demandes_motif_check
+  check (motif in ('creer_gn', 'question', 'partenariat', 'technique', 'suggestion', 'autre'));
 create index if not exists demandes_statut on public.demandes(statut, created_at desc);
 create index if not exists demandes_gn on public.demandes(gn_id, created_at desc);
 create index if not exists demandes_user on public.demandes(user_id);
@@ -1909,7 +1913,12 @@ begin
       returning id into nouvel;
     return nouvel;
   end if;
-  if (select count(*) from public.demandes d where lower(d.email) = lower(trim(envoyer_demande.email)) and d.created_at > now() - interval '1 day') >= 3 then
+  -- les suggestions ont leur propre plafond (5 par jour), à part des autres demandes (3 par jour)
+  if motif = 'suggestion' then
+    if (select count(*) from public.demandes d where lower(d.email) = lower(trim(envoyer_demande.email)) and d.motif = 'suggestion' and d.created_at > now() - interval '1 day') >= 5 then
+      raise exception 'Merci pour toutes ces idées ! Vous avez atteint 5 suggestions aujourd''hui : gardez les suivantes pour demain.';
+    end if;
+  elsif (select count(*) from public.demandes d where lower(d.email) = lower(trim(envoyer_demande.email)) and d.motif <> 'suggestion' and d.created_at > now() - interval '1 day') >= 3 then
     raise exception 'Vous avez déjà envoyé plusieurs demandes aujourd''hui : nous vous répondrons très vite.';
   end if;
   if (select count(*) from public.demandes d where d.created_at > now() - interval '1 hour') >= 30 then

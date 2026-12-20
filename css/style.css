@@ -911,3 +911,37 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 #form-dotation [hidden] { display: none; }
 .barre-outils .case { flex: 0 0 auto; align-self: center; }
 .barre-outils .case input { flex: 0 0 auto; min-width: 0; width: auto; }
+
+/* ---------- Lot Q : page d'aide, aide contextuelle et suggestions ---------- */
+.page-aide { max-width: 920px; }
+.aide-intro { font-size: 1.05rem; color: var(--texte-doux); }
+.aide-recherche input { width: 100%; font-size: 1rem; padding: .7rem .9rem; }
+.aide-roles { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 1rem 0; }
+.aide-roles span { color: var(--texte-doux); margin-right: .2rem; }
+.aide-roles a { padding: .3rem .8rem; border-radius: 999px; border: 1px solid var(--bordure); text-decoration: none; color: var(--texte); font-size: .92rem; }
+.aide-roles a:hover { border-color: var(--accent); }
+.aide-roles a.actif { background: var(--accent); border-color: var(--accent); color: var(--accent-texte); }
+.aide-en-recherche .aide-roles a.actif { background: none; color: var(--texte); border-color: var(--bordure); }
+.aide-sommaire ol { margin: .4rem 0 0; padding-left: 1.3rem; columns: 2 16rem; }
+.aide-sommaire li { margin: .15rem 0; }
+.aide-en-recherche .aide-sommaire { display: none; }
+.aide-section { margin: 2.2rem 0; scroll-margin-top: 1rem; }
+.aide-section > h2 { border-bottom: 1px solid var(--bordure); padding-bottom: .4rem; }
+.aide-section > h3, #faq > h3 { margin-top: 1.4rem; color: var(--accent); }
+.aide-bloc, .aide-page { background: var(--fond-carte); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: .9rem 1.1rem; margin: .7rem 0; scroll-margin-top: 1rem; transition: box-shadow .3s, border-color .3s; }
+.aide-bloc h3, .aide-page h4 { margin: 0 0 .4rem; font-size: 1.02rem; font-family: var(--titres); }
+.aide-bloc p:last-child, .aide-page p:last-child { margin-bottom: 0; }
+.aide-guide { scroll-margin-top: 1rem; }
+.aide-guide > h3 { font-size: 1.25rem; margin-top: 1.2rem; }
+.aide-etapes { padding-left: 1.4rem; }
+.aide-etapes > li { margin: .55rem 0; padding-left: .2rem; }
+.aide-faq { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: .6rem 1rem; margin: .45rem 0; background: var(--fond-carte); scroll-margin-top: 1rem; }
+.aide-faq > summary { cursor: pointer; font-weight: 600; }
+.aide-faq[open] > summary { margin-bottom: .4rem; }
+.aide-faq p { margin: 0; }
+.aide-cible { border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-clair); }
+.aide-modules td:last-child { white-space: nowrap; }
+/* pied du menu de l'espace : aide de la page ouverte et suggestion */
+.menu-pied { display: flex; flex-direction: column; gap: .1rem; margin-top: .8rem; padding-top: .6rem; border-top: 1px solid var(--bordure); }
+.menu .menu-pied a, .menu-pied .lien { padding: .4rem .8rem; font-size: .9rem; font-weight: 400; color: var(--texte-doux); text-decoration: none; text-align: left; border-radius: 8px; }
+.menu .menu-pied a:hover, .menu-pied .lien:hover { background: var(--accent-clair); color: var(--texte); }

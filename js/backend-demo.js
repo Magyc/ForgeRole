@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=71';
+import { erreurMotDePasse } from './motdepasse.js?v=72';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -1787,11 +1787,14 @@ export function create() {
         return d.id;
       }
       email = String(email || '').trim().toLowerCase();
-      if (!['creer_gn', 'question', 'partenariat', 'technique', 'autre'].includes(motif)) throw new Error('Choisissez le motif de votre demande.');
+      if (!['creer_gn', 'question', 'partenariat', 'technique', 'suggestion', 'autre'].includes(motif)) throw new Error('Choisissez le motif de votre demande.');
       if (!nom?.trim() || !message?.trim()) throw new Error('Votre nom et votre message sont obligatoires.');
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Adresse e-mail invalide.');
       const jour = Date.now() - 86400e3;
-      if ((db.demandes || []).filter((x) => x.email === email && new Date(x.created_at) > jour).length >= 3) {
+      // les suggestions ont leur propre plafond (5 par jour), à part des autres demandes (3 par jour)
+      const recentes = (db.demandes || []).filter((x) => x.email === email && new Date(x.created_at) > jour && (x.motif === 'suggestion') === (motif === 'suggestion'));
+      if (motif === 'suggestion' && recentes.length >= 5) throw new Error('Merci pour toutes ces idées ! Vous avez atteint 5 suggestions aujourd\'hui : gardez les suivantes pour demain.');
+      if (motif !== 'suggestion' && recentes.length >= 3) {
         throw new Error('Vous avez déjà envoyé plusieurs demandes aujourd\'hui : nous vous répondrons très vite.');
       }
       const d = {

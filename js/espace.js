@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=71';
+import { getApi } from './api.js?v=72';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=71';
-import { creerOutils } from './outils.js?v=71';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=71';
-import { creerZip } from './zip.js?v=71';
-import { creerSecurite } from './securite.js?v=71';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=71';
-import { creerInscriptions } from './inscriptions.js?v=71';
+} from './ui.js?v=72';
+import { creerOutils } from './outils.js?v=72';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=72';
+import { creerZip } from './zip.js?v=72';
+import { creerSecurite } from './securite.js?v=72';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=72';
+import { creerInscriptions } from './inscriptions.js?v=72';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -285,7 +285,13 @@ function dessinerMenu(courante) {
   const menu = document.getElementById('menu');
   // Sur téléphone, le menu se replie derrière un bouton qui affiche la page ouverte
   const ici = menu && html ? (html.match(/class="actif"[^>]*>([^<]*)/) || [])[1]?.trim() : '';
-  menu.innerHTML = html && `<button type="button" class="menu-bascule" aria-expanded="false" aria-controls="menu-contenu"><span aria-hidden="true">☰</span> ${ici || 'Menu'}</button><div class="menu-contenu" id="menu-contenu">${html}</div>`;
+  // Lot Q : en bas du menu, l'aide de la page ouverte (dans le guide de mon rôle) et le bouton de suggestion
+  const pied = html && `<div class="menu-pied">
+    <a href="aide.html?page=${encodeURIComponent(courante)}&amp;role=${roleAide(courante)}" target="_blank" rel="noopener">❓ Aide sur cette page</a>
+    <button type="button" class="lien" id="btn-suggestion">💡 Suggérer une amélioration</button></div>`;
+  menu.innerHTML = html && `<button type="button" class="menu-bascule" aria-expanded="false" aria-controls="menu-contenu"><span aria-hidden="true">☰</span> ${ici || 'Menu'}</button><div class="menu-contenu" id="menu-contenu">${html}${pied}</div>`;
+  const sugg = document.getElementById('btn-suggestion');
+  if (sugg) sugg.onclick = () => ouvrirSuggestion(courante, ici);
   menu.classList.remove('menu-deplie');
   document.querySelector('.espace-corps').classList.toggle('sans-menu', !html);
   const bascule = menu.querySelector('.menu-bascule');
@@ -304,6 +310,51 @@ function dessinerMenu(courante) {
     if (courante === 'recherche') fr.querySelector('input').value = decodeURIComponent(location.hash.split('/')[1] || '');
     fr.onsubmit = (e) => { e.preventDefault(); location.hash = `recherche/${encodeURIComponent(fr.querySelector('input').value.trim())}`; };
   }
+}
+
+// Guide de l'aide qui correspond à ce que je fais sur la page ouverte
+function roleAide(cle) {
+  if (!gnCourant) return estSuperAdmin() ? 'sa' : cle === 'ma-vitrine' ? 'vitrine' : 'joueur';
+  if (estMjPlus()) return 'orgaplus';
+  if (estMj()) return 'orga';
+  if ((cle === 'bienetre' || cle === 'charte') && traiteBienetre) return 'bienetre';
+  return moi().role === 'pnj' ? 'pnj' : 'joueur';
+}
+
+// Lot Q : « Suggérer une amélioration » — arrive dans les Demandes reçues du super admin (motif suggestion),
+// avec la page et le GN où l'on était ; le suivi se fait dans « Mes demandes »
+const GENRES_SUGGESTION = ['Une nouvelle fonction', 'Améliorer une page qui existe', 'Quelque chose n\'est pas clair', 'Autre idée'];
+function ouvrirSuggestion(cle, libelle) {
+  const d = document.createElement('dialog');
+  d.className = 'dialogue';
+  const ou = [libelle || cle, gnCourant?.nom].filter(Boolean).join(' · ');
+  d.innerHTML = `
+    <form method="dialog" class="formulaire">
+      <h2>Suggérer une amélioration</h2>
+      <p class="aide">Votre idée arrive chez l'équipe de ForgeRôle${gnCourant ? ' (pas chez les orgas du GN : pour eux, passez par « Questions aux orgas »)' : ''}. ${estSuperAdmin() ? 'Elle apparaîtra dans « Demandes reçues ».' : 'Vous suivrez sa réponse dans « Mes demandes ».'}</p>
+      <div class="champ"><label for="sg-genre">C'est…</label><select id="sg-genre" name="genre">${GENRES_SUGGESTION.map((g) => `<option>${esc(g)}</option>`).join('')}</select></div>
+      <div class="champ"><label for="sg-sujet">Votre idée en quelques mots <span class="requis">*</span></label><input id="sg-sujet" name="sujet" maxlength="150" required></div>
+      <div class="champ"><label for="sg-message">Expliquez-nous <span class="requis">*</span></label><textarea id="sg-message" name="message" rows="5" maxlength="5000" required placeholder="Ce qui vous manque ou vous gêne, et ce qui vous aiderait."></textarea></div>
+      <p class="aide">Page jointe : ${esc(ou)}</p>
+      <div class="actions"><button type="button" class="bouton bouton-secondaire" value="annuler">Annuler</button><button class="bouton" value="ok">Envoyer</button></div>
+    </form>`;
+  document.body.appendChild(d);
+  const form = d.querySelector('form');
+  d.querySelector('[value=annuler]').onclick = () => d.close();
+  d.onclose = () => d.remove();
+  form.onsubmit = (e) => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    action(e.submitter, async () => {
+      await api.envoyerDemande({
+        motif: 'suggestion', sujet: form.sujet.value, message: form.message.value,
+        nom: nomComplet(moi()) || moi().email, email: moi().email,
+        details: { genre: form.genre.value, page: libelle || cle, ...(gnCourant ? { gn: gnCourant.nom, role: ROLES_GN[moi().role] || '' } : {}) },
+      });
+      d.close();
+    }, 'Merci ! Votre suggestion est bien arrivée chez l\'équipe de ForgeRôle.');
+  };
+  d.showModal();
 }
 
 async function router() {
@@ -3666,11 +3717,12 @@ async function vueGns(ouvert) {
 // ---------------------------------------------------------------------
 //  Demandes de contact (super admin)
 // ---------------------------------------------------------------------
-const MOTIFS_DEMANDE = { creer_gn: 'Ouvrir un GN', question: 'Question', partenariat: 'Partenariat', technique: 'Problème technique', autre: 'Autre' };
+const MOTIFS_DEMANDE = { creer_gn: 'Ouvrir un GN', question: 'Question', partenariat: 'Partenariat', technique: 'Problème technique', suggestion: 'Suggestion', autre: 'Autre' };
 const STATUTS_DEMANDE = { nouvelle: 'Nouvelle', en_cours: 'En cours', traitee: 'Traitée', archivee: 'Archivée' };
 const DETAILS_DEMANDE = {
   nom_gn: 'Nom du GN', asso: 'Association', dates: 'Dates envisagées', joueurs: 'Joueurs prévus', lieu: 'Lieu',
   structure: 'Structure', activite: 'Activité', site: 'Site web', page: 'Page', appareil: 'Appareil',
+  genre: 'Type de suggestion', gn: 'Dans le GN', role: 'Rôle',
 };
 
 // Demandes adressées à ForgeRôle (super admin) ou, avec gn, questions des joueurs aux orgas de ce GN
@@ -3794,7 +3846,7 @@ async function vueDemandes(ouverte, { gn: g = null } = {}) {
 }
 
 // Côté demandeur : mes demandes à ForgeRôle, ou (gn) mes questions aux orgas d'un GN
-const MOTIFS_TICKET = ['question', 'technique', 'creer_gn', 'partenariat', 'autre'];
+const MOTIFS_TICKET = ['question', 'technique', 'suggestion', 'creer_gn', 'partenariat', 'autre'];
 const STATUTS_TICKET = { nouvelle: 'Envoyée', en_cours: 'Réponse reçue', traitee: 'Traitée', archivee: 'Close' };
 async function vueMesDemandes(ouverte, { gn: g = null } = {}) {
   const demandes = await api.listMesDemandes(g ? { gn: g } : undefined);

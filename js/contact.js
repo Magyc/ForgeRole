@@ -1,6 +1,6 @@
 // Formulaire de contact de ForgeRôle : les demandes arrivent dans la page « Demandes » du super admin.
-import { getApi } from './api.js?v=71';
-import { esc, bandeauDemo, toast, action, lienDonHtml, texteEnParagraphes } from './ui.js?v=71';
+import { getApi } from './api.js?v=72';
+import { esc, bandeauDemo, toast, action, lienDonHtml, texteEnParagraphes } from './ui.js?v=72';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -25,11 +25,16 @@ const DETAILS = {
     ['page', 'Sur quelle page ?', 'text', false, 'Ex. : ma fiche de perso'],
     ['appareil', 'Appareil et navigateur', 'text', false, 'Ex. : téléphone Android, Chrome'],
   ],
+  suggestion: [
+    ['sujet', 'Votre idée en quelques mots', 'text', true],
+    ['page', 'Page ou fonction concernée', 'text', false, 'Ex. : la page Venir au GN'],
+  ],
   autre: [['sujet', 'Sujet', 'text', false]],
 };
 const MESSAGES_AIDE = {
   creer_gn: 'Parlez-nous de votre jeu : son univers, ce dont vous avez besoin (inscriptions, fiches, PNJ…).',
   partenariat: 'Présentez votre travail et ce que vous aimeriez proposer aux joueurs et aux orgas.',
+  suggestion: 'Ce qui vous manque ou vous gêne, et ce qui vous aiderait. Toutes les idées sont lues !',
   technique: 'Décrivez ce que vous faisiez et ce qui s\'est passé. Un message d\'erreur aide beaucoup.',
 };
 
