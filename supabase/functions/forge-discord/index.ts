@@ -201,8 +201,8 @@ const STRUCTURE: Categorie[] = [
     { cle: 'partenaires', nom: 'partenaires-et-assos', type: 0, sujet: 'Artisans, costumiers, lieux, boutiques et associations du GN.' },
   ] },
   { cle: 'aide', nom: 'Aide', salons: [
-    { cle: 'aide', nom: 'aide', type: 15, sujet: 'Une question sur ForgeRôle ? Ouvrez un sujet (un par question).', tags: ['Joueur', 'Orga', 'Bug', 'Résolu'] },
-    { cle: 'suggestions', nom: 'suggestions', type: 15, sujet: 'Vos idées pour améliorer ForgeRôle.', tags: ['Idée', 'Acceptée', 'Faite', 'Refusée'] },
+    { cle: 'aide', nom: 'aide', type: 15, sujet: 'Entraide entre utilisateurs de ForgeRôle (un sujet par question). Pour une demande à l\'équipe (compte, bug, ouverture d\'un GN) : formulaire de contact du site.', tags: ['Joueur', 'Orga', 'Bug', 'Résolu'] },
+    { cle: 'suggestions', nom: 'suggestions', type: 15, sujet: 'On discute des idées entre nous. Pour qu\'une suggestion arrive à l\'équipe : bouton « Suggérer une amélioration » dans votre espace sur le site.', tags: ['Idée', 'Acceptée', 'Faite', 'Refusée'] },
   ] },
   { cle: 'orgas', nom: 'Espace orgas', prive: ['orga', 'admin', 'moderation'], salons: [
     { cle: 'entre_orgas', nom: 'entre-orgas', type: 0, sujet: 'Entre organisateurs et organisatrices de GN : astuces, entraide.' },
@@ -351,6 +351,36 @@ async function installerForge(guild: string) {
       ].join('\n') }],
     });
     config.messages.liens = m.id;
+  }
+  // forums d'entraide : rappel épinglé que les demandes officielles passent par le site (choix de Ferdi)
+  const LIRE: Record<string, { titre: string; texte: string }> = {
+    aide: { titre: '📌 À lire : entraide ici, demandes sur le site', texte: [
+      'Ce forum sert à **s\'entraider entre utilisateurs** de ForgeRôle : comment faire ceci, où trouver cela…',
+      `L'équipe ForgeRôle ne suit pas ce forum comme un guichet. Pour un problème de compte, un bug ou l'ouverture d'un GN, écrivez-nous par le [formulaire de contact](${site}/contact.html) : votre demande est suivie et vous recevez la réponse.`,
+      `Beaucoup de réponses sont déjà dans l'[aide du site](${site}/aide.html).`,
+    ].join('\n\n') },
+    suggestions: { titre: '📌 À lire : comment proposer une idée', texte: [
+      'Ici, on **discute des idées** entre nous et on vote avec les réactions 👍.',
+      `Pour qu'une suggestion arrive vraiment à l'équipe, envoyez-la avec le bouton **« Suggérer une amélioration »** en bas du menu de votre [espace ForgeRôle](${site}/espace.html), ou par le [formulaire de contact](${site}/contact.html?motif=suggestion).`,
+    ].join('\n\n') },
+  };
+  for (const cle of Object.keys(LIRE)) {
+    const salon = config.salons[cle];
+    if (!salon) continue;
+    const s = STRUCTURE.flatMap((c) => c.salons).find((x) => x.cle === cle)!;
+    await discord('PATCH', `/channels/${salon}`, { topic: s.sujet }).catch(() => null);
+    if (config.messages[`lire_${cle}`]) continue;
+    const corps = { embeds: [{ title: LIRE[cle].titre, color: OR, description: LIRE[cle].texte }] };
+    const infosSalon = await discord('GET', `/channels/${salon}`);
+    if (infosSalon.type === 15) {
+      const fil = await discord('POST', `/channels/${salon}/threads`, { name: LIRE[cle].titre, message: corps });
+      await discord('PATCH', `/channels/${fil.id}`, { flags: 2, locked: true }).catch(() => null); // épinglé en haut du forum
+      config.messages[`lire_${cle}`] = fil.id;
+    } else {
+      const m = await poster(salon, corps);
+      await discord('PUT', `/channels/${salon}/pins/${m.id}`).catch(() => null);
+      config.messages[`lire_${cle}`] = m.id;
+    }
   }
   // serveur communauté : le salon des règles et celui des alertes de Discord
   if (communaute) {
