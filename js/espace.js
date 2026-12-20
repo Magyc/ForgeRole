@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=77';
+import { getApi } from './api.js?v=78';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=77';
-import { creerOutils } from './outils.js?v=77';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=77';
-import { creerZip } from './zip.js?v=77';
-import { creerSecurite } from './securite.js?v=77';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=77';
-import { creerInscriptions } from './inscriptions.js?v=77';
+} from './ui.js?v=78';
+import { creerOutils } from './outils.js?v=78';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=78';
+import { creerZip } from './zip.js?v=78';
+import { creerSecurite } from './securite.js?v=78';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=78';
+import { creerInscriptions } from './inscriptions.js?v=78';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -450,7 +450,8 @@ document.getElementById('deconnexion').onclick = async () => {
 async function rafraichirSession() {
   session = await api.getSession();
   const urls = await api.photoUrls([moi()]).catch(() => ({}));
-  document.getElementById('qui').innerHTML = `${avatarHtml(urls[moi().id], nomComplet(moi()))} ${esc(nomComplet(moi()))}${badgeRole(moi().role) ? ' ' + badgeRole(moi().role) : ''}`;
+  document.getElementById('qui').innerHTML = `${avatarHtml(urls[moi().id], nomComplet(moi()))} <span class="qui-nom">${esc(nomComplet(moi()))}${badgeRole(moi().role) ? ' ' + badgeRole(moi().role) : ''}</span>`;
+  document.getElementById('qui').title = nomComplet(moi());
 }
 
 // ---------------------------------------------------------------------

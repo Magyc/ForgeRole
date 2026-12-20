@@ -5,3 +5,6 @@
 .nojekyll
 supabase
 README.md
+wrangler.jsonc
+worker
+.wrangler

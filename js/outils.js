@@ -5,9 +5,9 @@ import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage,
-} from './ui.js?v=77';
-import { creerLogistique } from './logistique.js?v=77';
-import { creerDotations } from './dotations.js?v=77';
+} from './ui.js?v=78';
+import { creerLogistique } from './logistique.js?v=78';
+import { creerDotations } from './dotations.js?v=78';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {

@@ -175,7 +175,7 @@ export const CHAMPS_PROFIL = [
   { k: 'date_naissance', l: 'Date de naissance', type: 'date', req: true },
   { k: 'telephone', l: 'Téléphone', type: 'tel', req: true },
   { k: 'discord', l: 'Pseudo Discord', aide: 'Pour vous retrouver sur le Discord du GN.' },
-  { k: 'urgence_nom', l: 'Contact d\'urgence (nom et lien)', req: true, aide: 'Ex. : Marie Dupont (mère)' },
+  { k: 'urgence_nom', l: 'Contact d\'urgence (nom et lien)', req: true, aide: 'Ex. : Marie Dupont (mère). Prévenez la personne que vous l\'indiquez ici.' },
   { k: 'urgence_telephone', l: 'Téléphone du contact d\'urgence', type: 'tel', req: true },
   { k: 'regime', l: 'Régime alimentaire', type: 'select', options: ['Aucun', 'Végétarien', 'Végétalien', 'Sans gluten', 'Sans porc', 'Autre (préciser dans les remarques)'] },
   { k: 'sante', l: 'Allergies, traitements ou infos médicales utiles aux organisateurs', type: 'textarea' },

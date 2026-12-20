@@ -1,0 +1,17 @@
+// Configuration du Worker Cloudflare qui sert le site (forgerole.fr et test.forgerole.fr).
+// Workers Builds remplace le nom par celui du Worker du tableau de bord (forgerole / forgerole-test).
+{
+  "name": "forgerole",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    // une adresse inconnue affiche 404.html (avec le code 404) au lieu d'une page blanche
+    "not_found_handling": "404-page",
+    // le script ne tourne que pour les pages d'un GN et d'une vitrine (aperçus de liens partagés)
+    "run_worker_first": ["/gn", "/gn.html", "/vitrine", "/vitrine.html"]
+  },
+  "observability": { "enabled": false }
+}

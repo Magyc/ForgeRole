@@ -263,6 +263,12 @@ textarea { resize: vertical; }
   .vue { padding: 1.2rem; }
   .entete { padding: .7rem 1rem; }
   .entete nav { gap: .8rem; font-size: .92rem; }
+  /* En-tête de l'espace : logo sur une ligne, boutons du compte dessous ; le nom s'efface (l'avatar reste) */
+  .espace .entete { gap: .6rem; }
+  .espace .utilisateur { width: 100%; flex-wrap: wrap; gap: .5rem; justify-content: space-between; }
+  .espace .utilisateur .qui-nom { display: none; }
+  .espace .utilisateur .choix-gn { flex: 1 1 8rem; min-width: 0; max-width: 100%; }
+  .espace .marque { font-size: 1.05rem; max-width: 100%; }
   h1 { font-size: 1.6rem; }
   .carte-connexion { margin: 0; border-radius: 0; min-height: 100vh; }
 }
@@ -945,3 +951,5 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .menu-pied { display: flex; flex-direction: column; gap: .1rem; margin-top: .8rem; padding-top: .6rem; border-top: 1px solid var(--bordure); }
 .menu .menu-pied a, .menu-pied .lien { padding: .4rem .8rem; font-size: .9rem; font-weight: 400; color: var(--texte-doux); text-decoration: none; text-align: left; border-radius: 8px; }
 .menu .menu-pied a:hover, .menu-pied .lien:hover { background: var(--accent-clair); color: var(--texte); }
+.page-404 { text-align: center; max-width: 640px; }
+.page-404 .actions { justify-content: center; flex-wrap: wrap; display: flex; gap: .6rem; }
