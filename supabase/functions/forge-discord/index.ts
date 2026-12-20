@@ -262,6 +262,13 @@ async function installerForge(guild: string) {
     discord('GET', `/guilds/${guild}`), discord('GET', `/guilds/${guild}/roles`), discord('GET', `/guilds/${guild}/channels`),
   ]);
   config.guild_nom = infos.name;
+  // sur le serveur ForgeRôle, le bot crée et règle des salons privés : il lui faut le droit administrateur
+  const moiBot = await discord('GET', `/guilds/${guild}/members/${APP_ID}`);
+  const droitsBot = roles.filter((r: any) => r.id === guild || (moiBot.roles || []).includes(r.id))
+    .reduce((t: bigint, r: any) => t | BigInt(r.permissions), 0n);
+  if (infos.owner_id !== APP_ID && !(droitsBot & P.ADMIN)) {
+    throw new Error('Le bot n\'a pas le droit « Administrateur » sur ce serveur. Sur Discord : Paramètres du serveur > Rôles > rôle « ForgeRôle Test » (ou « ForgeRôle ») > Permissions avancées > Administrateur, enregistrez, puis recommencez ici.');
+  }
   const communaute = (infos.features || []).includes('COMMUNITY');
   // rôles
   for (const [cle, nom, coul, perms] of ROLES_FORGE) {
