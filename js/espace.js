@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=75';
+import { getApi } from './api.js?v=76';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=75';
-import { creerOutils } from './outils.js?v=75';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=75';
-import { creerZip } from './zip.js?v=75';
-import { creerSecurite } from './securite.js?v=75';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=75';
-import { creerInscriptions } from './inscriptions.js?v=75';
+} from './ui.js?v=76';
+import { creerOutils } from './outils.js?v=76';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=76';
+import { creerZip } from './zip.js?v=76';
+import { creerSecurite } from './securite.js?v=76';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=76';
+import { creerInscriptions } from './inscriptions.js?v=76';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -79,36 +79,34 @@ const groupesDuGn = () => (mod('groupes') ? api.listGroupes().catch(() => []) : 
 // ---------------------------------------------------------------------
 //  Menu et navigation (#accueil, #profil, ...)
 // ---------------------------------------------------------------------
+// Menu joueur et PNJ : Accueil et Mon inscription en haut, le reste en blocs repliables comme le menu orga
+// (un PNJ a « Ma fiche PNJ » à la place de la fiche perso et du BG).
+const MENU_JOUEUR_HAUT = [['accueil', 'Accueil'], ['inscription', 'Mon inscription']];
 const MENU_JOUEUR = [
-  ['accueil', 'Accueil'],
-  ['inscription', 'Mon inscription'],
-  ['personnage', 'Ma fiche de perso'],
-  ['bg', 'Mon BG'],
-  ['groupes', 'Mes groupes'],
-  ['logistique', 'Venir au GN'],
-  ['trombi', 'Trombinoscope'],
-  ['envois', 'Envoyer un document'],
-  ['questions', 'Questions aux orgas'],
-  ['securite', 'Sécurité et bien-être'],
-  ['bienetre', 'Signalements reçus'],
-  ['charte', 'Rédiger la charte'],
-  ['retour', 'Mon retour sur le jeu'],
+  ['Mon personnage', [
+    ['personnage', 'Ma fiche de perso'],
+    ['ma-fiche-pnj', 'Ma fiche PNJ'],
+    ['bg', 'Mon BG'],
+    ['materiel', 'Mon matériel'],
+    ['groupes', 'Mes groupes'],
+  ]],
+  ['Préparer le GN', [
+    ['logistique', 'Venir au GN'],
+    ['envois', 'Envoyer un document'],
+    ['trombi', 'Trombinoscope'],
+  ]],
+  ['Contact et sécurité', [
+    ['questions', 'Questions aux orgas'],
+    ['securite', 'Sécurité et bien-être'],
+    ['bienetre', 'Signalements reçus'],
+    ['charte', 'Rédiger la charte'],
+  ]],
+  ['Après le jeu', [
+    ['retour', 'Mon retour sur le jeu', 0, 'Mon retour sur le jeu'],
+  ]],
 ];
-// Un PNJ n'a ni fiche perso ni BG : il remplit une fiche PNJ
-const MENU_PNJ = [
-  ['accueil', 'Accueil'],
-  ['inscription', 'Mon inscription'],
-  ['ma-fiche-pnj', 'Ma fiche PNJ'],
-  ['groupes', 'Mes groupes'],
-  ['logistique', 'Venir au GN'],
-  ['trombi', 'Trombinoscope'],
-  ['envois', 'Envoyer un document'],
-  ['questions', 'Questions aux orgas'],
-  ['securite', 'Sécurité et bien-être'],
-  ['bienetre', 'Signalements reçus'],
-  ['charte', 'Rédiger la charte'],
-  ['retour', 'Mon retour sur le jeu'],
-];
+const VUES_PNJ_SEULEMENT = ['ma-fiche-pnj'];
+const VUES_JOUEUR_SEULEMENT = ['personnage', 'bg'];
 // [vue, libellé, niveau minimum : 1 = ORGA, 2 = ORGA+, 3 = admin]
 // Lot S : le tableau de bord reste en haut, le reste est rangé par tâche dans des blocs repliables
 // (seul le bloc de la page ouverte est déplié d'office ; les blocs ouverts à la main sont retenus).
@@ -199,13 +197,14 @@ const VUES = {
   charte: securite.vueCharteOrga,
   groupes: groupesUi.vueGroupes,
   dotations: outils.vueDotations,
+  materiel: vueMonMateriel,
 };
 // Vues qui dépendent d'un module du GN (désactivable dans « Infos du GN », onglet Apparence et modules)
 const MODULE_VUE = {
   attente: 'attente', competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj',
   liens: 'liens', paiements: 'paiements', logistique: 'logistique', trombi: 'trombi', retour: 'retours', retours: 'retours', souvenir: 'souvenir',
   securite: 'securite', bienetre: 'securite', charte: 'securite', groupes: 'groupes',
-  'groupes-amis': 'tablees', faq: 'faq', dotations: 'dotations',
+  'groupes-amis': 'tablees', faq: 'faq', dotations: 'dotations', materiel: 'dotations',
 };
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
@@ -277,7 +276,12 @@ function dessinerMenu(courante) {
         + MENU_MJ_HAUT.filter(garder).map(lien).join('') + blocs(MENU_MJ, garder);
     }
     // un PNJ n'a pas de fiche de personnage à remplir
-    else html = (moi().role === 'pnj' ? MENU_PNJ : MENU_JOUEUR).filter(avecModule).map(lien).join('');
+    else {
+      const pnj = moi().role === 'pnj';
+      const garder = (l) => avecModule(l) && !(pnj ? VUES_JOUEUR_SEULEMENT : VUES_PNJ_SEULEMENT).includes(l[0])
+        && (l[0] !== 'materiel' || !moi().liste_attente);
+      html = MENU_JOUEUR_HAUT.filter(garder).map(lien).join('') + blocs(MENU_JOUEUR, garder);
+    }
   } else {
     // le super admin traite les demandes reçues : il ne s'en écrit pas à lui-même
     html = blocs(MENU_FORGE, ([id, , sa]) => (id !== 'ma-vitrine' || mesVitrines.length) && (estSuperAdmin() ? id !== 'mes-demandes' : !sa));
@@ -2441,6 +2445,13 @@ async function vuePnjs(filtreInitial) {
   document.getElementById('recherche-pnj').oninput = dessiner;
 }
 
+// Mon matériel : ce que l'orga remettra au joueur ou au PNJ (aussi rappelé sous la fiche)
+async function vueMonMateriel() {
+  const perso = moi().role === 'joueur' ? await api.getPersonnage(moi().id).catch(() => null) : null;
+  const html = await outils.monMaterielHtml(perso).catch(() => '');
+  vue.innerHTML = `<h1>Mon matériel</h1>${html.replace('<h2>Mon matériel', '<h2>Ma liste')
+    || `<div class="encart">${moi().liste_attente ? 'Vous êtes sur la liste d\'attente : pas de matériel tant que vous n\'avez pas de place.' : 'Rien de prévu pour l\'instant.'}</div>`}`;
+}
 async function vueMaFichePnj() {
   const fiche = await api.getFichePnj(moi().id);
   vue.innerHTML = `

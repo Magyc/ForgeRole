@@ -9,7 +9,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=75">
+  <link rel="stylesheet" href="css/style.css?v=76">
 </head>
 <body class="forge">
   <header class="entete">
@@ -100,7 +100,7 @@
         <li><strong>Créez votre personnage.</strong> <em>Ma fiche de perso</em> : nom, concept, description et les champs propres au GN. Si le GN utilise les compétences, choisissez-les dans votre budget de points. Si c'est la suite d'un GN où votre perso a survécu, vous pouvez le reprendre. Enregistrez en brouillon autant que vous voulez, puis <strong>envoyez la fiche aux ORGA</strong>.</li>
         <li><strong>Validation et BG.</strong> Votre fiche est validée par votre ORGA référent puis par un ORGA+ : elle est alors verrouillée. Votre BG (histoire du personnage, écrite par l'orga) apparaît dans <em>Mon BG</em> après sa double validation.</li>
         <li><strong>Suivez vos tâches.</strong> L'accueil de votre espace liste ce qu'il reste à faire, avec un compte à rebours. Certaines tâches se cochent toutes seules (profil complet, fiche envoyée…), d'autres sont à cocher vous-même. Vous recevez un rappel par e-mail 3 jours avant l'échéance.</li>
-        <li><strong>Préparez votre venue.</strong> Selon le GN : <em>Venir au GN</em> (arrivée, repas, couchage, covoiturage, aide au montage), <em>Mes groupes</em>, <em>Questions aux orgas</em>, lecture des annonces, <em>Mon matériel</em> sur votre fiche.</li>
+        <li><strong>Préparez votre venue.</strong> Selon le GN : <em>Venir au GN</em> (arrivée, repas, couchage, covoiturage, aide au montage), <em>Mes groupes</em>, <em>Questions aux orgas</em>, lecture des annonces, <em>Mon matériel</em>.</li>
         <li><strong>Après le jeu.</strong> Donnez votre avis dans <em>Mon retour sur le jeu</em>, retrouvez la page souvenir et l'historique de vos GN passés dans <em>Mes jeux</em>.</li>
       </ol>
     </section>
@@ -130,7 +130,7 @@
       <!-- ---------- Joueur ---------- -->
       <div class="aide-guide" id="guide-joueur" data-guide="joueur">
         <h3>Guide du joueur</h3>
-        <p>Votre menu dans un GN : Accueil, Mon inscription, Ma fiche de perso, Mon BG, puis les pages des modules activés par l'orga.</p>
+        <p>Votre menu dans un GN commence par Accueil et Mon inscription. Le reste est rangé en blocs repliables : <strong>Mon personnage</strong> (fiche de perso, BG, matériel, groupes), <strong>Préparer le GN</strong> (Venir au GN, envoi de documents, trombinoscope), <strong>Contact et sécurité</strong> (questions aux orgas, sécurité et bien-être) et, une fois le jeu terminé, <em>Mon retour sur le jeu</em>. Le bloc de la page ouverte se déplie seul, et ceux que vous ouvrez restent ouverts. Un bloc n'apparaît que si l'orga a activé au moins une de ses pages. Sur téléphone, le menu se replie derrière un bouton ☰.</p>
         <article class="aide-page" id="p-accueil">
           <h4>Accueil</h4>
           <p>Le compte à rebours jusqu'au jeu, vos tâches à faire avec leur échéance, les annonces des ORGA et le lien vers le Discord du GN s'il y en a un. Une alerte s'affiche si vous n'avez pas encore accepté la dernière version de la charte ou réglé votre droit à l'image.</p>
@@ -141,11 +141,15 @@
         </article>
         <article class="aide-page" id="p-personnage">
           <h4>Ma fiche de perso</h4>
-          <p>Remplissez les champs demandés par l'orga (les champs marqués d'un astérisque sont obligatoires), le sexe et l'âge du perso, et choisissez vos compétences dans votre budget de points (une compétence peut en demander une autre avant). Trois statuts : <strong>Brouillon</strong> (vous modifiez librement), <strong>Envoyé aux ORGA</strong>, <strong>Fiche PJ validée 🔒</strong> (validée par votre ORGA référent et par un ORGA+ ; elle est verrouillée dès la première validation). Si le GN est la suite d'un autre, vous pouvez reprendre votre perso s'il est vivant : son âge avance du nombre d'années écoulées et les compétences sont à rechoisir. Vous y voyez aussi vos ORGA référents, les liens connus avec d'autres persos et <em>Mon matériel</em> (ce que l'orga vous remettra). Le bouton PDF imprime la fiche.</p>
+          <p>Remplissez les champs demandés par l'orga (les champs marqués d'un astérisque sont obligatoires), le sexe et l'âge du perso, et choisissez vos compétences dans votre budget de points (une compétence peut en demander une autre avant). Trois statuts : <strong>Brouillon</strong> (vous modifiez librement), <strong>Envoyé aux ORGA</strong>, <strong>Fiche PJ validée 🔒</strong> (validée par votre ORGA référent et par un ORGA+ ; elle est verrouillée dès la première validation). Si le GN est la suite d'un autre, vous pouvez reprendre votre perso s'il est vivant : son âge avance du nombre d'années écoulées et les compétences sont à rechoisir. Vous y voyez aussi vos ORGA référents, les liens connus avec d'autres persos et un rappel de votre matériel. Le bouton PDF imprime la fiche.</p>
         </article>
         <article class="aide-page" id="p-bg">
           <h4>Mon BG</h4>
           <p>Le BG (background) de votre personnage, rédigé par les ORGA. Il apparaît seulement après sa double validation (ORGA référent puis ORGA+). Les documents s'ouvrent dans le site, sans téléchargement.</p>
+        </article>
+        <article class="aide-page" id="p-materiel">
+          <h4>Mon personnage → Mon matériel</h4>
+          <p>Ce que l'orga vous remettra au début du jeu : le matériel prévu pour tous, celui de votre archétype et de vos compétences, et ce qui vous est réservé personnellement. Une coche « Remis ✔ » s'affiche quand l'orga vous l'a donné. Tant que votre fiche n'est pas validée, la liste peut encore changer. La page apparaît si le GN utilise les dotations de matériel (pas pendant la liste d'attente). Les PNJ ont aussi la leur.</p>
         </article>
         <article class="aide-page" id="p-groupes">
           <h4>Mes groupes</h4>
@@ -192,7 +196,7 @@
       <!-- ---------- PNJ ---------- -->
       <div class="aide-guide" id="guide-pnj" data-guide="pnj">
         <h3>Guide du PNJ</h3>
-        <p>Un PNJ (personnage non joueur) vient incarner les rôles que l'orga lui confie. Il s'inscrit comme PNJ sur la page du GN (si le GN recrute des PNJ), avec son propre tarif et ses propres places. Il n'a <strong>ni fiche de personnage ni BG</strong> : à la place, il remplit une fiche PNJ. Le reste de son menu est celui du joueur (Mon inscription, Venir au GN, Questions aux orgas, Sécurité et bien-être…).</p>
+        <p>Un PNJ (personnage non joueur) vient incarner les rôles que l'orga lui confie. Il s'inscrit comme PNJ sur la page du GN (si le GN recrute des PNJ), avec son propre tarif et ses propres places. Il n'a <strong>ni fiche de personnage ni BG</strong> : à la place, il remplit une fiche PNJ. Le reste de son menu est celui du joueur, rangé dans les mêmes blocs (Mon inscription, Mon matériel, Venir au GN, Questions aux orgas, Sécurité et bien-être…).</p>
         <article class="aide-page" id="p-ma-fiche-pnj">
           <h4>Ma fiche PNJ</h4>
           <p>Ce qui aide l'orga à vous confier des rôles qui vous conviennent : expérience, envies, limites, compétences physiques… Les champs sont choisis par les ORGA+ du GN. Vous pouvez la modifier à tout moment. Vous y voyez aussi le matériel que l'orga vous remettra.</p>
@@ -242,7 +246,7 @@
         </article>
         <article class="aide-page" id="p-dotations">
           <h4>Contenu du jeu → Dotations de matériel</h4>
-          <p>Ce que l'orga remet à chacun au début du jeu, de quatre sources : <strong>pour tous</strong> (joueurs, PNJ ou les deux), <strong>par archétype</strong>, <strong>par compétence</strong>, ou <strong>spéciale</strong> pour une personne. Onglets : <em>Ce qu'on donne</em> (les règles), <em>À préparer</em> (le total par objet) et <em>Par personne</em> (une liste par joueur, à cocher « remis » ; imprimable, une page par personne si vous voulez). Chaque joueur voit son matériel sur sa fiche. Tout ORGA peut cocher le matériel remis ; les règles se gèrent avec le droit « dotations ».</p>
+          <p>Ce que l'orga remet à chacun au début du jeu, de quatre sources : <strong>pour tous</strong> (joueurs, PNJ ou les deux), <strong>par archétype</strong>, <strong>par compétence</strong>, ou <strong>spéciale</strong> pour une personne. Onglets : <em>Ce qu'on donne</em> (les règles), <em>À préparer</em> (le total par objet) et <em>Par personne</em> (une liste par joueur, à cocher « remis » ; imprimable, une page par personne si vous voulez). Chaque joueur et PNJ voit son matériel dans la page « Mon matériel » de son menu et en rappel sous sa fiche. Tout ORGA peut cocher le matériel remis ; les règles se gèrent avec le droit « dotations ».</p>
         </article>
         <article class="aide-page" id="p-liens">
           <h4>Contenu du jeu → Liens entre persos</h4>
@@ -486,6 +490,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=75"></script>
+  <script type="module" src="js/aide.js?v=76"></script>
 </body>
 </html>
