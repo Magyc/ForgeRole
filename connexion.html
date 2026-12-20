@@ -29,14 +29,14 @@
       <button type="button" role="tab" data-onglet="inscription">Créer un compte</button>
     </div>
 
-    <form id="form-connexion" class="formulaire">
+    <form id="form-connexion" class="formulaire" method="post">
       <div class="champ"><label for="c-email">Email</label><input id="c-email" name="email" type="email" autocomplete="email" required></div>
       <div class="champ"><label for="c-mdp">Mot de passe</label><input id="c-mdp" name="password" type="password" autocomplete="current-password" required></div>
       <button class="bouton" type="submit">Se connecter</button>
       <button class="lien" type="button" id="mdp-oublie">Mot de passe oublié ?</button>
     </form>
 
-    <form id="form-inscription" class="formulaire" hidden>
+    <form id="form-inscription" class="formulaire" method="post" hidden>
       <div class="champ"><label for="i-email">Email</label><input id="i-email" name="email" type="email" autocomplete="email" required></div>
       <div class="champ"><label for="i-mdp">Mot de passe</label><input id="i-mdp" name="password" type="password" minlength="10" autocomplete="new-password" required></div>
       <div class="champ"><label for="i-mdp2">Confirmer le mot de passe</label><input id="i-mdp2" name="password2" type="password" minlength="10" autocomplete="new-password" required></div>
@@ -45,7 +45,7 @@
       <button class="bouton" type="submit">Créer mon compte</button>
     </form>
 
-    <form id="form-code" class="formulaire" hidden>
+    <form id="form-code" class="formulaire" method="post" hidden>
       <p>Votre compte est protégé par la double authentification. Ouvrez votre application d'authentification et tapez le code à 6 chiffres affiché pour ForgeRôle.</p>
       <div class="champ"><label for="code-mfa">Code</label><input id="code-mfa" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required></div>
       <button class="bouton" type="submit">Valider</button>
@@ -53,7 +53,7 @@
       <p class="aide">Téléphone perdu ? Écrivez-nous depuis la page <a href="contact.html?motif=technique">Contact</a> avec l'adresse de votre compte : nous vérifierons qu'il s'agit bien de vous avant de retirer la protection.</p>
     </form>
 
-    <form id="form-nouveau" class="formulaire" hidden>
+    <form id="form-nouveau" class="formulaire" method="post" hidden>
       <p>Choisissez votre nouveau mot de passe.</p>
       <div class="champ"><label for="n-mdp">Nouveau mot de passe</label><input id="n-mdp" name="password" type="password" minlength="10" autocomplete="new-password" required></div>
       <button class="bouton" type="submit">Enregistrer</button>
