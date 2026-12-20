@@ -2579,6 +2579,11 @@ returns void
 language plpgsql security definer set search_path = public
 as $$
 begin
+  -- lot X : annonces programmées arrivées à leur heure (et leur e-mail éventuel)
+  begin
+    perform public.publier_annonces_programmees();
+  exception when undefined_function then null;
+  end;
   if exists (select 1 from public.courriels where envoye_le is null and essais < 5)
      or exists (select 1 from public.fichiers_a_supprimer)
      or exists (select 1 from public.stockage_objets where not verifie and cree_le < now() - interval '15 minutes') then
@@ -2729,7 +2734,8 @@ begin
       raise exception 'Destinataires inconnus';
     end if;
   else
-    if not public.a_droit(g, 'annonces') then
+    -- (lot X : une annonce programmée envoie son e-mail toute seule, sans personne connectée)
+    if not public.a_droit(g, 'annonces') and coalesce(current_setting('forge.programme', true), '') <> 'ok' then
       raise exception 'Réservé aux orgas chargés des annonces';
     end if;
     if cible not in ('tous', 'joueurs', 'pnj', 'attente', 'orgas')
@@ -5391,3 +5397,158 @@ end;
 $$;
 revoke execute on function public.verifier_mot_de_passe(text) from public, anon;
 grant execute on function public.verifier_mot_de_passe(text) to authenticated;
+
+
+-- =====================================================================
+-- ===== Lot X : annonces programmées, relances groupées
+-- =====================================================================
+-- ---------- Annonces programmées ----------
+-- publie_le : à partir de quand les inscrits la voient (maintenant par défaut).
+-- email_cible : destinataires de l'e-mail à envoyer à cette heure-là (même valeurs que les lettres) ;
+-- email_envoye_le : quand il est parti. Les orgas voient tout, programmé compris.
+alter table public.annonces add column if not exists publie_le timestamptz not null default now();
+alter table public.annonces add column if not exists email_cible text;
+alter table public.annonces add column if not exists email_envoye_le timestamptz;
+create index if not exists annonces_programmees on public.annonces(publie_le) where email_cible is not null and email_envoye_le is null;
+
+drop policy if exists "annonces: lecture membres" on public.annonces;
+create policy "annonces: lecture membres" on public.annonces for select
+  using (public.is_staff(gn_id)
+         or (public.is_membre(gn_id) and publie_le <= now() and public.cible_pour_moi(gn_id, cible_groupes)));
+
+-- Toutes les 15 minutes (relancer_envois) : envoie l'e-mail des annonces programmées arrivées à leur heure
+create or replace function public.publier_annonces_programmees()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  a record;
+  n int := 0;
+begin
+  for a in select * from public.annonces
+           where email_cible is not null and email_envoye_le is null and publie_le <= now()
+           order by publie_le limit 20 loop
+    -- marquée d'abord : jamais deux envois, même si la lettre échoue (limite du jour…)
+    update public.annonces set email_envoye_le = now() where id = a.id;
+    begin
+      perform set_config('forge.programme', 'ok', true);
+      perform public.envoyer_lettre(a.gn_id, a.email_cible, a.titre, a.contenu);
+      perform set_config('forge.programme', '', true);
+      n := n + 1;
+    exception when others then
+      perform set_config('forge.programme', '', true);
+      raise notice 'Annonce programmée % : e-mail non envoyé (%)', a.id, sqlerrm;
+    end;
+  end loop;
+  return n;
+end;
+$$;
+revoke execute on function public.publier_annonces_programmees() from public, anon, authenticated;
+
+-- Une annonce dont l'heure est passée ne change plus d'heure ni de destinataires d'e-mail
+create or replace function public.protege_annonce()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.publie_le := greatest(coalesce(new.publie_le, now()), now() - interval '1 minute');
+    new.email_envoye_le := null;
+    if new.email_cible is not null and new.email_cible not in ('tous', 'joueurs', 'pnj', 'attente', 'orgas')
+       and new.email_cible !~ '^groupes:[0-9a-f-]{36}(,[0-9a-f-]{36})*$' then
+      raise exception 'Destinataires inconnus';
+    end if;
+  elsif pg_trigger_depth() = 1 and auth.uid() is not null then
+    new.email_envoye_le := old.email_envoye_le;
+    if old.publie_le <= now() then
+      new.publie_le := old.publie_le;
+      new.email_cible := old.email_cible;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists protege_annonce on public.annonces;
+create trigger protege_annonce before insert or update on public.annonces for each row execute function public.protege_annonce();
+
+-- ---------- Relances groupées depuis le tableau de bord ----------
+-- Un e-mail de rappel à ceux à qui il manque quelque chose (charte, fiche, logistique…).
+-- Une relance de chaque sorte par GN et par 20 heures, pour ne pas harceler les joueurs.
+create table if not exists public.relances (
+  id bigint generated always as identity primary key,
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  quoi text not null,
+  nb int not null default 0,
+  auteur uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists relances_gn on public.relances(gn_id, quoi, created_at desc);
+alter table public.relances enable row level security;
+drop policy if exists "relances: lecture" on public.relances;
+create policy "relances: lecture" on public.relances for select using (public.is_staff(gn_id));
+
+create or replace function public.relancer(g uuid, quoi text, ids uuid[])
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  nom_gn text := (select nom from public.gns where id = g);
+  sujet text;
+  corps text;
+  vue text;
+  bouton text;
+  n int;
+begin
+  if not (public.a_droit(g, 'annonces') or public.a_droit(g, 'inscriptions')) then
+    raise exception 'Réservé aux orgas chargés des annonces ou des inscriptions';
+  end if;
+  if public.gn_clos(g) then
+    raise exception 'Ce GN est terminé';
+  end if;
+  if exists (select 1 from public.relances where gn_id = g and relances.quoi = relancer.quoi and created_at > now() - interval '20 hours') then
+    raise exception 'Une relance de ce type est déjà partie dans les dernières 20 heures : laissez aux joueurs le temps de répondre';
+  end if;
+  case quoi
+    when 'profil' then sujet := 'Votre profil est à compléter'; vue := 'inscription'; bouton := 'Compléter mon profil';
+      corps := 'Il manque encore des informations à votre profil pour finaliser votre inscription à ' || nom_gn || ' (contacts, contact d''urgence…).';
+    when 'charte' then sujet := 'La charte du GN est à accepter'; vue := 'securite'; bouton := 'Lire la charte';
+      corps := 'L''équipe orga de ' || nom_gn || ' vous demande de lire et d''accepter la charte du GN (version en cours).';
+    when 'image' then sujet := 'Droit à l''image : votre réponse est attendue'; vue := 'inscription'; bouton := 'Donner ma réponse';
+      corps := 'Dites à l''équipe orga de ' || nom_gn || ' ce qu''elle peut faire des photos où vous apparaissez. Sans réponse, c''est un refus.';
+    when 'fiche' then sujet := 'Votre fiche de personnage'; vue := 'personnage'; bouton := 'Ma fiche de perso';
+      corps := 'Votre fiche de personnage pour ' || nom_gn || ' n''est pas encore envoyée aux orgas. Pensez à la compléter puis à l''envoyer.';
+    when 'logistique' then sujet := 'Venir au GN : vos infos pratiques'; vue := 'logistique'; bouton := 'Remplir « Venir au GN »';
+      corps := 'Pour préparer l''accueil, les repas et le couchage de ' || nom_gn || ', l''équipe orga a besoin de vos infos pratiques.';
+    when 'paiement' then sujet := 'Votre paiement'; vue := 'inscription'; bouton := 'Voir mon inscription';
+      corps := 'D''après l''équipe orga de ' || nom_gn || ', votre paiement n''est pas encore complet. Si c''est une erreur, répondez-leur depuis « Questions aux orgas ».';
+    when 'documents' then sujet := 'Des documents sont attendus'; vue := 'envois'; bouton := 'Envoyer mes documents';
+      corps := 'L''équipe orga de ' || nom_gn || ' attend encore un ou plusieurs documents de votre part (autorisation, certificat…).';
+    else raise exception 'Relance inconnue';
+  end case;
+  insert into public.courriels (user_id, destinataire, sujet, corps, motif, lien, bouton, priorite)
+  select p.user_id, public.email_de(p.user_id), left('[' || nom_gn || '] ' || sujet, 200),
+         corps || E'\n\n—\nRappel envoyé par l''équipe orga de ' || nom_gn || ' sur ForgeRôle.',
+         'relance', public.lien_gn(g, vue), bouton, 1
+  from public.participations p
+  where p.gn_id = g and p.user_id = any(ids) and p.role in ('joueur', 'pnj')
+    and coalesce(public.email_de(p.user_id), '') ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    and lower(public.email_de(p.user_id)) not like '%.invalid';
+  get diagnostics n = row_count;
+  insert into public.relances (gn_id, quoi, nb, auteur) values (g, quoi, n, auth.uid());
+  return n;
+end;
+$$;
+revoke execute on function public.relancer(uuid, text, uuid[]) from public, anon;
+grant execute on function public.relancer(uuid, text, uuid[]) to authenticated;
+
+-- Dernière relance de chaque sorte (affichée à côté du bouton)
+create or replace function public.dernieres_relances(g uuid)
+returns table (quoi text, created_at timestamptz, nb int)
+language sql stable security definer set search_path = public
+as $$
+  select distinct on (r.quoi) r.quoi, r.created_at, r.nb from public.relances r
+  where r.gn_id = g and public.is_staff(g) order by r.quoi, r.created_at desc;
+$$;
+revoke execute on function public.dernieres_relances(uuid) from public, anon;
+grant execute on function public.dernieres_relances(uuid) to authenticated;
+-- ===== fin du lot X

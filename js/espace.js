@@ -1,21 +1,21 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=79';
+import { getApi } from './api.js?v=80';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
-  lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
+  lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
   badgeStatut, STATUTS_PERSO, age, boutonsFichierHtml, brancherBoutonsFichier, ROLES, ROLES_GN, STATUTS_GN, niveauRole, badgeRole, carteMembreHtml, redimensionnerImage, avatarHtml,
   AMBIANCES, MODULES, modulesActifs, appliquerApparence, marqueHtml, estOrgaRole, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=79';
-import { creerOutils } from './outils.js?v=79';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=79';
-import { creerZip } from './zip.js?v=79';
-import { creerSecurite } from './securite.js?v=79';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=79';
-import { creerInscriptions } from './inscriptions.js?v=79';
-import { creerEnvois } from './envois.js?v=79';
+} from './ui.js?v=80';
+import { creerOutils } from './outils.js?v=80';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=80';
+import { creerZip } from './zip.js?v=80';
+import { creerSecurite } from './securite.js?v=80';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=80';
+import { creerInscriptions } from './inscriptions.js?v=80';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=80';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -255,12 +255,35 @@ let nbQuestionsNouvelles = 0; // à côté de « Questions des joueurs » dans l
 
 const estSuperAdmin = () => !!session.profile.super_admin;
 
+// Lot X : repères « Nouveau » (gardés dans ce navigateur) : dernière visite de chaque page, par personne et par GN.
+// Jamais visitée : on part de la date d'inscription au GN (ce qui est arrivé depuis est nouveau).
+let nbBgNouveaux = 0; // à côté de « Mon BG »
+let nbDocumentsAFaire = 0; // à côté de « Envoyer un document » (manquants ou refusés)
+let nbDocumentsAVerifier = 0; // à côté de « Documents reçus » (orgas)
+const cleVu = () => `forge.vu.${moi()?.id}.${gnCourant?.id}`;
+function dejaVu(page) {
+  try { const v = JSON.parse(localStorage.getItem(cleVu()) || '{}'); if (v[page]) return v[page]; } catch { /* navigation privée */ }
+  return moi()?.inscrit_le || new Date(0).toISOString();
+}
+function marquerVu(page) {
+  try {
+    const v = JSON.parse(localStorage.getItem(cleVu()) || '{}');
+    v[page] = new Date().toISOString();
+    localStorage.setItem(cleVu(), JSON.stringify(v));
+  } catch { /* navigation privée */ }
+}
+const estNouveau = (date, page) => !!date && date > dejaVu(page);
+const badgeNouveau = '<span class="badge badge-nouveau">Nouveau</span>';
+// date à laquelle un BG est devenu visible du joueur (dépôt, puis double validation)
+const dateBgVisible = (b) => [b.created_at, b.valide_referent_le, b.valide_mjplus_le].filter(Boolean).sort().pop();
+
 let ficheDePnj = false; // la fiche ouverte (#joueur/…) est celle d'un PNJ
 // Blocs du menu dépliés à la main (retenus d'une page à l'autre)
 const BLOCS_OUVERTS = 'forge.menu.ouverts';
 const blocsOuverts = () => { try { return JSON.parse(localStorage.getItem(BLOCS_OUVERTS)) || []; } catch { return []; } };
 function dessinerMenu(courante) {
-  const compteurDe = (id) => ({ demandes: nbDemandesNouvelles, 'questions-orga': nbQuestionsNouvelles, bienetre: nbSignalementsNouveaux, vitrines: nbVitrinesAValider }[id] || 0);
+  const compteurDe = (id) => ({ demandes: nbDemandesNouvelles, 'questions-orga': nbQuestionsNouvelles, bienetre: nbSignalementsNouveaux, vitrines: nbVitrinesAValider,
+    bg: nbBgNouveaux, envois: nbDocumentsAFaire, 'documents-recus': nbDocumentsAVerifier }[id] || 0);
   const pastille = (nb) => (nb ? ` <span class="compteur" title="Nouveaux éléments à traiter">${nb}</span>` : '');
   const estActif = (id) => id === courante || (courante === 'joueur' && id === (ficheDePnj ? 'pnjs' : 'joueurs'));
   const lien = ([id, libelle]) => `<a href="#${id}"${estActif(id) ? ' class="actif" aria-current="page"' : ''}>${esc(libelle)}${pastille(compteurDe(id))}</a>`;
@@ -420,6 +443,7 @@ async function router() {
   nbGroupesVisibles = !estMj() && mod('groupes') ? await api.listGroupes().then((l) => l.length).catch(() => 0) : 0;
   if (cle === 'bienetre' && !traiteBienetre) cle = 'accueil';
   nbSignalementsNouveaux = traiteBienetre ? await api.signalementsGn().then((l) => l.filter((x) => x.statut === 'nouveau').length).catch(() => 0) : 0;
+  await compterNouveautes(cle);
   // un PNJ n'a ni fiche perso ni BG ; un joueur n'a pas de fiche PNJ
   if (!estMj() && moi().role === 'pnj' && (cle === 'personnage' || cle === 'bg')) cle = 'ma-fiche-pnj';
   if (cle === 'ma-fiche-pnj' && moi().role !== 'pnj') cle = 'accueil';
@@ -592,6 +616,7 @@ async function vueAccueilJoueur() {
     tachesDuGn(), api.listTachesFaites(), api.getDiscord().catch(() => null), groupesDuGn(),
   ]);
   const maLogistique = mod('logistique') ? await api.getMaLogistique().catch(() => null) : null;
+  const avancementHtml = await monAvancementHtml(perso, maLogistique);
   const ctx = {
     profil: moi(), perso, nbBg: bgs.length, logistique: !!maLogistique?.rempli_le,
     faites: new Set(faites.filter((f) => f.joueur_id === moi().id).map((f) => f.tache_id)),
@@ -608,6 +633,7 @@ async function vueAccueilJoueur() {
     </section>
     ${mod('retours') && gnTermine(ev) ? `<div class="encart encart-ok">Le jeu est passé : merci ! Donnez votre avis à l'orga en quelques minutes. <a class="bouton bouton-petit" href="#retour">Mon retour sur le jeu</a></div>` : ''}
     ${moi().droit_image || !mod('droit_image') ? '' : '<div class="encart encart-attention">Droit à l\'image : dites à l\'orga ce qu\'elle peut faire des photos où vous apparaissez. <a class="bouton bouton-petit" href="#inscription">Choisir</a></div>'}
+    ${avancementHtml}
     <p>Vos ORGA référents : ${nomsReferents(refs)}</p>
     ${carteDiscordHtml(discord)}
     <section class="carte"${mod('taches') ? '' : ' hidden'}>
@@ -627,14 +653,116 @@ async function vueAccueilJoueur() {
     </section>
     <section>
       <h2>Communications des ORGA</h2>
-      ${listeAnnoncesHtml(annonces, false, groupes)}
+      ${listeAnnoncesHtml(annonces, false, groupes, dejaVu('accueil'))}
     </section>`;
+  marquerVu('accueil');
   vue.querySelectorAll('[data-tache]').forEach((c) => {
     c.onchange = () => action(c, async () => {
       await api.cocherTache(c.dataset.tache, moi().id, c.checked);
       await vueAccueilJoueur();
     }, c.checked ? 'Bravo, une tâche de moins !' : 'Tâche décochée.');
   });
+}
+
+// Encart « Mon avancement » (lot X) : où en est mon inscription, étape par étape
+async function monAvancementHtml(perso, maLogistique) {
+  const p = moi();
+  if (gnCourant?.statut === 'archive') return '';
+  const joueur = p.role === 'joueur';
+  const [charte, acceptations, paiement, demandes, recus] = await Promise.all([
+    mod('securite') ? api.getCharte().catch(() => null) : null,
+    mod('securite') ? api.mesAcceptationsCharte().catch(() => []) : [],
+    outils.etatMonPaiement().catch(() => null),
+    mod('envois') && !p.liste_attente ? api.listDocumentsDemandes().catch(() => []) : [],
+    mod('envois') && !p.liste_attente ? api.listDocumentsRecus().catch(() => []) : [],
+  ]);
+  // [libellé, fait ?, lien, précision quand ce n'est pas fait]
+  const etapes = [
+    ['Profil complet', profilComplet(p), '#profil', 'contacts et contact d\'urgence'],
+    ['Inscription validée par l\'orga', !!p.inscription_valide_le, '#inscription', p.liste_attente ? 'vous êtes en liste d\'attente' : 'en attente de l\'orga'],
+  ];
+  if (!p.liste_attente) {
+    if (charte) etapes.push(['Charte du GN acceptée', acceptations.some((a) => a.version === charte.version), '#securite', acceptations.length ? 'nouvelle version à relire' : 'à lire et accepter']);
+    if (mod('droit_image')) etapes.push(['Droit à l\'image', !!p.droit_image, '#inscription', 'votre réponse est attendue']);
+    if (joueur) etapes.push(['Fiche de personnage envoyée', !!perso && perso.statut !== 'brouillon', '#personnage', perso ? 'brouillon pas encore envoyé' : 'pas encore commencée']);
+    if (joueur && perso && perso.statut !== 'brouillon') etapes.push(['Fiche validée par l\'orga', perso.statut === 'valide', '#personnage', 'en cours de relecture']);
+    if (paiement && paiement.etat !== 'inconnu') etapes.push(['Paiement', paiement.etat === 'paye', '#inscription', paiement.libelle.toLowerCase()]);
+    if (mod('logistique')) etapes.push(['« Venir au GN » rempli', !!maLogistique?.rempli_le, '#logistique', 'repas, couchage, arrivée…']);
+    const attendus = demandes.filter((d) => d.obligatoire && concerneDoc(d, p, gnCourant));
+    if (attendus.length) {
+      const manque = documentsManquants(demandes, recus, p, gnCourant).length;
+      etapes.push(['Documents envoyés', !manque, '#envois', `${manque} sur ${attendus.length} à envoyer`]);
+    }
+  }
+  const faits = etapes.filter(([, ok]) => ok).length;
+  const tout = faits === etapes.length;
+  const pc = Math.round((faits / etapes.length) * 100);
+  return `<section class="carte mon-avancement">
+      <h2>Mon avancement ${tout ? '<span class="badge badge-valide">Tout est prêt ✔</span>' : `<small class="aide">${faits} / ${etapes.length}</small>`}</h2>
+      <span class="jauge-barre" aria-hidden="true"><span style="width:${pc}%"></span></span>
+      <ol class="etapes-avancement">${etapes.map(([libelle, ok, lien, detail]) => `<li class="${ok ? 'fait' : ''}">
+        <span class="coche" aria-hidden="true">${ok ? '✔' : '○'}</span>
+        ${ok ? esc(libelle) : `<a href="${lien}">${esc(libelle)}</a> <small class="aide">${esc(detail)}</small>`}
+      </li>`).join('')}</ol>
+    </section>`;
+}
+
+// Carte « Votre GN est-il prêt ? » (lot X, ORGA+) : ce qu'il reste à préparer avant d'ouvrir les inscriptions
+async function carteGnPretHtml(ev, suivi) {
+  if (!estMjPlus() || gnCourant?.statut === 'archive') return '';
+  const [taches, competences, equipe, faq, logReglages] = await Promise.all([
+    mod('taches') ? api.listTaches().catch(() => []) : [],
+    mod('competences') ? api.listCompetences().catch(() => []) : [],
+    mod('equipe') ? api.listEquipe().catch(() => []) : [],
+    mod('faq') ? api.listFaq().catch(() => []) : [],
+    mod('logistique') ? api.getLogistiqueReglages().catch(() => ({})) : {},
+  ]);
+  // [libellé, fait ?, lien]
+  const points = [
+    ['Dates du jeu', !!ev.date_debut, '#evenement'],
+    ['Lieu', !!ev.lieu, '#evenement'],
+    ['Présentation du jeu', !!(ev.presentation || '').trim(), '#evenement'],
+    ['Nombre de places', ev.places_max != null, '#evenement'],
+    ['Prix ou lien de billetterie', !!(ev.prix_joueur || ev.billetterie_url), '#evenement'],
+    ['Bannière ou logo', !!(ev.banniere_url || ev.logo_url), '#evenement'],
+    ['Modèle de fiche de perso adapté', Array.isArray(ev.champs_fiche), '#fiches'],
+    mod('competences') && ['Compétences créées', competences.length > 0, '#competences'],
+    mod('equipe') && ['Équipe orga présentée', equipe.length > 0, '#equipe'],
+    mod('securite') && ['Charte publiée', !!suivi.charte, '#charte'],
+    mod('faq') && ['FAQ remplie', faq.length > 0, '#faq'],
+    mod('taches') && ['Tâches des joueurs', taches.length > 0, '#taches'],
+    mod('logistique') && ['« Venir au GN » réglé (adresse, accueil)', !!(logReglages.adresse || logReglages.accueil), '#logistique/reglages'],
+  ].filter(Boolean);
+  const restent = points.filter(([, ok]) => !ok);
+  const publie = gnCourant?.statut === 'publie';
+  const cleMasque = `forge.gnpret.${gnCourant.id}`;
+  if (!restent.length && publie) return '';
+  const replie = !restent.length || localStorage.getItem(cleMasque) === '1';
+  return `<details class="carte gn-pret"${replie ? '' : ' open'} data-gn-pret="${esc(cleMasque)}">
+      <summary><h2>Votre GN est-il prêt ? <small class="aide">${points.length - restent.length} / ${points.length}</small></h2></summary>
+      ${publie ? '' : '<p class="encart encart-attention">Le GN est encore en brouillon : il n\'apparaît pas sur ForgeRôle. Une fois prêt, demandez à l\'Admin ForgeRôle de le publier (ou publiez-le depuis « Ma vitrine » si votre association en a le droit).</p>'}
+      <ul class="etapes-avancement">${points.map(([libelle, ok, lien]) => `<li class="${ok ? 'fait' : ''}">
+        <span class="coche" aria-hidden="true">${ok ? '✔' : '○'}</span>
+        ${ok ? esc(libelle) : `<a href="${lien}">${esc(libelle)}</a>`}
+      </li>`).join('')}</ul>
+      <p class="aide">Seuls les ORGA+ voient cette liste. Rien n'est obligatoire : c'est un pense-bête. Les modules désactivés n'y figurent pas.</p>
+    </details>`;
+}
+
+// Pastilles du menu (lot X) : BG arrivés depuis la dernière visite, documents à envoyer ou à vérifier
+async function compterNouveautes(cle) {
+  nbBgNouveaux = 0;
+  nbDocumentsAFaire = 0;
+  nbDocumentsAVerifier = 0;
+  const joueur = !estMj() && !moi().liste_attente;
+  const [bgs, demandes, recus] = await Promise.all([
+    joueur && moi().role === 'joueur' && mod('bg') && cle !== 'bg' ? api.listBg(moi().id).catch(() => []) : [],
+    mod('envois') && (joueur || aDroit('inscriptions')) ? api.listDocumentsDemandes().catch(() => []) : [],
+    mod('envois') && (joueur || aDroit('inscriptions')) ? api.listDocumentsRecus().catch(() => []) : [],
+  ]);
+  nbBgNouveaux = bgs.filter((b) => estNouveau(dateBgVisible(b), 'bg')).length;
+  if (joueur) nbDocumentsAFaire = documentsManquants(demandes, recus, moi(), gnCourant).length;
+  else if (estMj()) nbDocumentsAVerifier = recus.filter((r) => r.statut === 'recu').length;
 }
 
 // Lien vers le Discord du GN (réglé par l'ORGA+ dans « Infos du GN »)
@@ -658,15 +786,20 @@ function brancherSuppressions(zone, selecteur, { trouver, question, supprimer, r
   });
 }
 
-function listeAnnoncesHtml(annonces, supprimable, groupes = []) {
+function listeAnnoncesHtml(annonces, supprimable, groupes = [], nouvelleDepuis = null) {
   if (!annonces.length) return '<p class="vide">Aucune communication pour l\'instant.</p>';
-  return annonces.map((a) => `
-    <article class="annonce">
-      <header><h3>${esc(a.titre)}</h3><time>${esc(fmtDateCourte(a.created_at))}</time></header>
+  const maintenant = new Date().toISOString();
+  return annonces.map((a) => {
+    const quand = a.publie_le || a.created_at;
+    const programmee = quand > maintenant;
+    return `
+    <article class="annonce${programmee ? ' annonce-programmee' : ''}">
+      <header><h3>${esc(a.titre)} ${nouvelleDepuis && quand > nouvelleDepuis ? badgeNouveau : ''}${programmee ? `<span class="badge badge-attente">Programmée : ${esc(fmtDateHeure(quand))}${a.email_cible ? ' · avec e-mail' : ''}</span>` : ''}</h3><time>${esc(fmtDateCourte(quand))}</time></header>
       ${cibleHtml(a, groupes)}
       <div class="texte">${texteEnParagraphes(a.contenu)}</div>
-      ${supprimable ? `<button type="button" class="lien lien-danger" data-suppr="${esc(a.id)}">Supprimer</button>` : ''}
-    </article>`).join('');
+      ${supprimable ? `<button type="button" class="lien lien-danger" data-suppr="${esc(a.id)}">${programmee ? 'Annuler' : 'Supprimer'}</button>` : ''}
+    </article>`;
+  }).join('');
 }
 
 async function vueProfil() {
@@ -980,14 +1113,17 @@ async function vuePersonnage() {
 
 async function vueBg() {
   const bgs = await api.listBg(moi().id);
+  const nouveau = (b) => estNouveau(dateBgVisible(b), 'bg');
   vue.innerHTML = `
     <h1>Mon BG</h1>
     <p class="aide">Le BG (background) de votre personnage, rédigé par les ORGA.</p>
     ${bgs.length ? `<ul class="liste-fichiers">${bgs.map((b, i) => `
-      <li><div><strong>${esc(b.nom)}</strong><p>Ajouté le ${esc(fmtDateCourte(b.created_at))}</p></div>
+      <li><div><strong>${esc(b.nom)}</strong> ${nouveau(b) ? badgeNouveau : ''}<p>Ajouté le ${esc(fmtDateCourte(b.created_at))}</p></div>
       ${boutonsFichierHtml(i, b.nom)}</li>`).join('')}</ul>`
     : '<p class="vide">Votre BG n\'est pas encore disponible. Les ORGA le déposeront ici.</p>'}`;
   brancherBoutonsFichier(vue, bgs, api.bgUrl);
+  marquerVu('bg');
+  if (nbBgNouveaux) { nbBgNouveaux = 0; dessinerMenu('bg'); }
 }
 
 
@@ -1099,6 +1235,13 @@ async function vueTableauDeBord() {
   const [{ joueurs, pnjs, budget, suivi }, ev, nbJ, nbP, retours] = await Promise.all([chargerTout(), api.getEvent(),
     api.nbJoueurs(gnCourant.id, 'joueur'), pnjActif ? api.nbJoueurs(gnCourant.id, 'pnj') : 0,
     mod('retours') && estMjPlus() ? api.listRetours().catch(() => null) : null]);
+  const peutRelancer = aDroit('annonces') || aDroit('inscriptions');
+  const avecEnvois = mod('envois') && aDroit('inscriptions');
+  const [relances, demandesDocs, recusDocs] = await Promise.all([
+    peutRelancer ? api.dernieresRelances().catch(() => []) : [],
+    avecEnvois ? api.listDocumentsDemandes().catch(() => []) : [],
+    avecEnvois ? api.listDocumentsRecus().catch(() => []) : [],
+  ]);
   const avecPnj = mod('pnj');
   // inscrits ayant une place (joueurs et PNJ) : base des paiements et de la logistique
   const presents = [...joueurs, ...(avecPnj ? pnjs : [])].filter((j) => !j.liste_attente);
@@ -1113,7 +1256,7 @@ async function vueTableauDeBord() {
   const envoyee = (j) => j.perso && j.perso.statut !== 'brouillon';
   const pasCharte = (j) => j.charte && j.charte.etat !== 'ok';
 
-  // À faire : [liste, libellé, lien vers la liste filtrée]
+  // À faire : [liste, libellé, lien vers la liste filtrée, relance possible (lot X)]
   const aFaire = [
     perso && [joueurs.filter((j) => !j.inscription_valide_le && profilComplet(j)), 'inscription(s) de joueur à valider', '#joueurs/inscription'],
     perso && avecPnj && pnjs.length && [pnjs.filter((j) => !j.inscription_valide_le && profilComplet(j)), 'inscription(s) de PNJ à valider', '#pnjs'],
@@ -1122,21 +1265,32 @@ async function vueTableauDeBord() {
     mod('bg') && [joueurs.filter((j) => j.bgAValider > 0), 'joueur(s) avec un BG à valider', '#joueurs/bg'],
     plus && [joueurs.filter((j) => !j.referents.length), 'joueur(s) sans ORGA référent', '#joueurs/sans-ref'],
     [joueurs.filter((j) => j.perso && j.perso.points > budget), 'dépassement(s) de points', '#joueurs/points'],
-    suivi.charte && [joueurs.filter(pasCharte), `joueur(s) n'ont pas accepté la charte v${suivi.charte.version}`, '#joueurs/charte-manque'],
-    suivi.charte && avecPnj && pnjs.length && [pnjs.filter(pasCharte), `PNJ n'ont pas accepté la charte v${suivi.charte.version}`, '#pnjs/charte-manque'],
-    suivi.droitImage && [joueurs.filter((j) => !j.droit_image), 'joueur(s) sans réponse sur le droit à l\'image', '#joueurs/image-vide'],
-    suivi.droitImage && avecPnj && pnjs.length && [pnjs.filter((j) => !j.droit_image), 'PNJ sans réponse sur le droit à l\'image', '#pnjs/image-vide'],
-    suivi.paiements && [presents.filter((j) => j.paiement && j.paiement.etat !== 'paye'), 'inscrit(s) n\'ont pas tout payé', '#paiements'],
-    suivi.logistique && [presents.filter((j) => !j.logistique), 'inscrit(s) sans infos de logistique (repas, couchage…)', '#joueurs/manque-logistique'],
+    suivi.charte && [joueurs.filter(pasCharte), `joueur(s) n'ont pas accepté la charte v${suivi.charte.version}`, '#joueurs/charte-manque', 'charte'],
+    suivi.charte && avecPnj && pnjs.length && [pnjs.filter(pasCharte), `PNJ n'ont pas accepté la charte v${suivi.charte.version}`, '#pnjs/charte-manque', 'charte'],
+    suivi.droitImage && [joueurs.filter((j) => !j.droit_image), 'joueur(s) sans réponse sur le droit à l\'image', '#joueurs/image-vide', 'image'],
+    suivi.droitImage && avecPnj && pnjs.length && [pnjs.filter((j) => !j.droit_image), 'PNJ sans réponse sur le droit à l\'image', '#pnjs/image-vide', 'image'],
+    suivi.paiements && [presents.filter((j) => j.paiement && j.paiement.etat !== 'paye'), 'inscrit(s) n\'ont pas tout payé', '#paiements', 'paiement'],
+    suivi.logistique && [presents.filter((j) => !j.logistique), 'inscrit(s) sans infos de logistique (repas, couchage…)', '#joueurs/manque-logistique', 'logistique'],
+    perso && [joueurs.filter((j) => !profilComplet(j)), 'joueur(s) au profil incomplet', '#joueurs/manque-profil', 'profil'],
+    [joueurs.filter((j) => !j.liste_attente && !envoyee(j)), 'joueur(s) n\'ont pas encore envoyé leur fiche', '#joueurs/manque-fiche-envoyee', 'fiche'],
+    avecEnvois && demandesDocs.some((d) => d.obligatoire) && [presents.filter((j) => documentsManquants(demandesDocs, recusDocs, j, gnCourant).length), 'inscrit(s) n\'ont pas envoyé tous leurs documents', '#documents-recus', 'documents'],
+    avecEnvois && [presents.filter((j) => recusDocs.some((r) => r.user_id === j.id && r.statut === 'recu')), 'inscrit(s) avec un document à vérifier', '#documents-recus'],
   ].filter(Boolean);
   const restants = aFaire.filter(([l]) => l.length);
   const faits = aFaire.filter(([l]) => !l.length);
   const aFaireHtml = `<section class="carte">
       <h2>À faire ${restants.length ? '' : '<span class="badge badge-valide">Tout est à jour</span>'}</h2>
-      ${restants.length ? `<ul class="a-traiter">${restants.map(([liste, libelle, lien]) => `<li>
+      ${restants.length ? `<ul class="a-traiter">${restants.map(([liste, libelle, lien, quoi], i) => {
+    const derniere = quoi && relances.find((r) => r.quoi === quoi);
+    const bouton = quoi && peutRelancer && liste.some((j) => !j.liste_attente || quoi === 'profil')
+      ? `<span class="a-traiter-relance"><button type="button" class="bouton bouton-petit bouton-secondaire" data-relance="${i}">Relancer par e-mail</button>${derniere ? ` <small class="aide">dernière relance le ${esc(fmtDateHeure(derniere.created_at))} (${derniere.nb} personne${derniere.nb > 1 ? 's' : ''})</small>` : ''}</span>` : '';
+    return `<li>
         <a class="a-traiter-lien" href="${lien}"><strong>${liste.length}</strong> ${esc(libelle)} →</a>
         <small class="aide">${liste.slice(0, 5).map((j) => `<a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a>`).join(', ')}${liste.length > 5 ? ` et ${liste.length - 5} autre(s)` : ''}</small>
-      </li>`).join('')}</ul>` : '<p class="vide">Rien en attente pour l\'instant.</p>'}
+        ${bouton}
+      </li>`;
+  }).join('')}</ul>` : '<p class="vide">Rien en attente pour l\'instant.</p>'}
+      ${peutRelancer && restants.some(([, , , q]) => q) ? '<p class="aide">« Relancer par e-mail » envoie un rappel court avec un lien vers la bonne page, une fois par jour au plus pour chaque sujet. Les comptes de test et les personnes en liste d\'attente ne sont pas relancés (sauf pour le profil).</p>' : ''}
       ${faits.length && restants.length ? `<p class="aide a-traiter-faits">✔ À jour : ${faits.map(([, l]) => esc(l.replace(/^(inscrit|joueur)\(s\) |\(s\)/g, ''))).join(' · ')}</p>` : ''}
     </section>`;
 
@@ -1226,6 +1380,7 @@ async function vueTableauDeBord() {
   vue.innerHTML = `
     <h1>Tableau de bord</h1>
     <p class="aide">${esc(ev.nom || 'Le GN')} · ${esc(datesEvenement(ev))} · ${esc(compteARebours(ev))}${aDroit('tous_joueurs') ? '' : ' · statistiques de vos joueurs'}</p>
+    ${await carteGnPretHtml(ev, suivi)}
     ${jauges}
     <div class="tuiles">
       <a class="tuile tuile-lien" href="#joueurs"><span class="tuile-valeur">${n}</span><span class="tuile-libelle">${aDroit('tous_joueurs') ? 'joueurs inscrits' : 'joueurs suivis'} →</span></a>
@@ -1260,6 +1415,21 @@ async function vueTableauDeBord() {
       </section>` : ''}
     </div>
     ${perso ? '' : '<p class="aide">Les statistiques sur les infos personnelles (profils, âges, régimes) sont réservées aux ORGA+ et aux ORGA chargés des inscriptions.</p>'}`;
+  const pret = vue.querySelector('[data-gn-pret]');
+  if (pret) pret.ontoggle = () => localStorage.setItem(pret.dataset.gnPret, pret.open ? '0' : '1');
+  vue.querySelectorAll('[data-relance]').forEach((b) => {
+    b.onclick = () => {
+      const [liste, libelle, , quoi] = restants[Number(b.dataset.relance)];
+      const ids = liste.filter((j) => !j.liste_attente || quoi === 'profil').map((j) => j.id);
+      if (!ids.length) { toast('Personne à relancer : ils sont tous en liste d\'attente.'); return; }
+      if (!confirm(`Envoyer un rappel par e-mail à ${ids.length} personne(s) (${libelle}) ?\n\nUn seul rappel de ce type par jour.`)) return;
+      action(b, async () => {
+        const nbEnvoyes = await api.relancer(quoi, ids);
+        await vueTableauDeBord();
+        toast(nbEnvoyes ? `Rappel envoyé à ${nbEnvoyes} personne(s).` : 'Aucun e-mail envoyé (adresses de test ou manquantes).');
+      });
+    };
+  });
 }
 
 // Tuiles des modules du GN (paiements, logistique, liens, trombinoscope, retours) sur le tableau de bord
@@ -1824,6 +1994,12 @@ async function vueAnnonces() {
       <div class="champ"><label for="a-titre">Titre</label><input id="a-titre" name="titre" required></div>
       <div class="champ"><label for="a-contenu">Message</label><textarea id="a-contenu" name="contenu" rows="5" required></textarea></div>
       ${champCibleHtml(groupes, 'a')}
+      <div class="grille-2">
+        <div class="champ"><label for="a-quand">Publier</label>
+          <select id="a-quand" name="quand"><option value="">Maintenant</option><option value="plus-tard">Plus tard, à la date choisie</option></select></div>
+        <div class="champ" id="a-date-champ" hidden><label for="a-date">Le</label><input id="a-date" name="publie_le" type="datetime-local">
+          <small class="aide">L'annonce (et son e-mail) partent à cette heure-là, à 15 minutes près. Jusque-là, seuls les orgas la voient.</small></div>
+      </div>
       <div class="champ"><label for="a-mail">Envoyer aussi par e-mail</label>
         <select id="a-mail" name="cible"></select>
         <small class="aide" id="a-mail-nb">Les personnes qui ont refusé les lettres des GN dans leur profil ne reçoivent pas l'e-mail.</small></div>
@@ -1857,14 +2033,34 @@ async function vueAnnonces() {
     majNbMail();
   });
   form.cible.onchange = majNbMail;
+  // lot X : annonce programmée
+  const champDate = document.getElementById('a-date-champ');
+  form.quand.onchange = () => {
+    champDate.hidden = !form.quand.value;
+    form.publie_le.required = !!form.quand.value;
+    if (form.quand.value && !form.publie_le.value) {
+      const demain = new Date(Date.now() + 86400000);
+      demain.setHours(9, 0, 0, 0);
+      form.publie_le.value = new Date(demain - demain.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    }
+    form.querySelector('[type=submit]').textContent = form.quand.value ? 'Programmer' : 'Publier';
+  };
   form.onsubmit = (e) => {
     e.preventDefault();
     const { titre, contenu } = lireFormulaire(form);
+    const plusTard = form.quand.value ? new Date(form.publie_le.value) : null;
+    if (plusTard && (Number.isNaN(plusTard.getTime()) || plusTard <= new Date())) { toast('Choisissez une date et une heure à venir.', 'erreur'); return; }
     const groupesVises = lireCible(form, 'a');
     if (groupesVises && !groupesVises.length) { toast('Cochez au moins un groupe, ou choisissez « Tout le GN ».', 'erreur'); return; }
     const cible = cibleMail();
-    if (cible && !confirm('Publier cette annonce et l\'envoyer aussi par e-mail ? Un e-mail envoyé ne peut pas être rattrapé.')) return;
+    if (cible && !plusTard && !confirm('Publier cette annonce et l\'envoyer aussi par e-mail ? Un e-mail envoyé ne peut pas être rattrapé.')) return;
     action(e.submitter, async () => {
+      if (plusTard) {
+        await api.createAnnonce({ titre, contenu, cible_groupes: groupesVises, publie_le: plusTard.toISOString(), email_cible: cible || null });
+        toast(`Annonce programmée pour le ${fmtDateHeure(plusTard.toISOString())}${cible ? ', avec son e-mail' : ''}.`);
+        await vueAnnonces();
+        return;
+      }
       await api.createAnnonce({ titre, contenu, cible_groupes: groupesVises });
       if (cible) {
         const n = await api.envoyerLettre({ gn: gnCourant.id, cible, sujet: titre, corps: contenu });
@@ -1874,7 +2070,7 @@ async function vueAnnonces() {
     });
   };
   brancherSuppressions(vue, '[data-suppr]', {
-    trouver: (id) => id, question: () => 'Supprimer cette annonce ?',
+    trouver: (id) => id, question: (id) => (annonces.find((a) => a.id === id && (a.publie_le || '') > new Date().toISOString()) ? 'Annuler cette annonce programmée ? Elle ne sera pas publiée.' : 'Supprimer cette annonce ?'),
     supprimer: api.deleteAnnonce, recharger: vueAnnonces, message: 'Annonce supprimée.',
   });
 }

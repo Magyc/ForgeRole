@@ -16,7 +16,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=79">
+  <link rel="stylesheet" href="css/style.css?v=80">
 </head>
 <body class="forge">
   <header class="entete">
@@ -140,7 +140,7 @@
         <p>Votre menu dans un GN commence par Accueil et Mon inscription. Le reste est rangé en blocs repliables : <strong>Mon personnage</strong> (fiche de perso, BG, matériel, groupes), <strong>Préparer le GN</strong> (Venir au GN, envoi de documents, trombinoscope), <strong>Contact et sécurité</strong> (questions aux orgas, sécurité et bien-être) et, une fois le jeu terminé, <em>Mon retour sur le jeu</em>. Le bloc de la page ouverte se déplie seul, et ceux que vous ouvrez restent ouverts. Un bloc n'apparaît que si l'orga a activé au moins une de ses pages. Sur téléphone, le menu se replie derrière un bouton ☰.</p>
         <article class="aide-page" id="p-accueil">
           <h4>Accueil</h4>
-          <p>Le compte à rebours jusqu'au jeu, vos tâches à faire avec leur échéance, les annonces des ORGA et le lien vers le Discord du GN s'il y en a un. Une alerte s'affiche si vous n'avez pas encore accepté la dernière version de la charte ou réglé votre droit à l'image.</p>
+          <p>Le compte à rebours jusqu'au jeu, l'encart <strong>Mon avancement</strong> (profil, inscription validée, charte, droit à l'image, fiche, paiement, « Venir au GN », documents : chaque étape qui manque est un lien vers la bonne page), vos tâches à faire avec leur échéance, les annonces des ORGA et le lien vers le Discord du GN s'il y en a un. Les annonces arrivées depuis votre dernière visite portent un repère <strong>Nouveau</strong>, comme les BG fraîchement disponibles (le menu affiche aussi une pastille). Ces repères sont retenus dans votre navigateur.</p>
         </article>
         <article class="aide-page" id="p-inscription">
           <h4>Mon inscription</h4>
@@ -152,7 +152,7 @@
         </article>
         <article class="aide-page" id="p-bg">
           <h4>Mon BG</h4>
-          <p>Le BG (background) de votre personnage, rédigé par les ORGA. Il apparaît seulement après sa double validation (ORGA référent puis ORGA+). Les documents s'ouvrent dans le site, sans téléchargement.</p>
+          <p>Le BG (background) de votre personnage, rédigé par les ORGA. Il apparaît seulement après sa double validation (ORGA référent puis ORGA+), avec un repère « Nouveau » tant que vous ne l'avez pas vu. Les documents s'ouvrent dans le site, sans téléchargement.</p>
         </article>
         <article class="aide-page" id="p-materiel">
           <h4>Mon personnage → Mon matériel</h4>
@@ -218,6 +218,8 @@
         <article class="aide-page" id="p-accueil-orga">
           <h4>Tableau de bord</h4>
           <p>Le compte à rebours, les jauges de places joueurs et PNJ, l'avancement des joueurs étape par étape (profil, inscription, fiche, BG, tâches), le suivi de la charte et du droit à l'image, et des statistiques (persos, archétypes, régimes alimentaires, âges, mineurs). Cliquez sur une jauge ou une étape pour voir qui n'y est pas encore. Un ORGA sans « voir tous les joueurs » voit les chiffres de ses joueurs.</p>
+          <p>Dans <strong>À faire</strong>, le bouton <strong>Relancer par e-mail</strong> envoie un rappel court, avec un lien vers la bonne page, à toutes les personnes de la ligne (profil incomplet, charte, droit à l'image, fiche pas envoyée, paiement, « Venir au GN », documents). Un seul rappel par sujet et par jour ; la date de la dernière relance est affichée. Réservé aux ORGA+ et aux ORGA chargés des annonces ou des inscriptions. Les personnes en liste d'attente ne sont relancées que pour leur profil.</p>
+          <p>Les ORGA+ voient aussi la carte <strong>Votre GN est-il prêt ?</strong> : un pense-bête de ce qu'il reste à préparer (dates, lieu, présentation, places, prix, bannière, modèle de fiche, et selon les modules : compétences, équipe, charte, FAQ, tâches, « Venir au GN »). Elle se replie, et disparaît quand tout est prêt et le GN publié.</p>
         </article>
         <article class="aide-page" id="p-joueurs">
           <h4>Participants → Joueurs</h4>
@@ -241,7 +243,7 @@
         </article>
         <article class="aide-page" id="p-annonces">
           <h4>Communication → Annonces</h4>
-          <p>Les annonces s'affichent sur l'accueil des joueurs, et peuvent partir par e-mail. Vous pouvez les réserver à certains groupes ou factions. Publier et supprimer : ORGA+ et ORGA chargés des annonces.</p>
+          <p>Les annonces s'affichent sur l'accueil des joueurs, et peuvent partir par e-mail. Vous pouvez les réserver à certains groupes ou factions, et les <strong>programmer</strong> (« Publier : plus tard ») : l'annonce reste invisible des joueurs jusqu'à la date choisie, puis s'affiche et part par e-mail si vous l'avez demandé (à 15 minutes près). Tant qu'elle n'est pas publiée, les orgas la voient marquée « Programmée » et peuvent l'annuler. Publier et supprimer : ORGA+ et ORGA chargés des annonces.</p>
         </article>
         <article class="aide-page" id="p-documents">
           <h4>Communication → Documents publics</h4>
@@ -504,6 +506,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=79"></script>
+  <script type="module" src="js/aide.js?v=80"></script>
 </body>
 </html>

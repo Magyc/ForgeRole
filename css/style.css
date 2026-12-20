@@ -966,3 +966,22 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .mfa-cle { word-break: break-all; user-select: all; }
 .bandeau-mfa { background: var(--attention-clair); color: var(--attention); padding: .6rem 1.5rem; border-bottom: 1px solid var(--bordure); font-weight: 600; }
 .bandeau-mfa a { color: inherit; }
+.badge-nouveau { background: var(--accent); color: var(--accent-texte); margin-left: .3rem; vertical-align: middle; font-size: .7em; }
+.annonce-programmee { opacity: .8; border-left-style: dashed; }
+.annonce h3 .badge { margin-left: .4rem; vertical-align: middle; font-size: .7em; }
+
+/* Lot X : Mon avancement, GN prêt, relances */
+.mon-avancement .jauge-barre { display: block; margin: .2rem 0 .6rem; --c: var(--accent); }
+.etapes-avancement { list-style: none; padding: 0; margin: 0; display: grid; gap: .3rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+.etapes-avancement li { display: flex; gap: .5rem; align-items: baseline; }
+.etapes-avancement li.fait { opacity: .7; }
+.etapes-avancement .coche { width: 1.1rem; flex: none; text-align: center; }
+.etapes-avancement li.fait .coche { color: var(--ok, #3c9a5f); }
+.etapes-avancement small { display: block; }
+details.gn-pret > summary { cursor: pointer; list-style: none; }
+details.gn-pret > summary::-webkit-details-marker { display: none; }
+details.gn-pret > summary h2 { display: inline; }
+details.gn-pret > summary::after { content: ' ▾'; color: var(--texte-doux, #888); }
+details.gn-pret[open] > summary::after { content: ' ▴'; }
+details.gn-pret > summary + * { margin-top: .6rem; }
+.a-traiter-relance { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .3rem; }

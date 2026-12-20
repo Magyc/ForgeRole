@@ -15,6 +15,11 @@ export function fmtDateCourte(d) {
   return new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+export function fmtDateHeure(d) {
+  if (!d) return '';
+  return new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
 export function datesEvenement(ev) {
   if (!ev?.date_debut) return 'Date à venir';
   if (!ev.date_fin || ev.date_fin === ev.date_debut) return 'Le ' + fmtDate(ev.date_debut);

@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=79';
+import { erreurMotDePasse } from './motdepasse.js?v=80';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -1480,13 +1480,32 @@ export function create() {
     // ----- Annonces -----
     async listAnnonces() {
       exigerMembre();
-      return copie(liste('annonces').filter(ciblePourMoi)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const quand = (a) => a.publie_le || a.created_at;
+      const maintenant0 = maintenant();
+      return copie(liste('annonces').filter(ciblePourMoi).filter((a) => niveau() >= 1 || quand(a) <= maintenant0)).sort((a, b) => quand(b).localeCompare(quand(a)));
     },
     async createAnnonce(d) {
       exigerDroit('annonces');
       const db = lireDb();
-      db.annonces.push({ id: id(), gn_id: G(), created_at: maintenant(), ...d, cible_groupes: verifierCible(db, d.cible_groupes) });
+      db.annonces.push({ id: id(), gn_id: G(), created_at: maintenant(), publie_le: maintenant(), ...d, cible_groupes: verifierCible(db, d.cible_groupes) });
       ecrireDb(db);
+    },
+    // Lot X : relances (en démo, rien ne part : on compte seulement)
+    async relancer(quoi, ids) {
+      if (!(aDroit('annonces') || aDroit('inscriptions'))) throw new Error('Réservé aux orgas chargés des annonces ou des inscriptions.');
+      const db = lireDb();
+      db.relances ||= [];
+      const recente = db.relances.find((r) => duGn(r) && r.quoi === quoi && Date.now() - new Date(r.created_at) < 20 * 3600000);
+      if (recente) throw new Error('Une relance de ce type est déjà partie dans les dernières 20 heures : laissez aux joueurs le temps de répondre.');
+      const n = ids.filter((u) => participe(u)).length;
+      db.relances.push({ gn_id: G(), quoi, nb: n, created_at: maintenant() });
+      ecrireDb(db);
+      return n;
+    },
+    async dernieresRelances() {
+      const derniere = {};
+      (lireDb().relances || []).filter(duGn).forEach((r) => { if (!derniere[r.quoi] || r.created_at > derniere[r.quoi].created_at) derniere[r.quoi] = r; });
+      return Object.values(derniere);
     },
     async deleteAnnonce(aid) {
       exigerDroit('annonces');

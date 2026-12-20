@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=79';
-import { VERSION_TEST } from './config.js?v=79';
+import { erreurMotDePasse } from './motdepasse.js?v=80';
+import { VERSION_TEST } from './config.js?v=80';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -545,11 +545,18 @@ export async function create(url, key, { r2 = '' } = {}) {
 
     // ----- Annonces -----
     async listAnnonces() {
-      return check(await sb.from('annonces').select('*').eq('gn_id', G()).order('created_at', { ascending: false }));
+      return check(await sb.from('annonces').select('*').eq('gn_id', G()).order('publie_le', { ascending: false }));
     },
     // d.cible_groupes : null = tout le GN, sinon les groupes visés (lot P)
     async createAnnonce(d) {
       check(await sb.from('annonces').insert({ ...d, gn_id: G() }));
+    },
+    // Lot X : relance par e-mail de ceux à qui il manque quelque chose
+    async relancer(quoi, ids) {
+      return check(await sb.rpc('relancer', { g: G(), quoi, ids }));
+    },
+    async dernieresRelances() {
+      return check(await sb.rpc('dernieres_relances', { g: G() }));
     },
     async deleteAnnonce(id) {
       check(await sb.from('annonces').delete().eq('id', id));

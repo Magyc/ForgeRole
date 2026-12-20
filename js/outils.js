@@ -5,9 +5,9 @@ import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage,
-} from './ui.js?v=79';
-import { creerLogistique } from './logistique.js?v=79';
-import { creerDotations } from './dotations.js?v=79';
+} from './ui.js?v=80';
+import { creerLogistique } from './logistique.js?v=80';
+import { creerDotations } from './dotations.js?v=80';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -440,6 +440,14 @@ export function creerOutils(ctx) {
   }
 
   // Bloc « Paiement » de la page Mon inscription
+  // État de mon paiement (encart « Mon avancement ») : paye, partiel, attente… ou null sans module
+  async function etatMonPaiement() {
+    if (!mod('paiements') || !['joueur', 'pnj'].includes(moi().role)) return null;
+    const p = await api.monPaiement().catch(() => null);
+    const etat = etatPaiement({ ...(p || {}), role: moi().role });
+    return { etat, libelle: ETATS_PAIEMENT[etat][0] };
+  }
+
   async function monPaiementHtml() {
     if (!mod('paiements') || !['joueur', 'pnj'].includes(moi().role)) return '';
     const p = await api.monPaiement().catch(() => null);
@@ -843,7 +851,7 @@ export function creerOutils(ctx) {
 
   return {
     suiviDe, chargerSuivi, badgePaiement, texteLogistique, ETATS_PAIEMENT, euros,
-    imprimerMaFiche, imprimerFiches, vueLiens, mesLiensHtml, vuePaiements, monPaiementHtml, vueLogistique,
+    imprimerMaFiche, imprimerFiches, vueLiens, mesLiensHtml, vuePaiements, monPaiementHtml, etatMonPaiement, vueLogistique,
     vueTrombi, vueMonRetour, vueRetours, vueSouvenir, vueRecherche,
     vueDotations: dotations.vueDotations, monMaterielHtml: dotations.monMaterielHtml, materielCarteHtml: dotations.materielCarteHtml,
   };
