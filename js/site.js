@@ -1,9 +1,9 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=55';
+import { getApi } from './api.js?v=56';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
-} from './ui.js?v=55';
+} from './ui.js?v=56';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -31,6 +31,7 @@ function enBref(ev, nb, nbPnj) {
 
 try {
   const ev = await gnDeLAdresse(api);
+  if (!ev) throw Object.assign(new Error('GN introuvable'), { introuvable: true });
   const nom = ev.nom || 'Notre GN';
   const mods = modulesActifs(ev);
   document.title = `${nom} · ForgeRôle`;
@@ -159,6 +160,14 @@ try {
   // arrivée directe sur une ancre (#equipe…) une fois la page remplie
   if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 } catch (e) {
-  console.error(e);
-  toast('Impossible de charger le site : ' + e.message, 'erreur');
+  if (e.introuvable) {
+    document.title = 'GN introuvable · ForgeRôle';
+    document.getElementById('hero-nom').textContent = 'GN introuvable';
+    document.getElementById('hero-sous-titre').textContent = 'Ce GN n\'existe pas ou n\'est pas encore publié.';
+    document.querySelectorAll('.entete nav a[href^="#"]').forEach((a) => a.remove());
+    document.querySelector('main').innerHTML = '<p><a class="bouton" href="index.html">Voir tous les GN</a> <a class="bouton bouton-secondaire" href="calendrier.html">Calendrier</a></p>';
+  } else {
+    console.error(e);
+    toast('Impossible de charger le site : ' + e.message, 'erreur');
+  }
 }

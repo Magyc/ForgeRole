@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=55';
+import { getApi } from './api.js?v=56';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,10 +8,10 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine,
-} from './ui.js?v=55';
-import { creerOutils } from './outils.js?v=55';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=55';
-import { creerZip } from './zip.js?v=55';
+} from './ui.js?v=56';
+import { creerOutils } from './outils.js?v=56';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=56';
+import { creerZip } from './zip.js?v=56';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -296,7 +296,6 @@ function marquerLectureSeule(formulairesOuverts = false) {
   });
 }
 
-window.addEventListener('hashchange', router);
 
 document.getElementById('deconnexion').onclick = async () => {
   await api.signOut();
@@ -3848,4 +3847,7 @@ function quitterEspaceGn() {
   dessinerEntete();
 }
 dessinerEntete();
+// branché seulement maintenant : un changement d'adresse pendant le chargement ne doit pas lancer le routeur trop tôt
+window.addEventListener('hashchange', router);
+document.documentElement.dataset.espacePret = '1';
 router();

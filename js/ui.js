@@ -413,7 +413,9 @@ export async function gnDeLAdresse(api) {
   const slug = new URLSearchParams(location.search).get('g');
   if (slug) {
     const g = await api.trouverGn(slug);
-    if (g) api.choisirGn(g.id);
+    // adresse inconnue (ou GN pas encore publié) : on ne montre surtout pas un autre GN à la place
+    if (!g) return null;
+    api.choisirGn(g.id);
   }
   const ev = await api.getEvent();
   if (ev.id) {

@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=55';
-import { VERSION_TEST } from './config.js?v=55';
+import { erreurMotDePasse } from './motdepasse.js?v=56';
+import { VERSION_TEST } from './config.js?v=56';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
