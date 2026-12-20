@@ -819,6 +819,7 @@ Deno.serve(async (req) => {
     return await demandeSite(req, JSON.parse(brut || '{}'));
   } catch (e) {
     console.error(e);
-    return json({ error: e instanceof ErreurDiscord ? 'Discord ne répond pas comme prévu. Réessayez dans un instant.' : (e as Error).message || 'Erreur' }, 500);
+    // le détail de Discord (code et message, sans secret) aide à comprendre ce qui bloque
+    return json({ error: e instanceof ErreurDiscord ? `Discord a refusé : ${e.message.replace(/^Discord /, '')}` : (e as Error).message || 'Erreur' }, 500);
   }
 });

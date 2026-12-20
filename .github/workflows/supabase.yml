@@ -107,3 +107,8 @@ jobs:
         run: |
           docker run --rm postgres:17 psql "$DB_URL" -q -c "select id, quoi, essais, left(erreur, 300) as erreur, cree_le from public.discord_file order by id desc limit 15" \
             -c "select id, status_code, left(coalesce(content, error_msg), 200) as reponse, created from net._http_response order by id desc limit 8" || true
+          # journaux récents de la fonction forge-discord (erreurs)
+          debut=$(date -u -d '-90 minutes' +%Y-%m-%dT%H:%M:%SZ)
+          curl -sS -G "https://api.supabase.com/v1/projects/${{ steps.conf.outputs.ref }}/analytics/endpoints/logs.all" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" --data-urlencode "iso_timestamp_start=$debut" \
+            --data-urlencode "sql=select timestamp, event_message from function_logs order by timestamp desc limit 40" | head -c 12000 || true
