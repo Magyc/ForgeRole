@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Aide · ForgeRôle</title>
-  <meta name="description" content="Aide de ForgeRôle : premiers pas, guide par rôle (joueur, PNJ, ORGA, ORGA+, référent bien-être, vitrine, super admin), modules et questions fréquentes.">
+  <meta name="description" content="Aide de ForgeRôle : premiers pas, guide par rôle (joueur, PNJ, ORGA, ORGA+, référent bien-être, vitrine), modules et questions fréquentes.">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=73">
+  <link rel="stylesheet" href="css/style.css?v=74">
 </head>
 <body class="forge">
   <header class="entete">
@@ -39,7 +39,6 @@
       <a href="#guide-orgaplus" data-role="orgaplus">ORGA+</a>
       <a href="#guide-bienetre" data-role="bienetre">Référent bien-être</a>
       <a href="#guide-vitrine" data-role="vitrine">Gérant de vitrine</a>
-      <a href="#guide-sa" data-role="sa">Super admin</a>
     </nav>
 
     <nav class="aide-sommaire carte" aria-label="Sommaire">
@@ -72,7 +71,7 @@
           <li><strong>ORGA+</strong> : responsable du GN. Règle tout le GN, voit tous les joueurs, gère l'équipe.</li>
           <li><strong>Référent bien-être</strong> : nommé par un ORGA+, il lit les signalements confidentiels et peut rédiger la charte.</li>
           <li><strong>Gérant de vitrine</strong> : gère la page d'un partenaire ou d'une association.</li>
-          <li><strong>Super admin</strong> : gère toute la plateforme (création des GN, comptes, demandes, vitrines).</li>
+          <li><strong>Admin ForgeRôle</strong> : l'équipe qui fait tourner la plateforme. Elle ouvre les GN et nomme leurs ORGA+, valide les vitrines, gère les comptes et répond aux demandes et aux suggestions envoyées depuis le site. Elle n'a pas accès aux signalements bien-être.</li>
         </ul>
       </article>
       <article class="aide-bloc">
@@ -96,7 +95,7 @@
         <li><strong>Créez votre compte.</strong> Sur <a href="connexion.html">Se connecter</a>, choisissez « Créer un compte ». Le mot de passe doit faire au moins 10 caractères, avec une minuscule, une majuscule et un chiffre. Confirmez votre adresse avec l'e-mail reçu.</li>
         <li><strong>Complétez votre profil.</strong> Dans <em>Mon profil</em> : nom, date de naissance, téléphone, contact d'urgence, infos santé et régime alimentaire. Ces infos ne sont visibles que de vous et des ORGA+ des GN où vous êtes inscrit (et des ORGA chargés des inscriptions).</li>
         <li><strong>Trouvez votre GN.</strong> Sur l'<a href="index.html#gns">accueil</a> ou le <a href="calendrier.html">calendrier</a>, ouvrez la page du GN : présentation, dates, lieu, tarifs, équipe orga, documents publics, FAQ.</li>
-        <li><strong>Inscrivez-vous.</strong> Bouton « S'inscrire » : choisissez joueur ou PNJ (si le GN recrute des PNJ), entrez le code d'invitation si le GN est sur invitation, lisez et acceptez la charte, et dites ce que l'orga peut faire des photos où vous apparaissez (droit à l'image). Si le GN est complet, vous passez en liste d'attente.</li>
+        <li><strong>Inscrivez-vous.</strong> Bouton « S'inscrire » : choisissez joueur ou PNJ (si le GN recrute des PNJ), entrez le code d'invitation si le GN est sur invitation, lisez et acceptez la charte, et dites ce que l'orga peut faire des photos où vous apparaissez (droit à l'image). Si le GN est complet, vous passez en liste d'attente quand l'orga en a ouvert une ; sinon, les inscriptions sont fermées.</li>
         <li><strong>Attendez la validation.</strong> Un ORGA+ valide votre inscription. Vous recevez un e-mail. Sur liste d'attente, vous ne pouvez pas encore créer de personnage.</li>
         <li><strong>Créez votre personnage.</strong> <em>Ma fiche de perso</em> : nom, concept, description et les champs propres au GN. Si le GN utilise les compétences, choisissez-les dans votre budget de points. Si c'est la suite d'un GN où votre perso a survécu, vous pouvez le reprendre. Enregistrez en brouillon autant que vous voulez, puis <strong>envoyez la fiche aux ORGA</strong>.</li>
         <li><strong>Validation et BG.</strong> Votre fiche est validée par votre ORGA référent puis par un ORGA+ : elle est alors verrouillée. Votre BG (histoire du personnage, écrite par l'orga) apparaît dans <em>Mon BG</em> après sa double validation.</li>
@@ -110,12 +109,12 @@
     <section class="aide-section" id="tuto-orga">
       <h2>Tuto orga : préparer son GN pas à pas</h2>
       <ol class="aide-etapes">
-        <li><strong>Demandez l'ouverture du GN.</strong> Écrivez via le <a href="contact.html?motif=creer_gn">formulaire de contact</a> (motif « Ouvrir un GN »). Le super admin crée le GN en brouillon et vous nomme ORGA+ responsable. Une association autorisée par le super admin peut aussi créer ses GN elle-même depuis sa vitrine.</li>
+        <li><strong>Demandez l'ouverture du GN.</strong> Écrivez via le <a href="contact.html?motif=creer_gn">formulaire de contact</a> (motif « Ouvrir un GN »). L'admin ForgeRôle crée le GN en brouillon et vous nomme ORGA+ responsable. Une association autorisée par l'admin ForgeRôle peut aussi créer ses GN elle-même depuis sa vitrine.</li>
         <li><strong>Remplissez les infos du GN.</strong> <em>Réglages du GN → Infos du GN</em> : présentation et dates, inscriptions et tarifs (places joueurs et PNJ, prix, lien de billetterie, inscription directe ou sur code d'invitation, âge minimum), page publique, apparence (couleur, ambiance, logo, bannière) et <strong>modules</strong>.</li>
         <li><strong>Constituez l'équipe.</strong> <em>Réglages du GN → Équipe orga</em> : nommez des ORGA parmi les inscrits et cochez les responsabilités que vous leur confiez. Présentez l'équipe sur la page publique.</li>
         <li><strong>Préparez le contenu.</strong> <em>Modèles de fiches</em> (champs de la fiche perso, fiche PNJ, questionnaire de retour), <em>Compétences</em> (budget de points, archétypes, compétences et prérequis), <em>Documents publics</em> (règles, guide du joueur), <em>FAQ</em>, <em>Charte et référents</em>.</li>
         <li><strong>Planifiez les tâches des joueurs.</strong> <em>Communication → Tâches des joueurs</em> : profil complet, fiche envoyée, BG reçu, « Venir au GN » rempli… avec une échéance.</li>
-        <li><strong>Ouvrez les inscriptions.</strong> Le super admin publie le GN (ou l'association si elle en a le droit). Partagez le lien de la page, le code d'invitation, ou importez votre liste de joueurs (<em>Participants → Importer des joueurs</em>).</li>
+        <li><strong>Ouvrez les inscriptions.</strong> L'admin ForgeRôle publie le GN (ou l'association si elle en a le droit). Partagez le lien de la page, le code d'invitation, ou importez votre liste de joueurs (<em>Participants → Importer des joueurs</em>).</li>
         <li><strong>Suivez l'avancement.</strong> Le <em>Tableau de bord</em> montre les jauges de places, l'avancement des joueurs, la charte et le droit à l'image. Cliquez sur une jauge pour voir qui est en retard. Validez les inscriptions, les fiches, écrivez et déposez les BG.</li>
         <li><strong>Communiquez.</strong> Annonces (par e-mail si vous le voulez, pour tout le GN ou certains groupes), réponses aux questions des joueurs, FAQ.</li>
         <li><strong>Organisez la logistique.</strong> Selon vos modules : logistique (accueil, cuisine, couchage, covoiturage, bénévoles), paiements, dotations de matériel, groupes et factions, liens entre persos, trombinoscope.</li>
@@ -170,7 +169,7 @@
         </article>
         <article class="aide-page" id="p-securite">
           <h4>Sécurité et bien-être</h4>
-          <p>La charte du GN (et la version que vous avez acceptée), les référents bien-être, et un formulaire de <strong>signalement confidentiel</strong> : un malaise, un comportement qui vous a gêné, une inquiétude pour quelqu'un, avant, pendant ou après le jeu. Seuls les référents bien-être le lisent (les ORGA+ s'il n'y a pas de référent, jamais le super admin). Vous pouvez rester anonyme, mais on ne pourra pas vous répondre. Les e-mails ne contiennent jamais le contenu du message. En cas de danger immédiat, appelez le 112.</p>
+          <p>La charte du GN (et la version que vous avez acceptée), les référents bien-être, et un formulaire de <strong>signalement confidentiel</strong> : un malaise, un comportement qui vous a gêné, une inquiétude pour quelqu'un, avant, pendant ou après le jeu. Seuls les référents bien-être le lisent (les ORGA+ s'il n'y a pas de référent, jamais l'admin ForgeRôle). Vous pouvez rester anonyme, mais on ne pourra pas vous répondre. Les e-mails ne contiennent jamais le contenu du message. En cas de danger immédiat, appelez le 112.</p>
         </article>
         <article class="aide-page" id="p-retour">
           <h4>Mon retour sur le jeu</h4>
@@ -274,10 +273,10 @@
       <!-- ---------- ORGA+ ---------- -->
       <div class="aide-guide" id="guide-orgaplus" data-guide="orgaplus">
         <h3>Guide de l'ORGA+</h3>
-        <p>L'ORGA+ a tout ce que fait l'ORGA (voir <a href="#guide-orga">le guide de l'ORGA</a>), voit tous les joueurs et leurs infos personnelles, et règle le GN. Seul le super admin nomme les ORGA+.</p>
+        <p>L'ORGA+ a tout ce que fait l'ORGA (voir <a href="#guide-orga">le guide de l'ORGA</a>), voit tous les joueurs et leurs infos personnelles, et règle le GN. Seul l'admin ForgeRôle nomme les ORGA+.</p>
         <article class="aide-page" id="p-evenement">
           <h4>Réglages du GN → Infos du GN</h4>
-          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu), <strong>Page publique</strong>, <strong>Apparence et modules</strong> (couleur d'accent, ambiance, logo, bannière, et les <a href="#modules">modules</a> à activer), <strong>ORGA et responsabilités</strong>. Vous pouvez aussi désactiver le GN (le super admin peut le réactiver).</p>
+          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu), <strong>Page publique</strong>, <strong>Apparence et modules</strong> (couleur d'accent, ambiance, logo, bannière, et les <a href="#modules">modules</a> à activer), <strong>ORGA et responsabilités</strong>. Vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
         </article>
         <article class="aide-page" id="p-attente">
           <h4>Participants → Liste d'attente</h4>
@@ -317,7 +316,7 @@
         </article>
         <article class="aide-page" id="p-journal">
           <h4>Réglages du GN → Journal</h4>
-          <p>Ce que les ORGA, les ORGA+ et le super admin ont fait dans le GN, du plus récent au plus ancien (500 dernières actions). Rempli automatiquement, il ne peut pas être modifié.</p>
+          <p>Ce que les ORGA, les ORGA+ et l'admin ForgeRôle ont fait dans le GN, du plus récent au plus ancien (500 dernières actions). Rempli automatiquement, il ne peut pas être modifié.</p>
         </article>
         <article class="aide-page" id="p-cloture">
           <h4>Fin du GN → Clôture</h4>
@@ -339,7 +338,7 @@
         <p>Un ORGA+ vous nomme référent bien-être d'un GN (vous pouvez être joueur, PNJ ou orga par ailleurs). Votre nom est affiché sur la page publique du GN et sur la page « Sécurité et bien-être » des inscrits. Deux pages s'ajoutent à votre menu.</p>
         <article class="aide-page" id="p-bienetre">
           <h4>Signalements reçus</h4>
-          <p>Les signalements confidentiels envoyés par les participants, avant, pendant ou après le jeu, avec un compteur des nouveaux. Vous seuls les lisez (et les ORGA+ seulement si le GN n'a aucun référent ; jamais le super admin). Un référent nommé lit aussi les signalements déjà reçus. Répondez dans le fil : la personne est prévenue par e-mail, sans le contenu. Un signalement anonyme ne peut pas recevoir de réponse : notez ce qui a été fait pour les autres référents. Les signalements sont effacés un an après la fin du GN.</p>
+          <p>Les signalements confidentiels envoyés par les participants, avant, pendant ou après le jeu, avec un compteur des nouveaux. Vous seuls les lisez (et les ORGA+ seulement si le GN n'a aucun référent ; jamais l'admin ForgeRôle). Un référent nommé lit aussi les signalements déjà reçus. Répondez dans le fil : la personne est prévenue par e-mail, sans le contenu. Un signalement anonyme ne peut pas recevoir de réponse : notez ce qui a été fait pour les autres référents. Les signalements sont effacés un an après la fin du GN.</p>
         </article>
         <article class="aide-page" id="p-charte-bienetre">
           <h4>Rédiger la charte</h4>
@@ -350,52 +349,14 @@
       <!-- ---------- Gérant de vitrine ---------- -->
       <div class="aide-guide" id="guide-vitrine" data-guide="vitrine">
         <h3>Guide du gérant de vitrine (partenaire ou association)</h3>
-        <p>Les <a href="partenaires.html">partenaires</a> (artisans, costumiers, lieux, boutiques, affiliés) et les associations ont chacun une page, leur <strong>vitrine</strong>. Pour en avoir une, écrivez via le <a href="contact.html?motif=partenariat">formulaire de contact</a> (motif « Partenariat ») : le super admin crée la vitrine et vous en nomme gérant. Le menu « Ma vitrine » apparaît alors dans votre espace ForgeRôle.</p>
+        <p>Les <a href="partenaires.html">partenaires</a> (artisans, costumiers, lieux, boutiques, affiliés) et les associations ont chacun une page, leur <strong>vitrine</strong>. Pour en avoir une, écrivez via le <a href="contact.html?motif=partenariat">formulaire de contact</a> (motif « Partenariat ») : l'admin ForgeRôle crée la vitrine et vous en nomme gérant. Le menu « Ma vitrine » apparaît alors dans votre espace ForgeRôle.</p>
         <article class="aide-page" id="p-ma-vitrine">
           <h4>Ma vitrine</h4>
-          <p>Modifiez votre page : nom, catégorie, ville, site web, accroche, description, logo, bannière, couleur, et des blocs de contenu libres. Les partenaires ont une section <strong>Événements</strong> (salons, marchés, ateliers…). Enregistrez en brouillon, voyez l'aperçu, puis <strong>soumettez</strong> : rien n'est publié avant la validation du super admin. Vous êtes prévenu par e-mail de sa décision ; en cas de refus, vous lisez son motif, corrigez et soumettez à nouveau.</p>
+          <p>Modifiez votre page : nom, catégorie, ville, site web, accroche, description, logo, bannière, couleur, et des blocs de contenu libres. Les partenaires ont une section <strong>Événements</strong> (salons, marchés, ateliers…). Enregistrez en brouillon, voyez l'aperçu, puis <strong>soumettez</strong> : rien n'est publié avant la validation de l'admin ForgeRôle. Vous êtes prévenu par e-mail de sa décision ; en cas de refus, vous lisez son motif, corrigez et soumettez à nouveau.</p>
         </article>
         <article class="aide-page" id="p-vitrine-asso">
           <h4>Pour une association</h4>
-          <p>La page de l'association affiche ses GN passés et à venir. Si le super admin vous en donne le droit, vous créez vous-même les GN de l'association depuis votre vitrine et les publiez quand ils sont prêts (brouillon ou publié). Vous en êtes alors ORGA+ responsable.</p>
-        </article>
-      </div>
-
-      <!-- ---------- Super admin ---------- -->
-      <div class="aide-guide" id="guide-sa" data-guide="sa">
-        <h3>Guide du super admin</h3>
-        <p>Le super admin gère la plateforme depuis l'espace ForgeRôle, blocs <strong>Administration</strong> et <strong>Vitrine</strong>. Il n'a pas accès aux signalements bien-être.</p>
-        <article class="aide-page" id="p-tableau">
-          <h4>Administration → Tableau de bord</h4>
-          <p>Les principales métriques du site : comptes, GN et inscriptions, échanges (demandes et questions), prochains GN, stockage des fichiers et e-mails envoyés.</p>
-        </article>
-        <article class="aide-page" id="p-gns">
-          <h4>Administration → GN</h4>
-          <p>Créer un GN (nom, adresse de sa page, dates, lieu, places, statut, association organisatrice), en reprenant si besoin les règles d'un autre GN (budget, archétypes, compétences et tâches, sans les joueurs), et nommer son <strong>ORGA+ responsable</strong>. Publier un GN ou le repasser en brouillon, gérer son équipe orga, le réactiver s'il a été désactivé, le supprimer définitivement (en retapant votre mot de passe). « Créer la suite » prépare l'opus suivant d'un GN terminé : les joueurs pourront reprendre leur perso vivant, et l'âge avance du nombre d'années écoulées en jeu (ce réglage « suite de » est réservé au super admin).</p>
-        </article>
-        <article class="aide-page" id="p-comptes">
-          <h4>Administration → Comptes</h4>
-          <p>Tous les comptes, avec recherche, filtres et tri : leurs GN et rôles, la dernière connexion, la suppression prévue des comptes inactifs. Envoyer un lien de mot de passe, nommer un super admin, supprimer un compte. Le tableau « Qui peut faire quoi ? » résume les droits de chaque rôle. Les comptes sans connexion depuis 2 ans sont relancés à J-30 et J-7 puis supprimés (sauf super admin ou inscrit à un GN en cours ou à venir).</p>
-        </article>
-        <article class="aide-page" id="p-demandes">
-          <h4>Administration → Demandes reçues</h4>
-          <p>Les messages du formulaire de contact et des « Mes demandes », y compris les <strong>suggestions d'amélioration</strong>, filtrables par motif et par statut (Nouvelle, En cours, Traitée, Archivée), avec un compteur dans le menu. Répondez dans le fil (le demandeur reçoit un e-mail avec un lien pour répondre sur le site), ajoutez des notes internes. Une demande « Ouvrir un GN » se transforme en GN brouillon en un clic ; une demande de partenariat en vitrine.</p>
-        </article>
-        <article class="aide-page" id="p-site">
-          <h4>Administration → Réglages du site</h4>
-          <p>Ce qui concerne ForgeRôle dans son ensemble : adresse du site et adresse d'envoi des e-mails, plafond d'e-mails par jour (offre gratuite de Brevo), lien et texte du bouton de dons, Discord de ForgeRôle, informations de l'association éditrice (reprises dans les mentions légales), suivi du stockage des fichiers et des e-mails automatiques.</p>
-        </article>
-        <article class="aide-page" id="p-partenaires">
-          <h4>Vitrine → Partenaires et assos</h4>
-          <p>Créer et modifier les vitrines des partenaires et des associations, leurs encarts (affichés sur les pages publiques jusqu'à une date choisie), leurs gérants, et donner à une association le droit de créer ses GN.</p>
-        </article>
-        <article class="aide-page" id="p-vitrines">
-          <h4>Vitrine → Vitrines à valider</h4>
-          <p>Les modifications soumises par les gérants. Comparez, puis validez (publié tout de suite) ou refusez avec un motif que le gérant lira.</p>
-        </article>
-        <article class="aide-page" id="p-lettres">
-          <h4>Vitrine → Lettre d'infos</h4>
-          <p>Un e-mail aux comptes de ForgeRôle : aux seuls abonnés (case décochée par défaut, consentement exigé), ou à tous les comptes pour une information de service. Les e-mails au-delà du plafond du jour partent le lendemain, après les autres. Pour écrire aux inscrits d'un seul GN, les orgas passent par « Annonces ».</p>
+          <p>La page de l'association affiche ses GN passés et à venir. Si l'admin ForgeRôle vous en donne le droit, vous créez vous-même les GN de l'association depuis votre vitrine et les publiez quand ils sont prêts (brouillon ou publié). Vous en êtes alors ORGA+ responsable.</p>
         </article>
       </div>
     </section>
@@ -438,13 +399,13 @@
 
       <h3>Compte et connexion</h3>
       <details class="aide-faq" data-roles="joueur pnj orga orgaplus"><summary>J'ai oublié mon mot de passe.</summary>
-        <p>Sur la page <a href="connexion.html">Se connecter</a>, utilisez « Mot de passe oublié ? » : vous recevez un lien par e-mail pour en choisir un nouveau. Le super admin peut aussi vous en envoyer un.</p></details>
+        <p>Sur la page <a href="connexion.html">Se connecter</a>, utilisez « Mot de passe oublié ? » : vous recevez un lien par e-mail pour en choisir un nouveau. L'admin ForgeRôle peut aussi vous en envoyer un.</p></details>
       <details class="aide-faq"><summary>Je ne reçois pas l'e-mail de confirmation.</summary>
         <p>Regardez dans les indésirables, et vérifiez l'adresse saisie. Les e-mails partent dans la journée ; un jour très chargé, certains attendent le lendemain. Si rien n'arrive, <a href="contact.html?motif=technique">signalez-le</a>.</p></details>
       <details class="aide-faq"><summary>Pourquoi mon mot de passe est-il refusé ?</summary>
         <p>Il faut au moins 10 caractères, avec au moins une minuscule, une majuscule et un chiffre. Un indicateur vous guide pendant la saisie.</p></details>
       <details class="aide-faq"><summary>Comment supprimer mon compte ?</summary>
-        <p>Dans <em>Mon profil</em>, en bas : « Supprimer mon compte », avec confirmation. C'est impossible si vous êtes le seul ORGA+ d'un GN en cours : demandez d'abord au super admin de nommer un autre ORGA+.</p></details>
+        <p>Dans <em>Mon profil</em>, en bas : « Supprimer mon compte », avec confirmation. C'est impossible si vous êtes le seul ORGA+ d'un GN en cours : demandez d'abord à l'admin ForgeRôle de nommer un autre ORGA+.</p></details>
       <details class="aide-faq"><summary>Combien de temps mes données sont-elles gardées ?</summary>
         <p>Les infos santé, régime alimentaire et contacts d'urgence sont effacées 3 mois après la fin de votre dernier GN. Un compte sans connexion depuis 2 ans est supprimé, après deux e-mails de rappel (30 jours et 7 jours avant). Le détail est dans <em>Mon profil</em> et dans la <a href="confidentialite.html">politique de confidentialité</a>.</p></details>
       <details class="aide-faq"><summary>Qui voit mes infos personnelles ?</summary>
@@ -454,7 +415,7 @@
       <details class="aide-faq"><summary>Le GN demande un code d'invitation : où le trouver ?</summary>
         <p>Ce GN se fait sur invitation : demandez le code à son orga. Si l'orga vous a envoyé un lien personnel par e-mail, ouvrez-le simplement : il remplace le code et garde votre place.</p></details>
       <details class="aide-faq"><summary>Le GN est complet : que se passe-t-il ?</summary>
-        <p>Si le GN a une liste d'attente, vous y êtes placé par ordre d'arrivée, et un ORGA+ vous donnera une place si elle se libère. En attendant, vous ne pouvez pas créer de personnage. Sans liste d'attente, le bouton affiche « Complet ».</p></details>
+        <p>Si l'orga a activé la liste d'attente (elle est désactivée par défaut), vous y êtes placé par ordre d'arrivée, et un ORGA+ vous donnera une place si elle se libère. En attendant, vous ne pouvez pas créer de personnage. Sans liste d'attente, le bouton affiche « Complet ».</p></details>
       <details class="aide-faq"><summary>Pourquoi mon inscription est-elle refusée pour mon âge ?</summary>
         <p>Certains GN ont un âge minimum, calculé au premier jour du jeu. Vérifiez votre date de naissance dans <em>Mon profil</em>.</p></details>
       <details class="aide-faq"><summary>La charte a changé : dois-je l'accepter à nouveau ?</summary>
@@ -484,7 +445,7 @@
       <details class="aide-faq"><summary>Une photo publiée ne respecte pas mon droit à l'image.</summary>
         <p>Signalez-la sur la page souvenir du GN : elle est masquée tout de suite, et l'orga vous répond par e-mail. Vous pouvez changer votre choix de droit à l'image à tout moment dans <em>Mon inscription</em>.</p></details>
       <details class="aide-faq"><summary>Qui lit mes signalements bien-être ?</summary>
-        <p>Les seuls référents bien-être du GN (ou ses ORGA+ s'il n'y a pas de référent). Jamais le super admin de ForgeRôle. Les e-mails ne contiennent pas le contenu, et vous pouvez rester anonyme.</p></details>
+        <p>Les seuls référents bien-être du GN (ou ses ORGA+ s'il n'y a pas de référent). Jamais l'admin ForgeRôle. Les e-mails ne contiennent pas le contenu, et vous pouvez rester anonyme.</p></details>
       <details class="aide-faq"><summary>Je ne peux plus modifier « Venir au GN ».</summary>
         <p>La date limite fixée par l'orga est passée : le formulaire est verrouillé. Écrivez à l'orga via « Questions aux orgas ».</p></details>
       <details class="aide-faq"><summary>Mon GN est terminé : où retrouver mes infos ?</summary>
@@ -492,9 +453,9 @@
 
       <h3>Pour les orgas</h3>
       <details class="aide-faq"><summary>Comment ouvrir mon GN sur ForgeRôle ?</summary>
-        <p>Passez par le <a href="contact.html?motif=creer_gn">formulaire de contact</a>, motif « Ouvrir un GN ». Le super admin crée le GN et vous nomme ORGA+. Une association autorisée peut créer ses GN elle-même depuis sa vitrine.</p></details>
+        <p>Passez par le <a href="contact.html?motif=creer_gn">formulaire de contact</a>, motif « Ouvrir un GN ». L'admin ForgeRôle crée le GN et vous nomme ORGA+. Une association autorisée peut créer ses GN elle-même depuis sa vitrine.</p></details>
       <details class="aide-faq"><summary>Différence entre ORGA et ORGA+ ?</summary>
-        <p>L'ORGA+ règle tout le GN, voit tous les joueurs et leurs infos personnelles, gère l'équipe. L'ORGA suit ses joueurs (dont il est référent), valide fiches et BG, dépose des documents ; l'ORGA+ peut lui confier d'autres responsabilités dans <em>Équipe orga</em>. Seul le super admin nomme les ORGA+.</p></details>
+        <p>L'ORGA+ règle tout le GN, voit tous les joueurs et leurs infos personnelles, gère l'équipe. L'ORGA suit ses joueurs (dont il est référent), valide fiches et BG, dépose des documents ; l'ORGA+ peut lui confier d'autres responsabilités dans <em>Équipe orga</em>. Seul l'admin ForgeRôle nomme les ORGA+.</p></details>
       <details class="aide-faq"><summary>Comment ajouter un ORGA à mon équipe ?</summary>
         <p>La personne s'inscrit d'abord au GN (comme joueur ou PNJ), puis un ORGA+ la nomme ORGA dans <em>Réglages du GN → Équipe orga</em>.</p></details>
       <details class="aide-faq"><summary>Comment envoyer une info à une partie des joueurs seulement ?</summary>
@@ -504,15 +465,15 @@
       <details class="aide-faq"><summary>Quelle taille pour les fichiers ?</summary>
         <p>50 Mo au plus par fichier, 200 envois par personne et par jour. Les PDF, Word, textes et images se lisent dans le site, sans téléchargement.</p></details>
       <details class="aide-faq"><summary>Peut-on supprimer un GN ?</summary>
-        <p>Un ORGA+ peut le désactiver (réversible par le super admin). La suppression définitive est réservée au super admin, qui doit retaper son mot de passe.</p></details>
+        <p>Un ORGA+ peut le désactiver (réversible par l'admin ForgeRôle). La suppression définitive est réservée à l'admin ForgeRôle, qui doit retaper son mot de passe.</p></details>
       <details class="aide-faq"><summary>Que faire avant de clôturer le GN ?</summary>
         <p>Fixez le statut final des persos (il conditionne leur reprise dans une suite) et téléchargez l'export complet. Après la clôture, le GN est en lecture seule pour tous sauf les ORGA+.</p></details>
 
       <h3>Partenaires et associations</h3>
       <details class="aide-faq"><summary>Comment avoir une vitrine sur ForgeRôle ?</summary>
-        <p>Écrivez via le <a href="contact.html?motif=partenariat">formulaire de contact</a>, motif « Partenariat ». Le super admin crée votre vitrine et vous en nomme gérant.</p></details>
+        <p>Écrivez via le <a href="contact.html?motif=partenariat">formulaire de contact</a>, motif « Partenariat ». L'admin ForgeRôle crée votre vitrine et vous en nomme gérant.</p></details>
       <details class="aide-faq"><summary>Pourquoi ma modification n'est-elle pas en ligne ?</summary>
-        <p>Chaque modification de vitrine est validée par le super admin avant publication. Vous êtes prévenu par e-mail de sa décision.</p></details>
+        <p>Chaque modification de vitrine est validée par l'admin ForgeRôle avant publication. Vous êtes prévenu par e-mail de sa décision.</p></details>
     </section>
 
     <!-- ================================================================== -->
@@ -525,6 +486,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=73"></script>
+  <script type="module" src="js/aide.js?v=74"></script>
 </body>
 </html>

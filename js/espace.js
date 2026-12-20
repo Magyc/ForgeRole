@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=73';
+import { getApi } from './api.js?v=74';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=73';
-import { creerOutils } from './outils.js?v=73';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=73';
-import { creerZip } from './zip.js?v=73';
-import { creerSecurite } from './securite.js?v=73';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=73';
-import { creerInscriptions } from './inscriptions.js?v=73';
+} from './ui.js?v=74';
+import { creerOutils } from './outils.js?v=74';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=74';
+import { creerZip } from './zip.js?v=74';
+import { creerSecurite } from './securite.js?v=74';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=74';
+import { creerInscriptions } from './inscriptions.js?v=74';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -314,7 +314,7 @@ function dessinerMenu(courante) {
 
 // Guide de l'aide qui correspond à ce que je fais sur la page ouverte
 function roleAide(cle) {
-  if (!gnCourant) return estSuperAdmin() ? 'sa' : cle === 'ma-vitrine' ? 'vitrine' : 'joueur';
+  if (!gnCourant) return cle === 'ma-vitrine' ? 'vitrine' : 'joueur';
   if (estMjPlus()) return 'orgaplus';
   if (estMj()) return 'orga';
   if ((cle === 'bienetre' || cle === 'charte') && traiteBienetre) return 'bienetre';
