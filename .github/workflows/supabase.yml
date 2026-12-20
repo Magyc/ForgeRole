@@ -101,3 +101,9 @@ jobs:
           if [ "$code" != 200 ]; then echo "::error::Discord a refusé les commandes ($code) : $(head -c 300 reponse.json)"; exit 1; fi
           echo "Commandes Discord à jour."
           echo "::notice::Adresse à mettre dans « Interactions Endpoint URL » de l'application Discord : ${{ steps.conf.outputs.url }}/functions/v1/forge-discord"
+
+      - name: Diagnostic du bot Discord (version de test uniquement)
+        if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'
+        run: |
+          docker run --rm postgres:17 psql "$DB_URL" -q -c "select id, quoi, essais, left(erreur, 300) as erreur, cree_le from public.discord_file order by id desc limit 15" \
+            -c "select id, status_code, left(coalesce(content, error_msg), 200) as reponse, created from net._http_response order by id desc limit 8" || true
