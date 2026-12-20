@@ -258,3 +258,61 @@ begin
     (valmont, 'Préparer l''arbre généalogique', 'Mettez-vous d''accord entre héritiers sur qui est le cousin de qui.', 'manuelle', current_date + 40, 10, array[famille]);
 end;
 $$;
+
+-- 9. Lot T : « Venir au GN » activé dans Les Ombres de Valmont, ajouté une seule fois :
+--    infos pratiques, repas, couchages avec capacité, et les réponses de quelques inscrits
+--    (arrivées étalées, covoiturages, bénévoles au montage et au rangement, une place attribuée).
+do $$
+declare
+  v uuid := (select id from public.gns where slug = 'ombres-de-valmont');
+  d date;
+  f date;
+  qui text[][] := array[
+    -- e-mail, jour d'arrivée (décalage depuis le début), heure, couchage, covoit, ville, places, aide avant, aide après
+    array['ines.bernard', '-1', '15:00', 'Dortoir du manoir', 'propose', 'Nantes', '3', 'oui', 'non'],
+    array['hugo.petit', '0', '18:30', 'Dortoir du manoir', 'cherche', 'Nantes', '', 'non', 'oui'],
+    array['nathan.richard', '0', '19:00', 'Tente (j''apporte la mienne)', 'cherche', 'Rennes', '', 'non', 'non'],
+    array['chloe.moreau', '0', '20:00', 'Chambre (4 places)', '', '', '', 'oui', 'oui'],
+    array['theo.simon', '1', '09:00', 'Je dors ailleurs', 'cherche', 'Angers', '', 'non', 'non'],
+    array['sarah.michel', '-1', '10:00', 'Chambre (4 places)', 'propose', 'Rennes', '2', 'oui', 'non']];
+  i int;
+  u uuid;
+begin
+  if v is null or exists (select 1 from public.logistique_reglages where gn_id = v) then
+    return;
+  end if;
+  select date_debut, date_fin into d, f from public.gns where id = v;
+  update public.gns set
+    modules = coalesce(modules, '{}'::jsonb) || '{"logistique": true}'::jsonb,
+    repas = array['Vendredi soir', 'Samedi matin', 'Samedi midi', 'Samedi soir', 'Dimanche matin', 'Dimanche midi'],
+    couchages = array['Dortoir du manoir', 'Chambre (4 places)', 'Tente (j''apporte la mienne)', 'Je dors ailleurs']
+  where id = v;
+  insert into public.logistique_reglages (gn_id, reglages) values (v, jsonb_build_object(
+    'adresse', 'Manoir de Valmont, 12 route des Ombres, 49000 Angers (fictif)',
+    'accueil', 'Vendredi de 17 h à 21 h, samedi de 8 h 30 à 9 h 30.',
+    'acces', 'Parking dans la cour. Gare d''Angers à 15 km : navette le vendredi à 18 h sur demande.',
+    'a_apporter', E'Duvet et oreiller\nLampe frontale\nCostume et accessoires\nGourde',
+    'date_limite', to_char(d - 14, 'YYYY-MM-DD'),
+    'verrou', false,
+    'capacites', jsonb_build_object('Dortoir du manoir', 12, 'Chambre (4 places)', 4),
+    'montage', 'Jeudi après-midi et vendredi matin : décors, éclairage, cuisine.',
+    'rangement', 'Dimanche de 14 h à 17 h.'));
+  for i in 1 .. array_length(qui, 1) loop
+    select p.user_id into u from public.participations p join auth.users a on a.id = p.user_id
+      where p.gn_id = v and not p.liste_attente and a.email = qui[i][1] || '@forgerole-test.invalid';
+    if u is not null then
+      insert into public.logistique (gn_id, user_id, arrivee_jour, arrivee_heure, depart_jour, depart_heure, repas, couchage,
+                                     covoit, covoit_ville, covoit_places, covoit_contact, covoit_visible, aide_avant, aide_apres, aide_note,
+                                     place, rempli_le)
+      values (v, u, d + qui[i][2]::int, qui[i][3]::time, f, case when qui[i][9] = 'oui' then '17:00'::time else '15:00'::time end,
+              case when qui[i][2]::int > 0 then array['Samedi midi', 'Samedi soir', 'Dimanche matin', 'Dimanche midi']
+                   else array['Vendredi soir', 'Samedi matin', 'Samedi midi', 'Samedi soir', 'Dimanche matin', 'Dimanche midi'] end,
+              qui[i][4], nullif(qui[i][5], ''), nullif(qui[i][6], ''), nullif(qui[i][7], '')::int,
+              case when qui[i][5] <> '' then 'Discord : voir mon profil' end, qui[i][5] <> '',
+              qui[i][8] = 'oui', qui[i][9] = 'oui', case when qui[i][8] = 'oui' or qui[i][9] = 'oui' then 'Bricolage, je peux venir dès jeudi.' end,
+              case when qui[i][1] = 'ines.bernard' then 'Dortoir, lit 3' end, now())
+      on conflict (gn_id, user_id) do nothing;
+    end if;
+  end loop;
+end;
+$$;

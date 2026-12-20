@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=67';
-import { VERSION_TEST } from './config.js?v=67';
+import { erreurMotDePasse } from './motdepasse.js?v=68';
+import { VERSION_TEST } from './config.js?v=68';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -122,6 +122,10 @@ function stockageR2(sb, urlPublique) {
     }),
   };
 }
+
+// Champs de « Venir au GN » que chacun remplit pour lui-même
+const CHAMPS_LOGISTIQUE = ['arrivee', 'depart', 'arrivee_jour', 'arrivee_heure', 'depart_jour', 'depart_heure', 'repas', 'couchage', 'covoit', 'covoit_ville',
+  'covoit_places', 'covoit_contact', 'covoit_visible', 'aide_avant', 'aide_apres', 'aide_note', 'remarques'];
 
 export async function create(url, key, { r2 = '' } = {}) {
   const { createClient } = await import('./vendor/supabase.mjs');
@@ -1050,8 +1054,22 @@ export async function create(url, key, { r2 = '' } = {}) {
       return check(await sb.from('logistique').select('*').eq('gn_id', G()).eq('user_id', await uid()).maybeSingle());
     },
     async saveMaLogistique(d) {
-      const champs = choisir(d, ['arrivee', 'depart', 'repas', 'couchage', 'covoit', 'covoit_ville', 'covoit_places', 'covoit_contact', 'covoit_visible', 'remarques']);
+      const champs = choisir(d, CHAMPS_LOGISTIQUE);
       check(await sb.from('logistique').upsert({ ...champs, gn_id: G(), user_id: await uid(), updated_at: new Date().toISOString() }, { onConflict: 'gn_id,user_id' }));
+    },
+    // Orgas : place attribuée et pointage à l'accueil
+    async saveLogistiqueDe(userId, d) {
+      const champs = choisir(d, ['place', 'arrive_le']);
+      check(await sb.from('logistique').upsert({ ...champs, gn_id: G(), user_id: userId }, { onConflict: 'gn_id,user_id' }));
+    },
+    async getLogistiqueReglages() {
+      return check(await sb.from('logistique_reglages').select('reglages').eq('gn_id', G()).maybeSingle())?.reglages || {};
+    },
+    async saveLogistiqueReglages(reglages) {
+      check(await sb.from('logistique_reglages').upsert({ gn_id: G(), reglages, updated_at: new Date().toISOString() }, { onConflict: 'gn_id' }));
+    },
+    async comptesCouchages() {
+      return check(await sb.rpc('logistique_comptes', { g: G() }));
     },
     async listLogistique() {
       return check(await sb.rpc('logistique_gn', { g: G() }));

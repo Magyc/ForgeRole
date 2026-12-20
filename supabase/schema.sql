@@ -969,7 +969,7 @@ create table if not exists public.taches (
   titre text not null,
   description text,
   verification text not null default 'manuelle'
-    check (verification in ('manuelle', 'profil_complet', 'inscription_validee', 'fiche_envoyee', 'fiche_validee', 'bg_recu')),
+    check (verification in ('manuelle', 'profil_complet', 'inscription_validee', 'fiche_envoyee', 'fiche_validee', 'bg_recu', 'logistique_remplie')),
   echeance date,
   ordre int not null default 0,
   created_at timestamptz not null default now()
@@ -2922,15 +2922,106 @@ create policy "logistique: modification" on public.logistique for update using (
   with check ((user_id = auth.uid() and public.is_membre(gn_id)) or (public.is_staff(gn_id) and public.participe(gn_id, user_id)));
 create policy "logistique: suppression" on public.logistique for delete using (user_id = auth.uid() or public.is_mjplus(gn_id));
 
--- Tableau logistique de tous les inscrits (orgas). Le régime n'est donné qu'aux orgas chargés des inscriptions.
+-- =====================================================================
+--  Lot T : « Venir au GN » plus utile pour les orgas
+-- =====================================================================
+-- Réglages de la page « Venir au GN » (ORGA+), lisibles des seuls inscrits (pas publics comme gns) :
+--   questions   : { arrivee, repas, couchage, covoit, aide } (absent = question posée)
+--   adresse, acces, accueil (horaires), a_apporter : infos pratiques montrées aux inscrits
+--   date_limite : AAAA-MM-JJ ; verrou : true = plus de modification par les inscrits après cette date
+--   capacites   : { "<couchage>": nombre de places }
+--   montage, rangement : quand et quoi, montré à ceux qui proposent leur aide
+create table if not exists public.logistique_reglages (
+  gn_id uuid primary key references public.gns(id) on delete cascade,
+  reglages jsonb not null default '{}',
+  updated_at timestamptz not null default now()
+);
+alter table public.logistique_reglages enable row level security;
+drop policy if exists "logistique_reglages: lecture" on public.logistique_reglages;
+drop policy if exists "logistique_reglages: gestion" on public.logistique_reglages;
+create policy "logistique_reglages: lecture" on public.logistique_reglages for select using (public.is_membre(gn_id) or public.is_staff(gn_id));
+create policy "logistique_reglages: gestion" on public.logistique_reglages for all using (public.is_mjplus(gn_id)) with check (public.is_mjplus(gn_id));
+drop trigger if exists lecture_seule on public.logistique_reglages;
+create trigger lecture_seule before insert or update or delete on public.logistique_reglages for each row execute function public.bloquer_si_clos();
+
+-- rempli_le : date à laquelle la personne a rempli elle-même ses infos (un pointage par l'orga ne compte pas)
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'logistique' and column_name = 'rempli_le') then
+    alter table public.logistique add column rempli_le timestamptz;
+    update public.logistique set rempli_le = updated_at;
+  end if;
+end $$;
+alter table public.logistique
+  add column if not exists arrivee_jour date,
+  add column if not exists arrivee_heure time,
+  add column if not exists depart_jour date,
+  add column if not exists depart_heure time,
+  -- aide proposée pour le montage (avant) et le rangement (après), avec ce que la personne sait faire
+  add column if not exists aide_avant boolean not null default false,
+  add column if not exists aide_apres boolean not null default false,
+  add column if not exists aide_note text,
+  -- place attribuée par l'orga (« Dortoir 2 », « Tente B »…), montrée à la personne
+  add column if not exists place text,
+  -- pointage à l'accueil, par l'orga
+  add column if not exists arrive_le timestamptz,
+  add column if not exists arrive_par uuid references public.profiles(id) on delete set null;
+
+-- Place et pointage réservés aux orgas ; date limite (si l'ORGA+ a verrouillé) pour les inscrits
+create or replace function public.protege_logistique()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  limite date;
+  verrou boolean;
+begin
+  if pg_trigger_depth() > 1 or auth.uid() is null then
+    return new;
+  end if;
+  if not public.is_staff(new.gn_id) then
+    if tg_op = 'INSERT' then
+      new.place := null; new.arrive_le := null; new.arrive_par := null;
+    else
+      new.place := old.place; new.arrive_le := old.arrive_le; new.arrive_par := old.arrive_par;
+    end if;
+    select nullif(reglages ->> 'date_limite', '')::date, coalesce((reglages ->> 'verrou')::boolean, false)
+      into limite, verrou from public.logistique_reglages where gn_id = new.gn_id;
+    if verrou and limite is not null and current_date > limite then
+      raise exception 'La date limite pour remplir « Venir au GN » est passée : écrivez à l''orga pour tout changement.';
+    end if;
+  elsif tg_op = 'INSERT' or new.arrive_le is distinct from old.arrive_le then
+    new.arrive_par := case when new.arrive_le is null then null else auth.uid() end;
+  end if;
+  if new.user_id = auth.uid() then
+    new.rempli_le := now();
+  elsif tg_op = 'UPDATE' then
+    new.rempli_le := old.rempli_le;
+  else
+    new.rempli_le := null;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists protege_logistique on public.logistique;
+create trigger protege_logistique before insert or update on public.logistique for each row execute function public.protege_logistique();
+
+-- Tableau logistique de tous les inscrits (orgas). Régime et téléphone : seulement pour les orgas chargés des inscriptions.
+drop function if exists public.logistique_gn(uuid);
 create or replace function public.logistique_gn(g uuid)
 returns table (user_id uuid, prenom text, nom text, role text, liste_attente boolean, arrivee text, depart text, repas text[],
-               couchage text, covoit text, covoit_ville text, covoit_places int, covoit_contact text, remarques text, regime text, rempli boolean)
+               couchage text, covoit text, covoit_ville text, covoit_places int, covoit_contact text, remarques text, regime text, rempli boolean,
+               arrivee_jour date, arrivee_heure time, depart_jour date, depart_heure time, aide_avant boolean, aide_apres boolean,
+               aide_note text, place text, arrive_le timestamptz, telephone text)
 language sql stable security definer set search_path = public
 as $$
   select pa.user_id, pr.prenom, pr.nom, pa.role, pa.liste_attente, l.arrivee, l.depart, coalesce(l.repas, '{}'), l.couchage,
          l.covoit, l.covoit_ville, l.covoit_places, l.covoit_contact, l.remarques,
-         case when public.a_droit(g, 'inscriptions') then c.regime end, l.user_id is not null
+         case when public.a_droit(g, 'inscriptions') then c.regime end, l.rempli_le is not null,
+         l.arrivee_jour, l.arrivee_heure, l.depart_jour, l.depart_heure, coalesce(l.aide_avant, false), coalesce(l.aide_apres, false),
+         l.aide_note, l.place, l.arrive_le,
+         case when public.a_droit(g, 'inscriptions') then c.telephone end
   from public.participations pa
   join public.profiles pr on pr.id = pa.user_id
   left join public.logistique l on l.gn_id = pa.gn_id and l.user_id = pa.user_id
@@ -2942,11 +3033,14 @@ revoke execute on function public.logistique_gn(uuid) from public, anon;
 grant execute on function public.logistique_gn(uuid) to authenticated;
 
 -- Annonces de covoiturage visibles des inscrits (seulement celles que leurs auteurs ont rendues visibles)
+drop function if exists public.covoiturages(uuid);
 create or replace function public.covoiturages(g uuid)
-returns table (user_id uuid, prenom text, nom text, covoit text, covoit_ville text, covoit_places int, covoit_contact text, arrivee text)
+returns table (user_id uuid, prenom text, nom text, covoit text, covoit_ville text, covoit_places int, covoit_contact text, arrivee text,
+               arrivee_jour date, arrivee_heure time, depart_jour date, depart_heure time)
 language sql stable security definer set search_path = public
 as $$
-  select l.user_id, pr.prenom, left(coalesce(pr.nom, ''), 1) || '.', l.covoit, l.covoit_ville, l.covoit_places, l.covoit_contact, l.arrivee
+  select l.user_id, pr.prenom, left(coalesce(pr.nom, ''), 1) || '.', l.covoit, l.covoit_ville, l.covoit_places, l.covoit_contact, l.arrivee,
+         l.arrivee_jour, l.arrivee_heure, l.depart_jour, l.depart_heure
   from public.logistique l join public.profiles pr on pr.id = l.user_id
   where l.gn_id = g and l.covoit is not null and l.covoit_visible and public.participe(g, l.user_id)
     and public.module_actif(g, 'logistique') and public.is_membre(g)
@@ -2954,6 +3048,42 @@ as $$
 $$;
 revoke execute on function public.covoiturages(uuid) from public, anon;
 grant execute on function public.covoiturages(uuid) to authenticated;
+
+-- Nombre d'inscrits par couchage (pour afficher les places restantes aux inscrits, sans dire qui)
+create or replace function public.logistique_comptes(g uuid)
+returns table (couchage text, nb int)
+language sql stable security definer set search_path = public
+as $$
+  select l.couchage, count(*)::int
+  from public.logistique l join public.participations pa on pa.gn_id = l.gn_id and pa.user_id = l.user_id and not pa.liste_attente
+  where l.gn_id = g and l.couchage is not null and (public.is_membre(g) or public.is_staff(g))
+  group by l.couchage;
+$$;
+revoke execute on function public.logistique_comptes(uuid) from public, anon;
+grant execute on function public.logistique_comptes(uuid) to authenticated;
+
+-- Tâche automatique « Venir au GN rempli »
+alter table public.taches drop constraint if exists taches_verification_check;
+alter table public.taches add constraint taches_verification_check
+  check (verification in ('manuelle', 'profil_complet', 'inscription_validee', 'fiche_envoyee', 'fiche_validee', 'bg_recu', 'logistique_remplie'));
+create or replace function public.tache_faite(t public.taches, u uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select case t.verification
+    when 'manuelle' then exists (select 1 from public.taches_faites f where f.tache_id = t.id and f.joueur_id = u)
+    when 'profil_complet' then exists (
+      select 1 from public.profiles p join public.coordonnees c on c.id = p.id
+      where p.id = u and coalesce(p.prenom, '') <> '' and coalesce(p.nom, '') <> '' and c.date_naissance is not null
+        and coalesce(c.telephone, '') <> '' and coalesce(c.urgence_nom, '') <> '' and coalesce(c.urgence_telephone, '') <> '')
+    when 'inscription_validee' then exists (select 1 from public.participations pa where pa.gn_id = t.gn_id and pa.user_id = u and pa.inscription_valide_le is not null)
+    when 'fiche_envoyee' then exists (select 1 from public.personnages x where x.gn_id = t.gn_id and x.joueur_id = u and x.statut <> 'brouillon')
+    when 'fiche_validee' then exists (select 1 from public.personnages x where x.gn_id = t.gn_id and x.joueur_id = u and x.statut = 'valide')
+    when 'bg_recu' then exists (select 1 from public.bg_fichiers b where b.gn_id = t.gn_id and b.joueur_id = u and b.valide_referent_le is not null and b.valide_mjplus_le is not null)
+    when 'logistique_remplie' then exists (select 1 from public.logistique l where l.gn_id = t.gn_id and l.user_id = u and l.rempli_le is not null)
+    else false
+  end;
+$$;
 
 -- ---------- Trombinoscope (avec l'accord de chacun) ----------
 create or replace function public.trombinoscope(g uuid)

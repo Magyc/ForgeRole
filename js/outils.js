@@ -5,7 +5,8 @@ import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage,
-} from './ui.js?v=67';
+} from './ui.js?v=68';
+import { creerLogistique } from './logistique.js?v=68';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -43,7 +44,12 @@ export function creerOutils(ctx) {
     ul { margin: 0; padding-left: 16pt; } li { margin: 0 0 4pt; }
     .secret { border: 2px solid #900; padding: 6pt 8pt; margin-top: 12pt; }
     .secret h2 { color: #900; border: 0; margin-top: 0; }
-    .pied { color: #777; font-size: 8pt; margin-top: 14pt; }`;
+    .pied { color: #777; font-size: 8pt; margin-top: 14pt; }
+    table.liste { border-collapse: collapse; width: 100%; margin: 4pt 0 10pt; font-size: 9.5pt; }
+    table.liste th, table.liste td { border: 1px solid #bbb; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+    table.liste th { background: #eee; }
+    table.liste tr { page-break-inside: avoid; }
+    td.coche { width: 16pt; text-align: center; font-size: 12pt; }`;
 
   function ficheImpressionHtml({ perso, joueur, regles, liens = [], secret = null }) {
     const ev = gn();
@@ -442,134 +448,9 @@ export function creerOutils(ctx) {
   }
 
   // ===================================================================
-  //  Logistique : repas, couchage, covoiturage
+  //  Logistique : page « Venir au GN » et vues des orgas (js/logistique.js)
   // ===================================================================
-  const COUCHAGES_DEFAUT = ['Tente (j\'apporte la mienne)', 'Couchage en dur sur place', 'Véhicule aménagé', 'Je dors ailleurs'];
-  const repasDu = (ev) => (Array.isArray(ev?.repas) ? ev.repas : []);
-  const couchagesDu = (ev) => (Array.isArray(ev?.couchages) && ev.couchages.length ? ev.couchages : COUCHAGES_DEFAUT);
-
-  async function vueLogistique(param) {
-    if (estMj() && param !== 'moi') return vueLogistiqueOrga();
-    const [l, covoits] = await Promise.all([api.getMaLogistique(), api.listCovoiturages().catch(() => [])]);
-    const ev = gn();
-    const repas = repasDu(ev);
-    const autres = covoits.filter((c) => c.user_id !== moi().id);
-    vue.innerHTML = `
-      ${estMj() ? '<p><a href="#logistique">← Tableau logistique</a></p>' : ''}
-      <h1>Venir au GN</h1>
-      <p class="aide">Ces infos aident l'orga à prévoir les repas, les couchages et les trajets. Votre régime alimentaire se règle dans votre <a href="#profil">profil</a>.</p>
-      <form id="form-logistique" class="formulaire carte">
-        <div class="formulaire grille">
-          <div class="champ"><label for="lg-arr">Arrivée prévue</label><input id="lg-arr" name="arrivee" value="${esc(l?.arrivee || '')}" placeholder="Vendredi vers 19 h"></div>
-          <div class="champ"><label for="lg-dep">Départ prévu</label><input id="lg-dep" name="depart" value="${esc(l?.depart || '')}" placeholder="Dimanche après le rangement"></div>
-        </div>
-        ${repas.length ? `<fieldset class="champ"><legend>Repas que je prends sur place</legend><div class="cases">${repas.map((r) => `<label class="case"><input type="checkbox" name="repas" value="${esc(r)}"${(l?.repas || []).includes(r) ? ' checked' : ''}> ${esc(r)}</label>`).join('')}</div></fieldset>` : ''}
-        <div class="champ"><label for="lg-couch">Couchage</label><select id="lg-couch" name="couchage"><option value="">—</option>${couchagesDu(ev).map((c) => `<option${c === l?.couchage ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-        <fieldset class="champ"><legend>Covoiturage</legend>
-          <div class="cases">${[['', 'Pas besoin'], ['propose', 'Je propose des places'], ['cherche', 'Je cherche une place']].map(([k, t]) => `<label class="case"><input type="radio" name="covoit" value="${k}"${(l?.covoit || '') === k ? ' checked' : ''}> ${esc(t)}</label>`).join('')}</div>
-          <div class="formulaire grille" id="zone-covoit"${l?.covoit ? '' : ' hidden'}>
-            <div class="champ"><label for="lg-ville">Au départ de</label><input id="lg-ville" name="covoit_ville" value="${esc(l?.covoit_ville || '')}" placeholder="Ville"></div>
-            <div class="champ" id="zone-places"${l?.covoit === 'propose' ? '' : ' hidden'}><label for="lg-places">Places libres</label><input id="lg-places" name="covoit_places" type="number" min="0" max="20" value="${esc(l?.covoit_places ?? '')}"></div>
-            <div class="champ"><label for="lg-contact">Comment vous joindre</label><input id="lg-contact" name="covoit_contact" value="${esc(l?.covoit_contact || '')}" placeholder="Discord, téléphone…"></div>
-            <label class="case pleine"><input type="checkbox" name="covoit_visible"${l?.covoit_visible ? ' checked' : ''}> Montrer mon annonce (prénom, ville, contact) aux autres inscrits du GN</label>
-          </div>
-        </fieldset>
-        <div class="champ"><label for="lg-rem">Autre chose à savoir</label><textarea id="lg-rem" name="remarques" rows="3">${esc(l?.remarques || '')}</textarea></div>
-        <div class="actions"><button class="bouton" type="submit">Enregistrer</button></div>
-      </form>
-      <section class="carte"><h2>Covoiturages proposés et cherchés</h2>
-        ${autres.length ? `<ul class="liste-covoit">${autres.map((c) => `<li><span class="badge ${c.covoit === 'propose' ? 'badge-valide' : 'badge-attente'}">${c.covoit === 'propose' ? `Propose${c.covoit_places ? ` ${c.covoit_places} place(s)` : ''}` : 'Cherche'}</span>
-          <strong>${esc(c.prenom || '')} ${esc(c.nom || '')}</strong> · ${esc(c.covoit_ville || 'ville non précisée')}${c.arrivee ? ` · arrivée ${esc(c.arrivee)}` : ''}${c.covoit_contact ? `<br><small>Contact : ${esc(c.covoit_contact)}</small>` : ''}</li>`).join('')}</ul>`
-    : '<p class="vide">Aucune annonce visible pour l\'instant.</p>'}
-      </section>`;
-    const form = document.getElementById('form-logistique');
-    form.querySelectorAll('[name=covoit]').forEach((r) => {
-      r.onchange = () => {
-        document.getElementById('zone-covoit').hidden = !form.covoit.value;
-        document.getElementById('zone-places').hidden = form.covoit.value !== 'propose';
-      };
-    });
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      const v = (n) => form[n].value.trim() || null;
-      const covoit = form.covoit.value || null;
-      action(e.submitter, async () => {
-        await api.saveMaLogistique({
-          arrivee: v('arrivee'), depart: v('depart'), couchage: v('couchage'), remarques: v('remarques'),
-          repas: [...form.querySelectorAll('[name=repas]:checked')].map((x) => x.value),
-          covoit, covoit_ville: covoit ? v('covoit_ville') : null, covoit_places: covoit === 'propose' && form.covoit_places.value !== '' ? Number(form.covoit_places.value) : null,
-          covoit_contact: covoit ? v('covoit_contact') : null, covoit_visible: !!covoit && form.covoit_visible.checked,
-        });
-        await vueLogistique(param);
-      }, 'Infos enregistrées.');
-    };
-  }
-
-  async function vueLogistiqueOrga() {
-    const liste = (await api.listLogistique()).filter((x) => !x.liste_attente);
-    const ev = gn();
-    const repas = repasDu(ev);
-    const remplis = liste.filter((x) => x.rempli);
-    const voitRegime = liste.some((x) => x.regime != null);
-    const compte = (tab) => Object.entries(tab.reduce((m, k) => { if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
-    const regimes = (gens) => compte(gens.map((x) => (x.regime && !/^aucun/i.test(x.regime) ? x.regime : null)));
-    const propose = remplis.filter((x) => x.covoit === 'propose');
-    const cherche = remplis.filter((x) => x.covoit === 'cherche');
-    const villes = compte([...propose, ...cherche].map((x) => (x.covoit_ville || '').trim() || 'Ville non précisée'));
-    vue.innerHTML = `
-      <h1>Logistique</h1>
-      <p class="aide">${remplis.length} inscrit(s) sur ${liste.length} ont rempli leurs infos (page « Venir au GN »). <a href="#logistique/moi">Remplir les miennes</a></p>
-      <div class="tuiles">
-        ${repas.map((r) => {
-    const gens = remplis.filter((x) => (x.repas || []).includes(r));
-    const reg = regimes(gens);
-    return `<div class="tuile"><strong>${gens.length}</strong><span>${esc(r)}</span>${voitRegime && reg.length ? `<small>${reg.map(([k, n]) => `${n} ${esc(k)}`).join(' · ')}</small>` : ''}</div>`;
-  }).join('') || '<div class="tuile"><span>Aucun repas proposé : ajoutez-en ci-dessous.</span></div>'}
-      </div>
-      <div class="grille-2">
-        <section class="carte"><h2>Couchages</h2><ul>${compte(remplis.map((x) => x.couchage)).map(([k, n]) => `<li><strong>${n}</strong> · ${esc(k)}</li>`).join('') || '<li class="vide">Rien pour l\'instant.</li>'}</ul></section>
-        <section class="carte"><h2>Covoiturage</h2>
-          <p><strong>${propose.reduce((t, x) => t + (x.covoit_places || 0), 0)}</strong> place(s) proposée(s) par ${propose.length} conducteur(s) · <strong>${cherche.length}</strong> personne(s) cherchent une place.</p>
-          <ul>${villes.map(([v, n]) => `<li>${esc(v)} : ${n}</li>`).join('')}</ul></section>
-      </div>
-      ${voitRegime ? '' : '<p class="encart encart-discret">Les régimes alimentaires sont réservés aux ORGA+ et aux ORGA chargés des inscriptions.</p>'}
-      <div class="barre-outils"><button type="button" class="bouton bouton-secondaire" id="export-logistique">Exporter (tableur)</button></div>
-      <div class="tableau-conteneur"><table class="tableau">
-        <thead><tr><th>Nom</th><th>Arrivée</th><th>Départ</th>${repas.length ? '<th>Repas</th>' : ''}<th>Couchage</th><th>Covoiturage</th>${voitRegime ? '<th>Régime</th>' : ''}<th>Remarques</th></tr></thead>
-        <tbody>${liste.map((x) => `<tr${x.rempli ? '' : ' class="ligne-vide"'}>
-          <td>${esc(nomDe(x))} ${badgeRole(x.role)}</td><td>${esc(x.arrivee || '')}</td><td>${esc(x.depart || '')}</td>
-          ${repas.length ? `<td title="${esc((x.repas || []).join(', '))}">${x.rempli ? `${(x.repas || []).length} / ${repas.length}` : ''}</td>` : ''}
-          <td>${esc(x.couchage || '')}</td>
-          <td>${x.covoit ? `${x.covoit === 'propose' ? `Propose ${x.covoit_places ?? '?'} pl.` : 'Cherche'} · ${esc(x.covoit_ville || '')}` : ''}</td>
-          ${voitRegime ? `<td>${esc(x.regime || '')}</td>` : ''}<td>${esc(x.remarques || '')}</td></tr>`).join('')
-  || '<tr><td colspan="8" class="vide">Personne d\'inscrit.</td></tr>'}</tbody></table></div>
-      ${estMjPlus() ? `<form id="form-reglages-logistique" class="formulaire carte">
-        <h2>Réglages (ORGA+)</h2>
-        <div class="formulaire grille">
-          <div class="champ"><label for="lg-repas">Repas proposés</label><textarea id="lg-repas" name="repas" rows="5" placeholder="Vendredi soir&#10;Samedi midi&#10;Samedi soir&#10;Dimanche midi">${esc(repas.join('\n'))}</textarea><small>Un par ligne. Chaque inscrit coche ceux qu'il prend.</small></div>
-          <div class="champ"><label for="lg-couchages">Couchages proposés</label><textarea id="lg-couchages" name="couchages" rows="5">${esc(couchagesDu(ev).join('\n'))}</textarea><small>Un par ligne.</small></div>
-        </div>
-        <div class="actions"><button class="bouton" type="submit">Enregistrer les réglages</button></div>
-      </form>` : ''}`;
-    document.getElementById('export-logistique').onclick = () => telechargerCsv([
-      ['Prénom', 'Nom', 'Rôle', 'Arrivée', 'Départ', ...repas, 'Couchage', 'Covoiturage', 'Ville', 'Places', 'Contact', ...(voitRegime ? ['Régime'] : []), 'Remarques'],
-      ...liste.map((x) => [x.prenom, x.nom, ROLES_GN[x.role] || x.role, x.arrivee, x.depart, ...repas.map((r) => ((x.repas || []).includes(r) ? 'oui' : '')), x.couchage,
-        { propose: 'propose', cherche: 'cherche' }[x.covoit] || '', x.covoit_ville, x.covoit_places ?? '', x.covoit_contact, ...(voitRegime ? [x.regime] : []), x.remarques]),
-    ], `logistique-${ev.slug || 'gn'}.csv`);
-    const f = document.getElementById('form-reglages-logistique');
-    if (f) {
-      f.onsubmit = (e) => {
-        e.preventDefault();
-        const lignes = (t) => [...new Set(t.split('\n').map((x) => x.trim()).filter(Boolean))];
-        action(e.submitter, async () => {
-          const d = { repas: lignes(f.repas.value), couchages: lignes(f.couchages.value) };
-          await api.saveEvent(d);
-          ctx.majGn(d);
-          await vueLogistiqueOrga();
-        }, 'Réglages enregistrés.');
-      };
-    }
-  }
+  const { vueLogistique, texteLogistique } = creerLogistique(ctx, { telechargerCsv, imprimer, nomDe });
 
   // ===================================================================
   //  Trombinoscope
@@ -952,7 +833,6 @@ export function creerOutils(ctx) {
     };
   }
   const badgePaiement = (p) => (p ? `<span class="badge ${ETATS_PAIEMENT[p.etat][1]}" title="${esc(`${euros(p.paye)} payé${p.du != null ? ` sur ${euros(p.du)}` : ''}`)}">${ETATS_PAIEMENT[p.etat][0]}</span>` : '');
-  const texteLogistique = (l) => (l ? [l.arrivee && `arrivée ${l.arrivee}`, l.couchage, l.covoit === 'propose' ? `propose ${l.covoit_places ?? '?'} place(s) de covoit` : l.covoit === 'cherche' ? 'cherche un covoit' : null].filter(Boolean).join(' · ') || 'remplie' : '');
 
   return {
     suiviDe, chargerSuivi, badgePaiement, texteLogistique, ETATS_PAIEMENT, euros,

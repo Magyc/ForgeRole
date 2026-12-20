@@ -1,9 +1,9 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=67';
+import { erreurMotDePasse } from './motdepasse.js?v=68';
 
-const CLE_DB = 'forge-demo-db-v13';
+const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
 const CLE_SESSION = 'gn-demo-session';
 const TAILLE_MAX = 1.5 * 1024 * 1024; // le navigateur a peu de place en démo
@@ -275,6 +275,8 @@ function autresGn(db) {
 }
 
 // Outils des orgas (lot J) : modules activés et données d'exemple sur Chronophages et La Veille
+const jourDecale = (iso, n) => { const d = new Date(`${String(iso).slice(0, 10)}T12:00:00`); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+
 function lotJ(db) {
   db.lotj = true;
   const chrono = db.gns.find((g) => g.id === CHRONO);
@@ -310,7 +312,16 @@ function lotJ(db) {
     gn_id: CHRONO, user_id: u, arrivee: i % 2 ? 'Samedi 9 h' : 'Vendredi 19 h', depart: 'Dimanche 17 h', repas: chrono?.repas.slice(i % 2) || [],
     couchage: ['Tente (j\'apporte la mienne)', 'Couchage en dur sur place', 'Tente (j\'apporte la mienne)', 'Véhicule aménagé', 'Couchage en dur sur place', 'Je dors ailleurs'][i],
     covoit: i < 4 ? (i % 2 ? 'cherche' : 'propose') : null, covoit_ville: i < 4 ? villes[i] : null, covoit_places: i % 2 ? null : 3 - i, covoit_contact: i < 4 ? 'Discord : voir mon profil' : null, covoit_visible: i < 4, remarques: i === 1 ? 'J\'arrive en train à 8 h 40.' : null, updated_at: maintenant(),
+    // lot T : jours et heures précis, aide au montage et au rangement
+    arrivee_jour: chrono?.date_debut ? jourDecale(chrono.date_debut, i === 0 ? -1 : i % 2) : null, arrivee_heure: ['14:00', '09:00', '19:00', '09:30', '18:30', '10:00'][i],
+    depart_jour: chrono?.date_fin ? jourDecale(chrono.date_fin, i === 2 ? 1 : 0) : null, depart_heure: ['17:00', '17:00', '12:00', '18:00', '17:00', '16:00'][i],
+    aide_avant: i === 0 || i === 3, aide_apres: i === 2 || i === 3, aide_note: i === 3 ? 'Bricolage, permis remorque.' : null, rempli_le: maintenant(),
   }));
+  db.logistique_reglages = [{ gn_id: CHRONO, reglages: {
+    adresse: 'Lieu-dit La Brèche, 44000 Nantes (fictif)', accueil: 'Vendredi de 17 h à 21 h, samedi de 8 h 30 à 9 h 30.',
+    acces: 'Parking dans le pré à l\'entrée. Gare la plus proche : Nantes, navette sur demande.', a_apporter: 'Duvet et oreiller\nLampe frontale\nCostume et accessoires\nGourde',
+    capacites: { 'Couchage en dur sur place': 20 }, montage: 'Vendredi à partir de 10 h : décors, tentes, éclairage.', rangement: 'Dimanche de 14 h à 17 h.',
+  } }];
   (db.participations || []).forEach((x) => { if (x.gn_id === CHRONO && joueurs.slice(0, 8).includes(x.user_id)) x.trombi_accord = true; });
   (db.participations || []).forEach((x) => { if (x.gn_id === 'gn-veille' && x.user_id === 'demo-alice') x.trombi_accord = true; });
   // droit à l'image : quelques réponses variées (les autres n'ont pas encore répondu = refus)
@@ -2606,12 +2617,48 @@ export function create() {
     async saveMaLogistique(d) {
       exigerMembre();
       const db = lireDb();
+      const r = (db.logistique_reglages || []).find(duGn)?.reglages || {};
+      if (niveau() < 1 && r.verrou && r.date_limite && new Date().toISOString().slice(0, 10) > r.date_limite) {
+        throw new Error('La date limite pour remplir « Venir au GN » est passée : écrivez à l\'orga pour tout changement.');
+      }
       db.logistique ||= [];
       let l = db.logistique.find((y) => duGn(y) && y.user_id === moi().id);
       if (!l) { l = { gn_id: G(), user_id: moi().id }; db.logistique.push(l); }
-      ['arrivee', 'depart', 'repas', 'couchage', 'covoit', 'covoit_ville', 'covoit_places', 'covoit_contact', 'covoit_visible', 'remarques'].forEach((k) => { if (k in d) l[k] = d[k]; });
+      ['arrivee', 'depart', 'arrivee_jour', 'arrivee_heure', 'depart_jour', 'depart_heure', 'repas', 'couchage', 'covoit', 'covoit_ville', 'covoit_places',
+        'covoit_contact', 'covoit_visible', 'aide_avant', 'aide_apres', 'aide_note', 'remarques'].forEach((k) => { if (k in d) l[k] = d[k]; });
       l.updated_at = maintenant();
+      l.rempli_le = maintenant();
       ecrireDb(db);
+    },
+    async saveLogistiqueDe(userId, d) {
+      exigerMj();
+      if (!participe(userId)) throw new Error('Cette personne ne participe pas à ce GN.');
+      const db = lireDb();
+      db.logistique ||= [];
+      let l = db.logistique.find((y) => duGn(y) && y.user_id === userId);
+      if (!l) { l = { gn_id: G(), user_id: userId, repas: [] }; db.logistique.push(l); }
+      if ('place' in d) l.place = d.place;
+      if ('arrive_le' in d) { l.arrive_le = d.arrive_le; l.arrive_par = d.arrive_le ? moi().id : null; }
+      ecrireDb(db);
+    },
+    async getLogistiqueReglages() {
+      exigerMembre();
+      return copie((lireDb().logistique_reglages || []).find(duGn)?.reglages || {});
+    },
+    async saveLogistiqueReglages(reglages) {
+      exigerMjPlus();
+      const db = lireDb();
+      db.logistique_reglages = (db.logistique_reglages || []).filter((y) => !duGn(y));
+      db.logistique_reglages.push({ gn_id: G(), reglages: copie(reglages) });
+      ecrireDb(db);
+    },
+    async comptesCouchages() {
+      exigerMembre();
+      const db = lireDb();
+      const m = {};
+      (db.logistique || []).filter((l) => duGn(l) && l.couchage && participe(l.user_id) && !participation(db, l.user_id)?.liste_attente)
+        .forEach((l) => { m[l.couchage] = (m[l.couchage] || 0) + 1; });
+      return Object.entries(m).map(([couchage, nb]) => ({ couchage, nb }));
     },
     async listLogistique() {
       exigerMj();
@@ -2620,7 +2667,9 @@ export function create() {
         const pr = db.profiles.find((y) => y.id === x.user_id) || {};
         const l = (db.logistique || []).find((y) => duGn(y) && y.user_id === x.user_id);
         return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, role: x.role, liste_attente: !!x.liste_attente, ...(l || {}), repas: l?.repas || [],
-          regime: aDroit('inscriptions') ? pr.regime || null : null, rempli: !!l };
+          aide_avant: !!l?.aide_avant, aide_apres: !!l?.aide_apres,
+          regime: aDroit('inscriptions') ? pr.regime || null : null, telephone: aDroit('inscriptions') ? pr.telephone || null : null,
+          rempli: !!(l && (l.rempli_le || l.updated_at)) };
       }).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
     },
     async listCovoiturages() {
@@ -2629,7 +2678,8 @@ export function create() {
       if (!moduleActif(db, 'logistique')) return [];
       return (db.logistique || []).filter((l) => duGn(l) && l.covoit && l.covoit_visible && participe(l.user_id)).map((l) => {
         const pr = db.profiles.find((y) => y.id === l.user_id) || {};
-        return { user_id: l.user_id, prenom: pr.prenom, nom: `${(pr.nom || '').slice(0, 1)}.`, covoit: l.covoit, covoit_ville: l.covoit_ville, covoit_places: l.covoit_places, covoit_contact: l.covoit_contact, arrivee: l.arrivee };
+        return { user_id: l.user_id, prenom: pr.prenom, nom: `${(pr.nom || '').slice(0, 1)}.`, covoit: l.covoit, covoit_ville: l.covoit_ville, covoit_places: l.covoit_places,
+          covoit_contact: l.covoit_contact, arrivee: l.arrivee, arrivee_jour: l.arrivee_jour, arrivee_heure: l.arrivee_heure, depart_jour: l.depart_jour, depart_heure: l.depart_heure };
       }).sort((a, b) => (a.covoit_ville || '').localeCompare(b.covoit_ville || ''));
     },
     // Trombinoscope

@@ -873,3 +873,18 @@ span.vitrine-logo { font-size: 3rem; }
 .cases-groupes { margin: .4rem 0 .4rem 1.6rem; }
 .autres-groupes { list-style: none; padding: 0; display: grid; gap: .7rem; }
 .autres-groupes .texte { margin-top: .2rem; font-size: .92rem; }
+
+/* Lot T : « Venir au GN » */
+fieldset.sans-cadre { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.sans-cadre > h2 { margin-top: 0; }
+.cases-colonne { flex-direction: column; gap: .5rem; }
+.liste-infos { list-style: none; padding: 0; margin: 0 0 .5rem; }
+.liste-infos li { padding: .35rem 0; border-bottom: 1px solid var(--bordure); }
+.liste-infos li:last-child { border-bottom: 0; }
+.liste-infos strong { display: inline-block; min-width: 6.5rem; color: var(--texte-doux); font-weight: 600; }
+.infos-pratiques h3 { margin: .8rem 0 .3rem; font-size: 1rem; }
+#lg-contenu .jauge-barre { margin: .2rem 0 .8rem; }
+#lg-contenu input[data-place] { min-width: 8rem; padding: .3rem .5rem; }
+#form-logistique .grille { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+@media (min-width: 700px) { #form-logistique .grille { grid-template-columns: 1fr 1fr; } }
+#form-logistique fieldset.champ { margin-top: 1rem; }

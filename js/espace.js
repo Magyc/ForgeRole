@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=67';
+import { getApi } from './api.js?v=68';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet,
@@ -8,13 +8,13 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=67';
-import { creerOutils } from './outils.js?v=67';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=67';
-import { creerZip } from './zip.js?v=67';
-import { creerSecurite } from './securite.js?v=67';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=67';
-import { creerInscriptions } from './inscriptions.js?v=67';
+} from './ui.js?v=68';
+import { creerOutils } from './outils.js?v=68';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=68';
+import { creerZip } from './zip.js?v=68';
+import { creerSecurite } from './securite.js?v=68';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=68';
+import { creerInscriptions } from './inscriptions.js?v=68';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -408,11 +408,14 @@ const VERIFICATIONS = {
   fiche_envoyee: ['Automatique : fiche envoyée aux ORGA', '#personnage'],
   fiche_validee: ['Automatique : fiche PJ validée', '#personnage'],
   bg_recu: ['Automatique : BG reçu (validé)', '#bg'],
+  logistique_remplie: ['Automatique : « Venir au GN » rempli', '#logistique'],
 };
 
 // Module BG désactivé : les tâches « BG reçu » sont mises de côté (elles reviennent si on le réactive)
-const tachesDuGn = () => api.listTaches().then((l) => (mod('bg') ? l : l.filter((t) => t.verification !== 'bg_recu')));
-const verificationsDuGn = () => Object.entries(VERIFICATIONS).filter(([k]) => k !== 'bg_recu' || mod('bg'));
+// (de même pour « Venir au GN rempli » quand le module logistique est désactivé)
+const verificationActive = (v) => (v !== 'bg_recu' || mod('bg')) && (v !== 'logistique_remplie' || mod('logistique'));
+const tachesDuGn = () => api.listTaches().then((l) => l.filter((t) => verificationActive(t.verification)));
+const verificationsDuGn = () => Object.entries(VERIFICATIONS).filter(([k]) => verificationActive(k));
 
 // ctx : { profil, perso, nbBg, faites (Set des tâches cochées) }
 function tacheFaite(t, ctx) {
@@ -422,6 +425,7 @@ function tacheFaite(t, ctx) {
     case 'fiche_envoyee': return !!ctx.perso && ctx.perso.statut !== 'brouillon';
     case 'fiche_validee': return ctx.perso?.statut === 'valide';
     case 'bg_recu': return ctx.nbBg > 0;
+    case 'logistique_remplie': return !!ctx.logistique;
     default: return ctx.faites.has(t.id);
   }
 }
@@ -444,8 +448,9 @@ async function vueAccueilJoueur() {
     api.getEvent(), api.listAnnonces(), api.getPersonnage(moi().id), api.listBg(moi().id), mesReferents(),
     tachesDuGn(), api.listTachesFaites(), api.getDiscord().catch(() => null), groupesDuGn(),
   ]);
+  const maLogistique = mod('logistique') ? await api.getMaLogistique().catch(() => null) : null;
   const ctx = {
-    profil: moi(), perso, nbBg: bgs.length,
+    profil: moi(), perso, nbBg: bgs.length, logistique: !!maLogistique?.rempli_le,
     faites: new Set(faites.filter((f) => f.joueur_id === moi().id).map((f) => f.tache_id)),
   };
   const liste = taches.map((t) => ({ ...t, fait: tacheFaite(t, ctx) }));
@@ -1195,7 +1200,7 @@ async function vueJoueurs(filtreInitial) {
   const photos = await api.photoUrls(tous).catch(() => ({}));
   // part des tâches faites par chaque joueur (0 à 1)
   joueurs.forEach((j) => {
-    const ctx = { profil: j, perso: j.perso, nbBg: j.nbBgValides, faites: new Set(faites.filter((f) => f.joueur_id === j.id).map((f) => f.tache_id)) };
+    const ctx = { profil: j, perso: j.perso, nbBg: j.nbBgValides, logistique: !!j.logistique, faites: new Set(faites.filter((f) => f.joueur_id === j.id).map((f) => f.tache_id)) };
     const siennes = taches.filter((t) => ciblePour(t, j.id, appartenances));
     j.nbTaches = siennes.length;
     j.tachesFaites = siennes.filter((t) => tacheFaite(t, ctx)).length;
@@ -2127,7 +2132,7 @@ async function vueTaches() {
     tachesDuGn(), api.listTachesFaites(), chargerTout(), groupesDuGn(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
   ]);
   const ctxDe = (j) => ({
-    profil: j, perso: j.perso, nbBg: j.nbBgValides,
+    profil: j, perso: j.perso, nbBg: j.nbBgValides, logistique: !!j.logistique,
     faites: new Set(faites.filter((f) => f.joueur_id === j.id).map((f) => f.tache_id)),
   });
   const ctxs = joueurs.map((j) => [j, ctxDe(j)]);
