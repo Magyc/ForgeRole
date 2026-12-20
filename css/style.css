@@ -765,3 +765,16 @@ span.vitrine-logo { font-size: 3rem; }
 .diff img { max-width: 120px; max-height: 80px; border-radius: 6px; }
 .hero-asso { margin: .4rem 0 0; opacity: .9; }
 .pastille { display: inline-block; width: .9em; height: .9em; border-radius: 50%; vertical-align: middle; border: 1px solid var(--bordure); }
+
+/* Lot N : charte du GN, référents bien-être, signalements */
+.charte-texte h3 { font-size: 1rem; margin: 1rem 0 .3rem; color: var(--accent); }
+.charte-texte h3:first-child { margin-top: .4rem; }
+.charte-texte p { margin: 0 0 .6rem; }
+.charte-inscription details { margin: .3rem 0 .6rem; }
+.charte-inscription .charte-texte { max-height: 40vh; overflow: auto; padding: .4rem .8rem; border: 1px solid var(--bordure); border-radius: var(--rayon); background: var(--fond-champ); }
+.charte-inscription .case { align-items: flex-start; }
+#securite-charte summary, .carte details summary { cursor: pointer; }
+.referents-bienetre { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; }
+.badge-sg-nouveau { background: var(--accent-clair); color: var(--accent); }
+.badge-sg-en_cours { background: var(--attention-clair); color: var(--attention); }
+.badge-sg-traite { background: var(--ok-clair); color: var(--ok); }

@@ -455,6 +455,7 @@ export const MODULES = [
   ['equipe', 'Page équipe', 'Présentation publique de l\'équipe orga.'],
   ['documents', 'Documents publics', 'Règles et documents à lire sur la page du GN.'],
   ['pnj', 'PNJ', 'Inscriptions comme PNJ, page PNJ et fiche PNJ pour les ORGA.'],
+  ['securite', 'Charte et bien-être', 'Charte et règlement à accepter pour s\'inscrire, référents bien-être et signalements confidentiels.'],
   ['attente', 'Liste d\'attente', 'Quand le GN est complet, les nouvelles inscriptions passent en liste d\'attente. Désactivée : un GN complet refuse les inscriptions.'],
   // outils des orgas (lot J) : désactivés tant que l'ORGA+ ne les coche pas
   ['liens', 'Liens entre persos', 'Alliés, rivaux, familles… et carte des relations. Chaque joueur voit les liens connus sur sa fiche.', false],
@@ -523,7 +524,7 @@ export function tarifsHtml(g) {
 // Ouvre une fenêtre de choix ; renvoie { role, code } ou null si la personne annule
 export async function demanderInscription(api, g) {
   const pnj = recrutePnj(g);
-  const [nbJ, nbP] = await Promise.all([api.nbJoueurs(g.id, 'joueur'), pnj ? api.nbJoueurs(g.id, 'pnj') : 0]);
+  const [nbJ, nbP, charte] = await Promise.all([api.nbJoueurs(g.id, 'joueur'), pnj ? api.nbJoueurs(g.id, 'pnj') : 0, modulesActifs(g).securite ? api.getCharte(g.id).catch(() => null) : null]);
   const choix = (role, libelle, places, nb, prix) => `
     <label class="choix-role-inscription"><input type="radio" name="role" value="${role}"${role === 'joueur' ? ' checked' : ''}>
       <span><strong>${libelle}</strong>${prix ? ` · ${esc(prix)}` : ''}<br><small>${esc(textePlaces(places, nb, avecListeAttente(g)) || 'places non limitées')}</small></span></label>`;
@@ -538,6 +539,9 @@ export async function demanderInscription(api, g) {
       : `<p>Inscription comme joueur${g.prix_joueur ? ` · ${esc(g.prix_joueur)}` : ''}. <small class="aide">${esc(textePlaces(g.places_max, nbJ, avecListeAttente(g)))}</small></p>`}
       ${g.inscription_mode === 'invitation' ? `<div class="champ"><label for="ins-code">Code d'invitation <span class="requis">*</span></label>
         <input id="ins-code" name="code" required autocomplete="off"><small>Les inscriptions à ce GN se font sur invitation : demandez le code à l'orga.</small></div>` : ''}
+      ${charte ? `<!-- lot N --><fieldset class="champ charte-inscription"><legend>Charte et règlement du GN <span class="requis">*</span></legend>
+        <details><summary>Lire la charte (version ${charte.version})</summary><div class="charte-texte">${charteHtml(charte)}</div></details>
+        <label class="case"><input type="checkbox" name="charte" value="${charte.version}" required> J'ai lu et j'accepte la charte et le règlement de ce GN.</label></fieldset>` : ''}
       ${g.age_min ? `<p class="aide">Âge minimum : <strong>${g.age_min} ans</strong> le premier jour du jeu (votre date de naissance doit être dans votre profil).</p>` : ''}
       <p class="aide">Un ORGA+ du GN validera votre inscription.</p>
       <div class="actions"><button type="button" class="bouton bouton-secondaire" value="annuler">Annuler</button><button class="bouton" value="ok">Confirmer</button></div>
@@ -552,7 +556,7 @@ export async function demanderInscription(api, g) {
       d.close('ok');
     };
     d.onclose = () => {
-      const r = d.returnValue === 'ok' ? { role: form.role?.value || 'joueur', code: form.code?.value || null } : null;
+      const r = d.returnValue === 'ok' ? { role: form.role?.value || 'joueur', code: form.code?.value || null, charte: form.charte?.checked ? Number(form.charte.value) : null } : null;
       d.remove();
       ok(r);
     };
@@ -790,3 +794,47 @@ export function telechargerIcs(g) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// ---------------------------------------------------------------------
+//  Lot N : charte et règlement du GN (texte réglé par les ORGA+, accepté à l'inscription)
+// ---------------------------------------------------------------------
+export const PARTIES_CHARTE = [
+  ['reglement', 'Règlement du GN'],
+  ['securite', 'Sécurité émotionnelle'],
+  ['mots_securite', 'Mots et gestes de sécurité'],
+  ['consentement', 'Consentement'],
+];
+// Modèle proposé aux ORGA+ tant que leur GN n'a pas de charte : à adapter
+export const MODELE_CHARTE = {
+  reglement: `Respectez le lieu, ses voisins et les consignes des orgas (feux, horaires, zones interdites au jeu).
+
+Les armes de GN sont vérifiées par l'orga avant le jeu. On ne frappe ni à la tête, ni à la gorge, ni aux parties intimes, et on retient ses coups.
+
+Aucune violence réelle, aucun propos ou comportement discriminatoire (sexisme, racisme, homophobie, transphobie, validisme…), en jeu comme hors jeu.
+
+Pas d'alcool ni de drogue pendant le jeu, sauf ce que l'orga prévoit. Une personne qui met les autres en danger peut être exclue du jeu.
+
+En cas de blessure ou de malaise, arrêtez le jeu autour de la personne et prévenez tout de suite un orga.`,
+  securite: `Le jeu peut aborder des thèmes durs. Votre bien-être passe avant le jeu : vous pouvez quitter une scène ou faire une pause à tout moment, sans vous justifier, et personne ne vous le reprochera.
+
+Un espace calme, hors jeu, est disponible pendant tout le GN. Les référents bien-être sont là avant, pendant et après le jeu : vous pouvez leur parler ou leur écrire depuis votre espace, en toute confidentialité.
+
+Faites attention aux autres : si quelqu'un semble mal, sortez du jeu avec lui et proposez votre aide.`,
+  mots_securite: `« Stop » (ou « Stop jeu ») : tout le monde s'arrête immédiatement et sort du jeu, le temps de régler le problème.
+
+« Ralentis » : la scène continue, mais on baisse l'intensité (moins de violence, moins de pression, plus de distance).
+
+Main sur la tête ou bras croisés en X : je suis hors jeu, ne m'intégrez pas à la scène.
+
+Ces mots s'utilisent sans avoir à se justifier, et on les respecte toujours, même au milieu d'une scène importante.`,
+  consentement: `Tout contact physique se fait avec l'accord des personnes concernées : demandez avant, ou mettez-vous d'accord hors jeu.
+
+Les scènes sensibles (séduction, violence, torture, emprisonnement…) ne se jouent qu'avec l'accord clair de chaque personne. Un « non », une hésitation ou un silence veulent dire non.
+
+L'accord peut être retiré à tout moment, même en cours de scène. Ce qui se passe hors jeu reste hors jeu : on ne profite pas du jeu pour régler des comptes ou imposer quelque chose à quelqu'un.`,
+};
+export function charteHtml(c) {
+  return PARTIES_CHARTE.filter(([k]) => c?.[k]).map(([k, titre]) => `<h3>${esc(titre)}</h3>${texteEnParagraphes(c[k])}`).join('');
+}
+export const MOMENTS_SIGNALEMENT = { avant: 'Avant le jeu', pendant: 'Pendant le jeu', apres: 'Après le jeu' };
+export const STATUTS_SIGNALEMENT = { nouveau: 'Nouveau', en_cours: 'En cours', traite: 'Traité' };
