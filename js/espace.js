@@ -7,7 +7,7 @@ import {
   AMBIANCES, MODULES, modulesActifs, appliquerApparence, marqueHtml, estOrgaRole, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
-  GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage,
+  GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
 } from './ui.js?v=63';
 import { creerOutils } from './outils.js?v=63';
 import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=63';
@@ -809,10 +809,16 @@ async function vueEnvois() {
 //  Vues ORGA
 // ---------------------------------------------------------------------
 async function chargerTout() {
-  const [profils, persos, bgs, secrets, regles, referents, orgas, suivi] = await Promise.all([
+  const [profils, persos, bgs, secrets, regles, referents, orgas, suivi, charte, acceptations] = await Promise.all([
     api.listProfiles(), api.listPersonnages(), api.listBg(), api.listSecrets(), chargerReglesCompetences(),
     api.listReferents(), api.listOrganisateurs(), outils.chargerSuivi(),
+    mod('securite') ? api.getCharte().catch(() => null) : null,
+    mod('securite') ? api.acceptationsCharte().catch(() => []) : [],
   ]);
+  // lot R : charte (si le GN en a publié une) et droit à l'image, suivis selon les modules
+  suivi.charte = charte;
+  suivi.droitImage = mod('droit_image');
+  const accepteDe = new Map(acceptations.map((a) => [a.user_id, a]));
   persos.forEach((x) => {
     x.archetype = nomArchetype(regles.archetypes, x.archetype_id);
     x.points = totalPoints(x, regles.comps);
@@ -844,11 +850,51 @@ async function chargerTout() {
       estPnj: p.role === 'pnj',
       // paiement, logistique, liens, trombinoscope (selon les modules activés)
       ...outils.suiviDe(p.id, p.role, suivi),
+      ...(charte ? { charte: etatCharteDe(accepteDe.get(p.id), charte) } : {}),
     };
   });
   // les PNJ sont rangés à part : les fiches, jauges et statistiques concernent les joueurs
   return { profils, joueurs: joueurs.filter((j) => !j.estPnj), pnjs: joueurs.filter((j) => j.estPnj), budget: regles.budget, suivi };
 }
+
+// Où en est un inscrit avec la charte en cours : 'ok' (dernière version acceptée), 'ancienne' (une version précédente) ou 'non'
+function etatCharteDe(a, charte) {
+  const etat = !a?.version ? 'non' : a.version === charte.version ? 'ok' : 'ancienne';
+  return { etat, version: a?.version ?? null, le: a?.accepte_le ?? null };
+}
+const ETATS_CHARTE = {
+  ok: ['Acceptée', 'badge-valide'], ancienne: ['Ancienne version', 'badge-soumis'], non: ['Pas acceptée', 'badge-vide'],
+};
+function badgeCharte(c, charte) {
+  if (!c) return '';
+  const [libelle, classe] = ETATS_CHARTE[c.etat];
+  const titre = c.etat === 'ok' ? `Version ${charte.version} acceptée le ${fmtDateCourte(c.le)}`
+    : c.etat === 'ancienne' ? `A accepté la version ${c.version}, pas encore la version ${charte.version}` : 'N\'a accepté aucune version de la charte';
+  return `<span class="badge ${classe}" title="${esc(titre)}">📜 ${libelle}${c.etat === 'ancienne' ? ` (v${c.version})` : ''}</span>`;
+}
+// Filtres communs aux listes Joueurs et PNJ pour la charte et le droit à l'image
+function filtresConsentement(suivi) {
+  const f = {};
+  if (suivi.charte) {
+    f['charte-ok'] = ['Charte acceptée (dernière version)', (j) => j.charte?.etat === 'ok'];
+    f['charte-manque'] = ['Charte à accepter (jamais ou ancienne version)', (j) => j.charte?.etat !== 'ok'];
+    f['charte-ancienne'] = ['Charte : ancienne version seulement', (j) => j.charte?.etat === 'ancienne'];
+  }
+  if (suivi.droitImage) {
+    f['image-oui'] = ['Droit à l\'image : accepté', (j) => j.droit_image === 'oui'];
+    f['image-interne'] = ['Droit à l\'image : entre participants', (j) => j.droit_image === 'interne'];
+    f['image-non'] = ['Droit à l\'image : refusé', (j) => j.droit_image === 'non'];
+    f['image-vide'] = ['Droit à l\'image : pas de réponse', (j) => !j.droit_image];
+    f['image-photo-non'] = ['Droit à l\'image : à ne pas photographier en public (refus ou sans réponse)', (j) => !j.droit_image || j.droit_image === 'non'];
+  }
+  return f;
+}
+const ORDRE_IMAGE = { oui: 0, interne: 1, non: 2 };
+const avecConsentement = (suivi) => !!(suivi.charte || suivi.droitImage);
+function consentementCelluleHtml(j, suivi) {
+  return [suivi.charte ? badgeCharte(j.charte, suivi.charte) : '', suivi.droitImage ? badgeDroitImage(j.droit_image) : ''].filter(Boolean).join('<br>');
+}
+const triConsentement = (j) => ({ ok: 0, ancienne: 1, non: 2 }[j.charte?.etat] ?? 0) * 10 + (ORDRE_IMAGE[j.droit_image] ?? 3);
 
 // Jauge de remplissage : inscrits (hors liste d'attente) sur places, et attente
 function jaugeHtml(titre, inscrits, places, attente) {
@@ -867,41 +913,121 @@ async function vueTableauDeBord() {
   const [{ joueurs, pnjs, budget, suivi }, ev, nbJ, nbP, retours] = await Promise.all([chargerTout(), api.getEvent(),
     api.nbJoueurs(gnCourant.id, 'joueur'), pnjActif ? api.nbJoueurs(gnCourant.id, 'pnj') : 0,
     mod('retours') && estMjPlus() ? api.listRetours().catch(() => null) : null]);
+  const avecPnj = mod('pnj');
   // inscrits ayant une place (joueurs et PNJ) : base des paiements et de la logistique
-  const presents = [...joueurs, ...(mod('pnj') ? pnjs : [])].filter((j) => !j.liste_attente);
-  const attenteDe = (role) => (aDroit('inscriptions') ? joueurs.filter((j) => j.role === role && j.liste_attente).length : null);
+  const presents = [...joueurs, ...(avecPnj ? pnjs : [])].filter((j) => !j.liste_attente);
+  const attenteDe = (liste) => (aDroit('inscriptions') ? liste.filter((j) => j.liste_attente).length : null);
   const jauges = `<div class="jauges-remplissage">
-    ${jaugeHtml('Joueurs inscrits', nbJ, ev.places_max, attenteDe('joueur'))}
-    ${pnjActif ? jaugeHtml('PNJ inscrits', nbP, ev.places_pnj, attenteDe('pnj')) : ''}
+    ${jaugeHtml('Joueurs inscrits', nbJ, ev.places_max, attenteDe(joueurs))}
+    ${pnjActif ? jaugeHtml('PNJ inscrits', nbP, ev.places_pnj, attenteDe(pnjs)) : ''}
   </div>`;
   const n = joueurs.length;
   const plus = estMjPlus();
+  const perso = aDroit('inscriptions'); // infos personnelles visibles
   const envoyee = (j) => j.perso && j.perso.statut !== 'brouillon';
+  const pasCharte = (j) => j.charte && j.charte.etat !== 'ok';
+
+  // À faire : [liste, libellé, lien vers la liste filtrée]
   const aFaire = [
-    aDroit('inscriptions') && [joueurs.filter((j) => !j.inscription_valide_le && profilComplet(j)), 'inscription(s) à valider', 'inscription'],
-    [joueurs.filter((j) => envoyee(j) && j.jeSuisReferent && !j.perso.valide_referent_le), 'fiche(s) à valider en tant que référent', 'perso'],
-    plus && [joueurs.filter((j) => envoyee(j) && !j.perso.valide_mjplus_le), 'fiche(s) à valider en tant que ORGA+', 'perso'],
-    [joueurs.filter((j) => j.bgAValider > 0), 'joueur(s) avec un BG à valider', 'bg'],
-    plus && [joueurs.filter((j) => !j.referents.length), 'joueur(s) sans ORGA référent', 'sans-ref'],
-    [joueurs.filter((j) => j.perso && j.perso.points > budget), 'dépassement(s) de points', 'points'],
-    suivi.paiements && [presents.filter((j) => j.paiement && j.paiement.etat !== 'paye'), 'inscrit(s) n\'ont pas tout payé', 'paiement'],
-    suivi.logistique && [presents.filter((j) => !j.logistique), 'inscrit(s) sans infos de logistique (repas, couchage…)', 'logistique'],
+    perso && [joueurs.filter((j) => !j.inscription_valide_le && profilComplet(j)), 'inscription(s) de joueur à valider', '#joueurs/inscription'],
+    perso && avecPnj && pnjs.length && [pnjs.filter((j) => !j.inscription_valide_le && profilComplet(j)), 'inscription(s) de PNJ à valider', '#pnjs'],
+    [joueurs.filter((j) => envoyee(j) && j.jeSuisReferent && !j.perso.valide_referent_le), 'fiche(s) à valider en tant que référent', '#joueurs/perso'],
+    plus && [joueurs.filter((j) => envoyee(j) && !j.perso.valide_mjplus_le), 'fiche(s) à valider en tant que ORGA+', '#joueurs/perso'],
+    mod('bg') && [joueurs.filter((j) => j.bgAValider > 0), 'joueur(s) avec un BG à valider', '#joueurs/bg'],
+    plus && [joueurs.filter((j) => !j.referents.length), 'joueur(s) sans ORGA référent', '#joueurs/sans-ref'],
+    [joueurs.filter((j) => j.perso && j.perso.points > budget), 'dépassement(s) de points', '#joueurs/points'],
+    suivi.charte && [joueurs.filter(pasCharte), `joueur(s) n'ont pas accepté la charte v${suivi.charte.version}`, '#joueurs/charte-manque'],
+    suivi.charte && avecPnj && pnjs.length && [pnjs.filter(pasCharte), `PNJ n'ont pas accepté la charte v${suivi.charte.version}`, '#pnjs/charte-manque'],
+    suivi.droitImage && [joueurs.filter((j) => !j.droit_image), 'joueur(s) sans réponse sur le droit à l\'image', '#joueurs/image-vide'],
+    suivi.droitImage && avecPnj && pnjs.length && [pnjs.filter((j) => !j.droit_image), 'PNJ sans réponse sur le droit à l\'image', '#pnjs/image-vide'],
+    suivi.paiements && [presents.filter((j) => j.paiement && j.paiement.etat !== 'paye'), 'inscrit(s) n\'ont pas tout payé', '#paiements'],
+    suivi.logistique && [presents.filter((j) => !j.logistique), 'inscrit(s) sans infos de logistique (repas, couchage…)', '#joueurs/manque-logistique'],
   ].filter(Boolean);
+  const restants = aFaire.filter(([l]) => l.length);
+  const faits = aFaire.filter(([l]) => !l.length);
+  const aFaireHtml = `<section class="carte">
+      <h2>À faire ${restants.length ? '' : '<span class="badge badge-valide">Tout est à jour</span>'}</h2>
+      ${restants.length ? `<ul class="a-traiter">${restants.map(([liste, libelle, lien]) => `<li>
+        <a class="a-traiter-lien" href="${lien}"><strong>${liste.length}</strong> ${esc(libelle)} →</a>
+        <small class="aide">${liste.slice(0, 5).map((j) => `<a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a>`).join(', ')}${liste.length > 5 ? ` et ${liste.length - 5} autre(s)` : ''}</small>
+      </li>`).join('')}</ul>` : '<p class="vide">Rien en attente pour l\'instant.</p>'}
+      ${faits.length && restants.length ? `<p class="aide a-traiter-faits">✔ À jour : ${faits.map(([, l]) => esc(l.replace(/^(inscrit|joueur)\(s\) |\(s\)/g, ''))).join(' · ')}</p>` : ''}
+    </section>`;
+
+  // Avancement des joueurs : les grandes étapes, chacune ouvre la liste de ceux qui n'y sont pas encore
+  const etape = (libelle, ok, total, lien) => {
+    const pc = total ? Math.round((ok / total) * 100) : 0;
+    return `<a class="jauge jauge-${pc >= 80 ? 'haut' : pc >= 50 ? 'moyen' : 'bas'}" href="${lien}" title="Voir les ${total - ok} qui n'y sont pas encore">
+      <span class="jauge-entete"><span class="jauge-libelle">${esc(libelle)}</span><strong>${pc} %</strong></span>
+      <span class="jauge-barre"><span style="width:${pc}%"></span></span>
+      <span class="jauge-detail">${ok} / ${total}${total - ok ? ` · ${total - ok} en attente` : ''}</span></a>`;
+  };
+  const nb = (test) => joueurs.filter(test).length;
+  const etapes = [
+    perso && etape('Profils complets', nb(profilComplet), n, '#joueurs/manque-profil'),
+    perso && etape('Inscriptions validées', nb((j) => !!j.inscription_valide_le), n, '#joueurs/manque-inscription'),
+    suivi.charte && etape(`Charte acceptée (v${suivi.charte.version})`, nb((j) => j.charte?.etat === 'ok'), n, '#joueurs/manque-charte'),
+    suivi.droitImage && etape('Droit à l\'image répondu', nb((j) => !!j.droit_image), n, '#joueurs/manque-image'),
+    etape('Fiches envoyées aux ORGA', nb(envoyee), n, '#joueurs/manque-fiche-envoyee'),
+    etape('Fiches PJ validées', nb((j) => j.perso?.statut === 'valide'), n, '#joueurs/manque-fiche-validee'),
+    mod('bg') && etape('BG reçus (validés)', nb((j) => j.nbBgValides > 0), n, '#joueurs/manque-bg'),
+  ].filter(Boolean);
+
+  // Charte et droit à l'image (modules « securite » et « droit_image »)
+  const repartition = (liste) => {
+    const c = { ok: 0, ancienne: 0, non: 0 };
+    liste.forEach((j) => { if (j.charte) c[j.charte.etat]++; });
+    return c;
+  };
+  const ligneCharte = (titre, liste, base) => {
+    if (!liste.length) return '';
+    const c = repartition(liste);
+    return `<li><strong>${titre}</strong> : <a href="${base}/charte-ok">${c.ok} à jour</a>${c.ancienne ? ` · <a href="${base}/charte-ancienne">${c.ancienne} sur une ancienne version</a>` : ''}${c.non ? ` · <a href="${base}/charte-manque" class="lien-danger">${c.non} jamais acceptée</a>` : ''}</li>`;
+  };
+  const compteImage = (liste) => {
+    const c = { oui: 0, interne: 0, non: 0, '': 0 };
+    liste.forEach((j) => { c[j.droit_image || '']++; });
+    return c;
+  };
+  const droitsImage = compteImage(joueurs);
+  const imagePnj = avecPnj && pnjs.length ? compteImage(pnjs) : null;
+  const sansPhoto = droitsImage.non + droitsImage[''] + (imagePnj ? imagePnj.non + imagePnj[''] : 0);
+  const consentementHtml = avecConsentement(suivi) || mod('securite') ? `<section class="carte">
+      <h2>Charte et droit à l'image</h2>
+      <div class="grille-2">
+      ${mod('securite') ? `<div>
+        <h3>Charte du GN</h3>
+        ${suivi.charte ? `<p class="aide">Version ${suivi.charte.version} en cours, publiée le ${esc(fmtDateCourte(suivi.charte.created_at))}.</p>
+        <ul class="liste-simple">${ligneCharte('Joueurs', joueurs, '#joueurs')}${avecPnj ? ligneCharte('PNJ', pnjs, '#pnjs') : ''}</ul>`
+    : '<p class="vide">Aucune charte publiée : l\'inscription n\'en demande pas.</p>'}
+        ${accesVue('charte') ? `<p><a href="#charte">${suivi.charte ? 'Voir la charte et les acceptations' : 'Rédiger la charte'} →</a></p>` : ''}
+      </div>` : ''}
+      ${suivi.droitImage ? `<div>
+        <h3>Droit à l'image <small class="aide">(${n} joueur${n > 1 ? 's' : ''})</small></h3>
+        <ul class="barres">${[['oui', 'image-oui'], ['interne', 'image-interne'], ['non', 'image-non'], ['', 'image-vide']].map(([c, filtre]) => {
+    const v = droitsImage[c];
+    return `<li><a class="barre-libelle" href="#joueurs/${filtre}">${esc(c ? DROITS_IMAGE[c].court : 'Pas de réponse')}</a>
+          <span class="barre barre-image-${c || 'vide'}"><span style="width:${n ? (v / n) * 100 : 0}%"></span></span>
+          <span class="barre-valeur">${v}</span></li>`;
+  }).join('')}</ul>
+        ${imagePnj ? `<p class="aide"><a href="#pnjs">PNJ</a> : ${imagePnj.oui} accepté · ${imagePnj.interne} entre participants · ${imagePnj.non} refusé · <a href="#pnjs/image-vide">${imagePnj['']} sans réponse</a></p>` : ''}
+        <p class="aide">${sansPhoto ? `<strong>${sansPhoto}</strong> personne(s) à ne pas montrer en public (<a href="#joueurs/image-photo-non">joueurs</a>${imagePnj ? ', <a href="#pnjs/image-photo-non">PNJ</a>' : ''}) : refus ou pas de réponse, qui vaut refus.` : 'Tout le monde a accepté d\'être photographié.'}${accesVue('souvenir') && mod('souvenir') ? ' Signalements de photos : page <a href="#souvenir">Souvenir</a>.' : ''}</p>
+      </div>` : ''}
+      </div>
+    </section>` : '';
+
   const complets = joueurs.filter(profilComplet).length;
   const parStatut = { brouillon: 0, soumis: 0, valide: 0 };
   joueurs.forEach((j) => { if (j.perso) parStatut[j.perso.statut]++; });
   const sansPerso = joueurs.filter((j) => !j.perso).length;
-  const avecBg = joueurs.filter((j) => j.nbBg > 0).length;
   const ages = joueurs.map((j) => age(j.date_naissance, ev.date_debut)).filter((a) => a != null);
   const mineurs = ages.filter((a) => a < 18).length;
-  const ageMoyen = ages.length ? Math.round(ages.reduce((s, a) => s + a, 0) / ages.length) : null;
+  const ageMoyen = ages.length ? Math.round(ages.reduce((t, a) => t + a, 0) / ages.length) : null;
   const regimes = {};
   joueurs.forEach((j) => { if (j.regime) regimes[j.regime] = (regimes[j.regime] || 0) + 1; });
   const sante = joueurs.filter((j) => j.sante).length;
   const archetypes = {};
   joueurs.forEach((j) => { if (j.perso) { const a = j.perso.archetype || 'Sans archétype'; archetypes[a] = (archetypes[a] || 0) + 1; } });
-
-  const perso = aDroit('inscriptions'); // infos personnelles visibles
   const pct = (x) => (n ? Math.round((x / n) * 100) : 0);
   const barres = (entrees) => {
     const max = Math.max(1, ...entrees.map(([, v]) => v));
@@ -915,41 +1041,39 @@ async function vueTableauDeBord() {
     <h1>Tableau de bord</h1>
     <p class="aide">${esc(ev.nom || 'Le GN')} · ${esc(datesEvenement(ev))} · ${esc(compteARebours(ev))}${aDroit('tous_joueurs') ? '' : ' · statistiques de vos joueurs'}</p>
     ${jauges}
-    <section class="carte">
-      <h2>À faire</h2>
-      <ul class="a-traiter">${aFaire.map(([liste, libelle]) => `<li class="${liste.length ? '' : 'fait'}">
-        <strong>${liste.length}</strong> ${esc(libelle)}${liste.length ? ` : ${liste.slice(0, 6).map((j) => `<a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a>`).join(', ')}${liste.length > 6 ? '…' : ''}` : ''}
-      </li>`).join('')}</ul>
-    </section>
     <div class="tuiles">
-      <div class="tuile"><span class="tuile-valeur">${n}</span><span class="tuile-libelle">${aDroit('tous_joueurs') ? 'joueurs inscrits' : 'joueurs suivis'}</span></div>
+      <a class="tuile tuile-lien" href="#joueurs"><span class="tuile-valeur">${n}</span><span class="tuile-libelle">${aDroit('tous_joueurs') ? 'joueurs inscrits' : 'joueurs suivis'} →</span></a>
+      ${avecPnj && pnjs.length ? `<a class="tuile tuile-lien" href="#pnjs"><span class="tuile-valeur">${pnjs.length}</span><span class="tuile-libelle">PNJ inscrits →</span></a>` : ''}
       ${perso ? `<div class="tuile"><span class="tuile-valeur">${pct(complets)} %</span><span class="tuile-libelle">profils complets (${complets}/${n})</span></div>` : ''}
-      <div class="tuile"><span class="tuile-valeur">${parStatut.valide}</span><span class="tuile-libelle">persos validés</span></div>
-      <div class="tuile"><span class="tuile-valeur">${parStatut.soumis}</span><span class="tuile-libelle">persos à relire</span></div>
-      <div class="tuile"><span class="tuile-valeur">${avecBg}/${n}</span><span class="tuile-libelle">joueurs avec un BG</span></div>
       ${perso ? `<a class="tuile tuile-lien" href="#joueurs/mineurs" title="Voir la liste"><span class="tuile-valeur">${mineurs}</span><span class="tuile-libelle">mineurs le jour J →</span></a>` : ''}
     </div>
+    ${aFaireHtml}
+    <h2>Avancement des joueurs</h2>
+    <div class="jauges">${etapes.join('')}</div>
+    <p class="aide">Cliquez sur une étape pour voir les joueurs qui n'y sont pas encore. Le détail complet est sur la page <a href="#joueurs">Joueurs</a>.</p>
+    ${consentementHtml}
     ${modulesTableauHtml(presents, joueurs, suivi, retours)}
+    <h2>Statistiques</h2>
     <div class="grille-2">
       <section class="carte">
         <h2>Personnages</h2>
         ${barres([['Pas encore de perso', sansPerso], [STATUTS_PERSO.brouillon, parStatut.brouillon], [STATUTS_PERSO.soumis, parStatut.soumis], [STATUTS_PERSO.valide, parStatut.valide]])}
       </section>
+      ${mod('competences') ? `<section class="carte">
+        <h2>Archétypes</h2>
+        ${Object.keys(archetypes).length ? barres(Object.entries(archetypes).sort((x, y) => y[1] - x[1])) : '<p class="vide">Pas encore de personnages.</p>'}
+      </section>` : ''}
       ${perso ? `<section class="carte">
         <h2>Régimes alimentaires</h2>
-        ${Object.keys(regimes).length ? barres(Object.entries(regimes).sort((a, b) => b[1] - a[1])) : '<p class="vide">Pas encore renseigné.</p>'}
+        ${Object.keys(regimes).length ? barres(Object.entries(regimes).sort((x, y) => y[1] - x[1])) : '<p class="vide">Pas encore renseigné.</p>'}
         <p class="aide">${sante} joueur(s) ont signalé une info médicale ou une allergie.</p>
-      </section>` : ''}
-      <section class="carte">
-        <h2>Archétypes</h2>
-        ${Object.keys(archetypes).length ? barres(Object.entries(archetypes).sort((a, b) => b[1] - a[1])) : '<p class="vide">Pas encore de personnages.</p>'}
       </section>
-      ${perso ? `<section class="carte">
+      <section class="carte">
         <h2>Âges</h2>
         ${ageMoyen != null ? `<p>Âge moyen le jour J : <strong>${ageMoyen} ans</strong> (sur ${ages.length} joueurs renseignés)</p>` : '<p class="vide">Pas encore de dates de naissance.</p>'}
       </section>` : ''}
     </div>
-    ${perso ? '' : '<p class="aide">Les statistiques sur les infos personnelles (profils, âges, régimes) sont réservées aux ORGA+.</p>'}`;
+    ${perso ? '' : '<p class="aide">Les statistiques sur les infos personnelles (profils, âges, régimes) sont réservées aux ORGA+ et aux ORGA chargés des inscriptions.</p>'}`;
 }
 
 // Tuiles des modules du GN (paiements, logistique, liens, trombinoscope, retours) sur le tableau de bord
@@ -1058,8 +1182,12 @@ async function vueJoueurs(filtreInitial) {
     ['paiement', 'Ont tout payé', (j) => j.paiement?.etat === 'paye', false],
     ['logistique', 'Logistique remplie', (j) => !!j.logistique, false],
     ['liens', 'Ont au moins un lien', (j) => j.nbLiens > 0, false],
+    // lot R : charte (dernière version) et droit à l'image (une réponse, quelle qu'elle soit)
+    ['charte', `Charte acceptée${suivi.charte ? ` (v${suivi.charte.version})` : ''}`, (j) => j.charte?.etat === 'ok', false],
+    ['image', 'Droit à l\'image répondu', (j) => !!j.droit_image, false],
   ].filter(([cle, , , reserve]) => (plus || !reserve) && !(cle === 'bg' && !mod('bg')) && !(cle === 'taches' && !mod('taches'))
-    && !(cle === 'paiement' && !suivi.paiements) && !(cle === 'logistique' && !suivi.logistique) && !(cle === 'liens' && !suivi.liens));
+    && !(cle === 'paiement' && !suivi.paiements) && !(cle === 'logistique' && !suivi.logistique) && !(cle === 'liens' && !suivi.liens)
+    && !(cle === 'charte' && !suivi.charte) && !(cle === 'image' && !suivi.droitImage));
   const avecSuivi = !!(suivi.paiements || suivi.logistique || suivi.liens || suivi.trombi);
   const n = joueurs.length;
   const jaugesHtml = `<div class="jauges">${JAUGES.map(([cle, libelle, test]) => {
@@ -1086,16 +1214,17 @@ async function vueJoueurs(filtreInitial) {
       <select id="filtre" aria-label="Filtrer">
         <option value="">Tous les joueurs</option>
         <optgroup label="Pas encore fait">${JAUGES.map(([cle, libelle]) => `<option value="manque-${cle}">${esc(libelle.replace(/^(Fiches|Profils|Inscriptions|BG) /, ''))} : non</option>`).join('')}</optgroup>
-        ${plus ? `<optgroup label="À traiter">
-        <option value="miens">Mes joueurs (dont je suis référent)</option>
-        <option value="sans-ref">Sans ORGA référent</option>
+        <optgroup label="À traiter">
+        ${vueComplete ? '<option value="miens">Mes joueurs (dont je suis référent)</option>' : ''}
+        ${plus ? `<option value="sans-ref">Sans ORGA référent</option>
         <option value="inscription">Inscription à valider</option>
-        <option value="attente">Liste d'attente</option>
+        <option value="attente">Liste d'attente</option>` : ''}
         <option value="perso">Fiche à valider</option>
-        <option value="bg">BG à valider</option>
+        ${mod('bg') ? '<option value="bg">BG à valider</option>' : ''}
         <option value="points">Dépassement de points</option>
-        <option value="mineurs">Mineurs le jour du jeu</option>
-        </optgroup>` : ''}
+        ${plus ? '<option value="mineurs">Mineurs le jour du jeu</option>' : ''}
+        </optgroup>
+        ${avecConsentement(suivi) ? `<optgroup label="Charte et droit à l'image">${Object.entries(filtresConsentement(suivi)).map(([cle, [libelle]]) => `<option value="${cle}">${esc(libelle)}</option>`).join('')}</optgroup>` : ''}
         ${suivi.paiements || suivi.logistique || suivi.trombi ? `<optgroup label="Modules">
         ${suivi.paiements ? '<option value="paiement-partiel">Paiement partiel</option>' : ''}
         ${suivi.logistique ? '<option value="covoit">Covoiturage (propose ou cherche)</option>' : ''}
@@ -1107,7 +1236,7 @@ async function vueJoueurs(filtreInitial) {
     </div>
     <div class="tableau-conteneur">
       <table class="tableau">
-        <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="referents">ORGA référents</th><th data-tri="perso">Personnage</th><th data-tri="bg">BG</th>${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
+        <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="referents">ORGA référents</th><th data-tri="perso">Personnage</th><th data-tri="bg">BG</th>${avecConsentement(suivi) ? '<th data-tri="consentement">Charte · image</th>' : ''}${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
         <tbody id="lignes"></tbody>
       </table>
     </div>
@@ -1130,6 +1259,7 @@ async function vueJoueurs(filtreInitial) {
     trombi: (j) => !!j.trombi,
   };
   JAUGES.forEach(([cle, , test]) => { FILTRES[`manque-${cle}`] = (j) => !test(j); });
+  Object.entries(filtresConsentement(suivi)).forEach(([cle, [, test]]) => { FILTRES[cle] = test; });
   const ORDRE_STATUT = { soumis: 0, brouillon: 1, valide: 2 };
   const etatTri = { cle: 'nom', sens: 'asc' };
   let affiches = [];
@@ -1140,6 +1270,7 @@ async function vueJoueurs(filtreInitial) {
     referents: (j) => j.referents.map(nomComplet).join(', '),
     perso: (j) => (j.perso ? ORDRE_STATUT[j.perso.statut] ?? 3 : 4),
     bg: (j) => j.nbBg,
+    consentement: triConsentement,
     suivi: (j) => ({ paye: 0, partiel: 1, a_payer: 2, inconnu: 3 }[j.paiement?.etat] ?? 4) * 10 + (j.logistique ? 0 : 1),
   }, etatTri, () => dessiner());
   if (filtreInitial && FILTRES[filtreInitial] && filtre.querySelector(`option[value="${filtreInitial}"]`)) filtre.value = filtreInitial;
@@ -1159,8 +1290,9 @@ async function vueJoueurs(filtreInitial) {
         <td>${j.perso?.nom ? esc(j.perso.nom) + '<br>' : ''}${j.perso?.archetype ? `<small>${esc(j.perso.archetype)}</small><br>` : ''}${badgeStatut(j.perso?.statut)}
           ${j.perso && j.perso.statut !== 'brouillon' ? `<br>${etatValidations(j.perso)}` : ''} ${alertePoints(j, budget)}</td>
         <td>${j.nbBg ? `${j.nbBg} fichier(s)${j.bgAValider ? `<br><span class="badge badge-soumis">${j.bgAValider} à valider</span>` : ''}` : '—'}</td>
+        ${avecConsentement(suivi) ? `<td>${consentementCelluleHtml(j, suivi)}</td>` : ''}
         ${avecSuivi ? `<td>${suiviCelluleHtml(j, suivi)}</td>` : ''}
-      </tr>`).join('') : `<tr><td colspan="${(plus ? 6 : 4) + (avecSuivi ? 1 : 0)}" class="vide">Aucun joueur trouvé.</td></tr>`;
+      </tr>`).join('') : `<tr><td colspan="${(plus ? 6 : 4) + (avecSuivi ? 1 : 0) + (avecConsentement(suivi) ? 1 : 0)}" class="vide">Aucun joueur trouvé.</td></tr>`;
   }
   dessiner();
   document.getElementById('recherche').oninput = dessiner;
@@ -1208,6 +1340,8 @@ function csvJoueurs(joueurs) {
     ...(joueurs.some((j) => j.paiement) ? [['Paiement', (j) => (j.paiement ? outils.ETATS_PAIEMENT[j.paiement.etat][0] : '')], ['Payé (€)', (j) => j.paiement?.paye ?? ''], ['Attendu (€)', (j) => j.paiement?.du ?? '']] : []),
     ...(joueurs.some((j) => 'logistique' in j) ? [['Logistique', (j) => outils.texteLogistique(j.logistique)]] : []),
     ...(joueurs.some((j) => 'nbLiens' in j) ? [['Liens', (j) => j.nbLiens]] : []),
+    ...(joueurs.some((j) => j.charte) ? [['Charte (version acceptée)', (j) => j.charte?.version ?? 'aucune'], ['Charte à jour', (j) => (j.charte?.etat === 'ok' ? 'oui' : 'non')], ['Charte acceptée le', (j) => (j.charte?.le ? fmtDateCourte(j.charte.le) : '')]] : []),
+    ...(mod('droit_image') ? [['Droit à l\'image', (j) => libelleDroitImage(j.droit_image)], ['Droit à l\'image choisi le', (j) => (j.droit_image_le ? fmtDateCourte(j.droit_image_le) : '')]] : []),
   ];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   return [cols.map(([t]) => cell(t)).join(';'), ...joueurs.map((j) => cols.map(([, f]) => cell(f(j))).join(';'))].join('\r\n');
@@ -1250,6 +1384,10 @@ async function vueFicheJoueur(id) {
   const estPnj = p.role === 'pnj';
   const fichePnj = estPnj ? await api.getFichePnj(id) : null;
   const suivi = outils.suiviDe(id, p.role, await outils.chargerSuivi());
+  // lot R : où en est ce participant avec la charte en cours
+  const [charte, acceptations] = mod('securite') && ['joueur', 'pnj'].includes(p.role)
+    ? await Promise.all([api.getCharte().catch(() => null), api.acceptationsCharte().catch(() => [])]) : [null, []];
+  const saCharte = charte ? etatCharteDe(acceptations.find((a) => a.user_id === id), charte) : null;
   if (ficheDePnj !== estPnj) { ficheDePnj = estPnj; dessinerMenu('joueur'); }
 
   vue.innerHTML = `
@@ -1270,6 +1408,8 @@ async function vueFicheJoueur(id) {
       <h2>Suivi</h2>
       <ul class="liste-simple">
         ${groupes.length ? `<li><a href="#groupes">Groupes et factions</a> : ${sesGroupes.length ? sesGroupes.map(pastilleGroupeHtml).join(' ') : '<span class="vide">aucun</span>'}</li>` : ''}
+        ${mod('securite') ? `<li>${accesVue('charte') ? '<a href="#charte">Charte</a>' : 'Charte'} : ${charte ? `${badgeCharte(saCharte, charte)} <small class="aide">${saCharte.etat === 'ok' ? `version ${charte.version}, le ${esc(fmtDateCourte(saCharte.le))}`
+    : saCharte.etat === 'ancienne' ? `a accepté la version ${saCharte.version} le ${esc(fmtDateCourte(saCharte.le))} ; la version ${charte.version} est en cours` : `version ${charte.version} en cours`}</small>` : '<span class="vide">le GN n\'a pas publié de charte</span>'}</li>` : ''}
         ${mod('droit_image') ? `<li>Droit à l'image : ${badgeDroitImage(p.droit_image)}${p.droit_image_le ? ` <small class="aide">depuis le ${esc(fmtDateCourte(p.droit_image_le))}</small>` : ''}</li>` : ''}
         ${'paiement' in suivi ? `<li><a href="#paiements">Paiement</a> : ${outils.badgePaiement(suivi.paiement)} ${esc(outils.euros(suivi.paiement.paye))} payé${suivi.paiement.du != null ? ` sur ${esc(outils.euros(suivi.paiement.du))}` : ''}</li>` : ''}
         ${'logistique' in suivi ? `<li><a href="#logistique">Logistique</a> : ${suivi.logistique ? `${esc(outils.texteLogistique(suivi.logistique))}${(suivi.logistique.repas || []).length ? ` · ${suivi.logistique.repas.length} repas` : ''}${suivi.logistique.remarques ? `<br><small>${esc(suivi.logistique.remarques)}</small>` : ''}` : '<span class="vide">pas encore remplie</span>'}</li>` : ''}
@@ -2138,8 +2278,10 @@ async function vueConfigFiche(type = 'perso') {
 // ---------------------------------------------------------------------
 //  PNJ : page des ORGA et fiche du PNJ
 // ---------------------------------------------------------------------
-async function vuePnjs() {
+async function vuePnjs(filtreInitial) {
   const [{ pnjs, suivi }, fiches] = await Promise.all([chargerTout(), api.listFichesPnj()]);
+  const consent = avecConsentement(suivi);
+  const FILTRES = filtresConsentement(suivi);
   const avecSuivi = !!(suivi.paiements || suivi.logistique || suivi.trombi);
   const plus = estMjPlus();
   const config = champsFichePnj(gnCourant);
@@ -2152,11 +2294,15 @@ async function vuePnjs() {
     <h1>PNJ <span class="compteur">${pnjs.length}</span></h1>
     <p class="aide">${ev.places_pnj ? `${occupes} place(s) PNJ occupée(s) sur ${ev.places_pnj}.` : 'Ce GN n\'ouvre pas encore de places PNJ : réglez-les dans « Infos du GN », onglet Inscriptions et tarifs.'}
       ${plus ? 'Les champs de la fiche PNJ se règlent dans <a href="#fiches/pnj">« Modèles de fiches »</a>.' : ''}</p>
-    <div class="barre-outils"><input type="search" id="recherche-pnj" placeholder="Rechercher un nom…" aria-label="Rechercher"></div>
+    ${consent ? `<p class="aide">${[suivi.charte ? `Charte v${suivi.charte.version} acceptée par <strong>${pnjs.filter((j) => j.charte?.etat === 'ok').length}/${pnjs.length}</strong> PNJ` : '',
+    suivi.droitImage ? `droit à l'image répondu par <strong>${pnjs.filter((j) => j.droit_image).length}/${pnjs.length}</strong>` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
+    <div class="barre-outils"><input type="search" id="recherche-pnj" placeholder="Rechercher un nom…" aria-label="Rechercher">
+      ${consent ? `<select id="filtre-pnj" aria-label="Filtrer"><option value="">Tous les PNJ</option>
+        ${Object.entries(FILTRES).map(([cle, [libelle]]) => `<option value="${cle}">${esc(libelle)}</option>`).join('')}</select>` : ''}</div>
     <div class="tableau-conteneur">
       <table class="tableau">
         <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="fiche">Fiche PNJ</th>
-          ${premiers.map((c) => `<th data-tri="ch-${esc(c.cle)}">${esc(c.libelle)}</th>`).join('')}<th data-tri="referents">ORGA référents</th>${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
+          ${premiers.map((c) => `<th data-tri="ch-${esc(c.cle)}">${esc(c.libelle)}</th>`).join('')}<th data-tri="referents">ORGA référents</th>${consent ? '<th data-tri="consentement">Charte · image</th>' : ''}${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
         <tbody id="lignes-pnj"></tbody>
       </table>
     </div>`;
@@ -2166,6 +2312,7 @@ async function vuePnjs() {
     contact: (j) => j.email,
     inscription: (j) => (j.liste_attente ? 3 : j.inscription_valide_le ? 0 : profilComplet(j) ? 1 : 2),
     fiche: (j) => remplis(j),
+    consentement: triConsentement,
     referents: (j) => j.referents.map(nomComplet).join(', '),
     suivi: (j) => ({ paye: 0, partiel: 1, a_payer: 2, inconnu: 3 }[j.paiement?.etat] ?? 4) * 10 + (j.logistique ? 0 : 1),
   };
@@ -2173,7 +2320,8 @@ async function vuePnjs() {
   const trier = brancherTri(vue.querySelector('.tableau'), valeurs, { cle: 'nom', sens: 'asc' }, () => dessiner());
   function dessiner() {
     const f = document.getElementById('recherche-pnj').value.toLowerCase();
-    const liste = trier(pnjs.filter((j) => !f || [nomComplet(j), j.email].join(' ').toLowerCase().includes(f)));
+    const cle = document.getElementById('filtre-pnj')?.value;
+    const liste = trier(pnjs.filter((j) => (!cle || FILTRES[cle][1](j)) && (!f || [nomComplet(j), j.email].join(' ').toLowerCase().includes(f))));
     tbody.innerHTML = liste.length ? liste.map((j) => `
       <tr>
         <td><a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a></td>
@@ -2183,9 +2331,13 @@ async function vuePnjs() {
         <td>${remplis(j)} / ${config.length}</td>
         ${premiers.map((c) => `<td><small>${esc(ficheDe.get(j.id)?.champs?.[c.cle] || '—')}</small></td>`).join('')}
         <td>${j.referents.length ? j.referents.map((o) => esc(nomComplet(o))).join('<br>') : '<span class="vide">—</span>'}</td>
+        ${consent ? `<td>${consentementCelluleHtml(j, suivi)}</td>` : ''}
         ${avecSuivi ? `<td>${suiviCelluleHtml(j, suivi)}</td>` : ''}
-      </tr>`).join('') : `<tr><td colspan="10" class="vide">${pnjs.length ? 'Aucun PNJ trouvé.' : 'Aucun PNJ inscrit pour l\'instant.'}</td></tr>`;
+      </tr>`).join('') : `<tr><td colspan="11" class="vide">${pnjs.length ? 'Aucun PNJ trouvé.' : 'Aucun PNJ inscrit pour l\'instant.'}</td></tr>`;
   }
+  const filtrePnj = document.getElementById('filtre-pnj');
+  if (filtrePnj && FILTRES[filtreInitial]) filtrePnj.value = filtreInitial;
+  if (filtrePnj) filtrePnj.onchange = dessiner;
   dessiner();
   document.getElementById('recherche-pnj').oninput = dessiner;
 }

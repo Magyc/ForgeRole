@@ -310,6 +310,17 @@ textarea { resize: vertical; }
 .a-traiter li strong { color: var(--accent); font-size: 1.15rem; margin-right: .2rem; }
 .a-traiter li.fait { color: var(--texte-doux); }
 .a-traiter li.fait strong { color: var(--ok); }
+/* lot R : tableau de bord revu (liens vers les listes filtrées, charte et droit à l'image) */
+.a-traiter li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .7rem; }
+.a-traiter-lien { color: inherit; text-decoration: none; }
+.a-traiter-lien:hover { color: var(--accent); }
+.a-traiter-faits { margin: .8rem 0 0; }
+a.jauge { text-decoration: none; }
+.barres a.barre-libelle { color: inherit; }
+.barre-image-oui span { background: var(--ok); }
+.barre-image-interne span { background: var(--attention); }
+.barre-image-non span { background: var(--danger); }
+.barre-image-vide span { background: var(--texte-doux); }
 
 /* ---------- Tâches ---------- */
 .taches { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
