@@ -54,6 +54,7 @@
         <li><a href="#premiers-pas">Premiers pas : ForgeRôle en 2 minutes</a></li>
         <li><a href="#tuto-joueur">Tuto joueur : de l'inscription au jeu</a></li>
         <li><a href="#tuto-orga">Tuto orga : préparer son GN pas à pas</a></li>
+        <li><a href="#tuto-discord">Le bot Discord ForgeRôle</a></li>
         <li><a href="#guides">Guides par rôle</a></li>
         <li><a href="#modules">Les modules d'un GN</a></li>
         <li><a href="#faq">Questions fréquentes</a></li>
@@ -107,6 +108,7 @@
         <li><strong>Créez votre personnage.</strong> <em>Ma fiche de perso</em> : nom, concept, description et les champs propres au GN. Si le GN utilise les compétences, choisissez-les dans votre budget de points. Si c'est la suite d'un GN où votre perso a survécu, vous pouvez le reprendre. Enregistrez en brouillon autant que vous voulez, puis <strong>envoyez la fiche aux ORGA</strong>.</li>
         <li><strong>Validation et BG.</strong> Votre fiche est validée par votre ORGA référent puis par un ORGA+ : elle est alors verrouillée. Votre BG (histoire du personnage, écrite par l'orga) apparaît dans <em>Mon BG</em> après sa double validation.</li>
         <li><strong>Suivez vos tâches.</strong> L'accueil de votre espace liste ce qu'il reste à faire, avec un compte à rebours. Certaines tâches se cochent toutes seules (profil complet, fiche envoyée…), d'autres sont à cocher vous-même. Vous recevez un rappel par e-mail 3 jours avant l'échéance.</li>
+        <li><strong>Rejoignez le Discord (facultatif).</strong> Si le GN a un Discord, son lien est sur l'accueil de votre espace. Liez votre compte Discord dans <em>Mon profil</em> : vos rôles (Joueur, PNJ, groupe…) arrivent tout seuls si le GN utilise le <a href="#tuto-discord">bot ForgeRôle</a>.</li>
         <li><strong>Préparez votre venue.</strong> Selon le GN : <em>Venir au GN</em> (arrivée, repas, couchage, covoiturage, aide au montage), <em>Mes groupes</em>, <em>Questions aux orgas</em>, lecture des annonces, <em>Mon matériel</em>.</li>
         <li><strong>Après le jeu.</strong> Donnez votre avis dans <em>Mon retour sur le jeu</em>, retrouvez la page souvenir et l'historique de vos GN passés dans <em>Mes jeux</em>.</li>
       </ol>
@@ -123,9 +125,38 @@
         <li><strong>Planifiez les tâches des joueurs.</strong> <em>Communication → Tâches des joueurs</em> : profil complet, fiche envoyée, BG reçu, « Venir au GN » rempli… avec une échéance.</li>
         <li><strong>Ouvrez les inscriptions.</strong> L'admin ForgeRôle publie le GN (ou l'association si elle en a le droit). Partagez le lien de la page, le code d'invitation, ou importez votre liste de joueurs (<em>Participants → Importer des joueurs</em>).</li>
         <li><strong>Suivez l'avancement.</strong> Le <em>Tableau de bord</em> montre les jauges de places, l'avancement des joueurs, la charte et le droit à l'image. Cliquez sur une jauge pour voir qui est en retard. Validez les inscriptions, les fiches, écrivez et déposez les BG.</li>
-        <li><strong>Communiquez.</strong> Annonces (par e-mail si vous le voulez, pour tout le GN ou certains groupes), réponses aux questions des joueurs, FAQ.</li>
+        <li><strong>Communiquez.</strong> Annonces (par e-mail si vous le voulez, pour tout le GN ou certains groupes), réponses aux questions des joueurs, FAQ. Avec le <a href="#tuto-discord">bot Discord</a>, vos annonces et les rappels de tâches arrivent aussi sur le Discord du GN, et les rôles des joueurs s'y mettent à jour tout seuls.</li>
         <li><strong>Organisez la logistique.</strong> Selon vos modules : logistique (accueil, cuisine, couchage, covoiturage, bénévoles), paiements, dotations de matériel, groupes et factions, liens entre persos, trombinoscope.</li>
         <li><strong>Clôturez.</strong> <em>Fin du GN → Clôture</em> : statut final des persos (vivant ou mort), export complet, puis clôture (le GN passe en lecture seule). Ouvrez les retours des joueurs et publiez la page souvenir.</li>
+      </ol>
+    </section>
+
+    <!-- ================================================================== -->
+    <section class="aide-section" id="tuto-discord">
+      <h2>Le bot Discord ForgeRôle</h2>
+      <p>Le bot ForgeRôle relie le site à Discord : il donne les rôles selon les inscriptions, relaie les annonces et rappelle les tâches. Il ne lit jamais les messages des salons. Tout est facultatif.</p>
+      <h3>Pour chacun : lier son compte Discord</h3>
+      <ol class="aide-etapes">
+        <li><strong>Liez votre compte.</strong> <em>Mon profil → Compte Discord → Lier mon compte Discord</em>, puis acceptez sur Discord. ForgeRôle ne garde que votre identifiant et votre pseudo Discord.</li>
+        <li><strong>Rejoignez les serveurs.</strong> Celui de votre GN (lien sur l'accueil de votre espace) et, si vous voulez, celui de ForgeRôle (lien sur l'accueil du site).</li>
+        <li><strong>Recevez vos rôles.</strong> Ils arrivent tout seuls dans la minute. Si vous avez rejoint le serveur après avoir lié votre compte, cliquez sur <strong>Recevoir mes rôles</strong> dans le salon d'accueil, ou tapez <code>/roles</code>. Un joueur ou un PNJ reçoit son rôle une fois son inscription validée (pas en liste d'attente).</li>
+        <li><strong>Utilisez les commandes.</strong> <code>/gn</code> (dates, lieu, compte à rebours, inscrits), <code>/places</code> (places restantes), <code>/mes-taches</code> et <code>/mon-perso</code> (réponse visible de vous seul), <code>/roles</code>.</li>
+        <li><strong>Pour arrêter</strong>, cliquez sur « Délier » dans <em>Mon profil</em> : le bot vous retire les rôles qu'il vous avait donnés.</li>
+      </ol>
+      <h3>Pour l'ORGA+ : brancher le bot sur le Discord du GN</h3>
+      <ol class="aide-etapes">
+        <li><strong>Connectez le serveur.</strong> <em>Réglages du GN → Infos du GN → Présentation et dates</em>, bloc « Bot ForgeRôle sur le Discord du GN » : <strong>Connecter le Discord du GN</strong>, puis choisissez votre serveur sur Discord (il faut y avoir le droit « Gérer le serveur »). Le module « Bot Discord » s'active et le bot crée les rôles Joueur, PNJ et Orga.</li>
+        <li><strong>Placez le rôle du bot.</strong> Sur Discord, <em>Paramètres du serveur → Rôles</em> : glissez le rôle du bot <strong>au-dessus</strong> des rôles Joueur, PNJ, Orga et des groupes, sinon il ne peut pas les donner.</li>
+        <li><strong>Choisissez les salons.</strong> Annonces (chaque annonce pour tout le GN y est postée à son heure de publication), rappels (chaque matin, les tâches dont l'échéance est dans 3 jours), accueil (message avec le bouton « Recevoir mes rôles »). Le bot doit pouvoir écrire dans ces salons.</li>
+        <li><strong>Options.</strong> Un rôle par groupe ou faction (jamais pour les groupes secrets), mention de @Joueur et @PNJ dans les annonces et rappels. « Mettre à jour les rôles de tout le monde » refait le point pour tous les inscrits.</li>
+        <li><strong>Ce qui ne va jamais sur Discord</strong> : les annonces réservées à des groupes, les groupes secrets, les infos personnelles. « Déconnecter le bot » arrête tout ; les rôles déjà créés restent sur Discord.</li>
+      </ol>
+      <h3>Pour l'admin ForgeRôle : le serveur de ForgeRôle</h3>
+      <ol class="aide-etapes">
+        <li><strong>Préparez le serveur.</strong> Activez la « communauté » dans les paramètres du serveur Discord (pour les forums et le salon d'annonces).</li>
+        <li><strong>Connectez-le.</strong> <em>Réglages du site → Serveur Discord de ForgeRôle → Connecter le serveur ForgeRôle</em> (double authentification obligatoire). Laissez le droit « Administrateur » coché : le bot crée les catégories Accueil, Communauté, Aide, Espace orgas et Équipe ForgeRôle, leurs salons et forums, et les rôles Admin ForgeRôle, Modération, Orga, Association, Partenaire et Joueur.</li>
+        <li><strong>Ce qu'il fait ensuite.</strong> Il donne les rôles selon le site (Orga à qui est ORGA d'un GN, Joueur à qui est inscrit, Partenaire et Association aux gérants de vitrine, Admin ForgeRôle à l'admin), annonce chaque GN publié dans #calendrier-des-gn et chaque nouvelle demande (contact, « Mes demandes », suggestion) dans #alertes, avec seulement le motif et le sujet.</li>
+        <li><strong>Un salon supprimé par erreur ?</strong> « Recréer les salons et rôles manquants » le remet, sans toucher au reste.</li>
       </ol>
     </section>
 
@@ -289,7 +320,7 @@
         <p>L'ORGA+ a tout ce que fait l'ORGA (voir <a href="#guide-orga">le guide de l'ORGA</a>), voit tous les joueurs et leurs infos personnelles, et règle le GN. Seul l'admin ForgeRôle nomme les ORGA+.</p>
         <article class="aide-page" id="p-evenement">
           <h4>Réglages du GN → Infos du GN</h4>
-          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu), <strong>Page publique</strong>, <strong>Apparence et modules</strong> (couleur d'accent, ambiance, logo, bannière, et les <a href="#modules">modules</a> à activer), <strong>ORGA et responsabilités</strong>. Vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
+          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu), <strong>Page publique</strong>, <strong>Apparence et modules</strong> (couleur d'accent, ambiance, logo, bannière, et les <a href="#modules">modules</a> à activer), <strong>ORGA et responsabilités</strong>. Dans Présentation et dates, réglez aussi le lien Discord du GN et le <a href="#tuto-discord">bot ForgeRôle</a>. Vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
         </article>
         <article class="aide-page" id="p-attente">
           <h4>Participants → Liste d'attente</h4>
