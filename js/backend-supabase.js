@@ -879,6 +879,7 @@ export async function create(url, key, { r2 = '' } = {}) {
     async delierDiscord() { return this.discordAppel('delier'); },
     async discordSalons(g = G()) { return this.discordAppel('salons', { gn: g }); },
     async discordConfigurer(reglages, g = G()) { return this.discordAppel('configurer', { gn: g, ...reglages }); },
+    async discordAnnonceForge(sujet, corps) { check(await sb.rpc('discord_annonce_forge', { sujet, corps })); },
     async discordSynchroniser(g = G()) { return this.discordAppel('synchroniser', { gn: g }); },
     async discordSalonsGroupes(groupe = null, g = G()) { return this.discordAppel('salons_groupes', { gn: g, groupe }); },
     async discordDeconnecter(g = G()) { return this.discordAppel('deconnecter', { gn: g }); },

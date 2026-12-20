@@ -6230,3 +6230,18 @@ $$;
 drop trigger if exists discord_partenaire on public.partenaires;
 create trigger discord_partenaire after insert or update of actif, slug on public.partenaires for each row execute function public.discord_partenaire();
 -- ===== fin Discord, suite
+
+-- Annonce de ForgeRôle (admin) publiée dans #annonces du serveur ForgeRôle, avec ou sans lettre d'infos
+create or replace function public.discord_annonce_forge(sujet text, corps text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.is_super_admin() then raise exception 'Réservé à l''admin ForgeRôle'; end if;
+  if not public.discord_forge_actif() then raise exception 'Le serveur Discord de ForgeRôle n''est pas connecté (Réglages du site)'; end if;
+  if coalesce(btrim(sujet), '') = '' or coalesce(btrim(corps), '') = '' then raise exception 'Sujet et message obligatoires'; end if;
+  perform public.discord_ajouter('annonce_forge', null, null, jsonb_build_object('sujet', left(sujet, 250), 'corps', left(corps, 3900)));
+end;
+$$;
+revoke execute on function public.discord_annonce_forge(text, text) from public, anon;
+grant execute on function public.discord_annonce_forge(text, text) to authenticated;

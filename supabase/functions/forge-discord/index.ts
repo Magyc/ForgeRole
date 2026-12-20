@@ -647,6 +647,16 @@ async function traiter(t: any, finAvant: number) {
       }] });
       return;
     }
+    case 'annonce_forge': {
+      if (!bot.salons?.annonces) return;
+      const m = await poster(bot.salons.annonces, { embeds: [{
+        title: court(t.donnees.sujet, 250), description: t.donnees.corps, color: OR, url: `${site}/`,
+        footer: { text: 'ForgeRôle' }, timestamp: t.cree_le,
+      }] });
+      // salon d'annonces : les serveurs qui le suivent (Discord des GN) reçoivent le message
+      await discord('POST', `/channels/${bot.salons.annonces}/messages/${m.id}/crosspost`).catch(() => null);
+      return;
+    }
     case 'alerte': {
       if (!bot.salons?.alertes) return;
       const motifs: Record<string, string> = { creer_gn: 'Création de GN', question: 'Question', partenariat: 'Partenariat', technique: 'Problème technique', suggestion: 'Suggestion', autre: 'Autre' };

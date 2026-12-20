@@ -3865,10 +3865,14 @@ const CIBLES_LETTRE_FORGE = { abonnes: 'Abonnés à la lettre d\'infos', tous: '
 async function vueLettres() {
   const [lettres, reglages] = await Promise.all([api.listLettres(), api.getReglages()]);
   const quota = reglages.courriels_par_jour || 280;
+  const discordForge = !!reglages.discord_bot?.guild;
   vue.innerHTML = `
     <h1>Lettre d'infos</h1>
-    <p class="aide">Un e-mail aux comptes de ForgeRôle. Pour écrire aux inscrits d'un seul GN, ses orgas passent par « Annonces » dans l'espace du GN.</p>
+    <p class="aide">Un e-mail aux comptes de ForgeRôle${discordForge ? ', et/ou une annonce dans #annonces du Discord de ForgeRôle' : ''}. Pour écrire aux inscrits d'un seul GN, ses orgas passent par « Annonces » dans l'espace du GN.</p>
     <form id="form-lettre" class="formulaire carte">
+      ${discordForge ? `<div class="champ"><label for="l-canal">Où publier</label>
+        <select id="l-canal" name="canal"><option value="email">Par e-mail seulement</option><option value="les-deux">Par e-mail et dans #annonces sur Discord</option><option value="discord">Dans #annonces sur Discord seulement</option></select>
+        <small class="aide">Les serveurs Discord qui suivent #annonces (ceux des GN) reçoivent aussi l'annonce.</small></div>` : ''}
       <div class="champ"><label for="l-cible">Destinataires</label>
         <select id="l-cible" name="cible">${Object.entries(CIBLES_LETTRE_FORGE).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
         <small class="aide" id="l-nb"></small></div>
@@ -3899,14 +3903,25 @@ async function vueLettres() {
   };
   form.cible.onchange = compter;
   await compter();
+  const champCible = form.cible.closest('.champ');
+  if (form.canal) form.canal.onchange = () => { champCible.hidden = form.canal.value === 'discord'; };
   form.onsubmit = (e) => {
     e.preventDefault();
     const d = lireFormulaire(form);
+    const canal = d.canal || 'email';
+    if (canal !== 'email') {
+      if (canal === 'discord') {
+        if (!confirm(`Publier « ${d.sujet} » dans #annonces sur Discord ?`)) return;
+        action(e.submitter, async () => { await api.discordAnnonceForge(d.sujet, d.corps); form.reset(); champCible.hidden = false; }, 'Annonce envoyée sur Discord : elle arrive dans la minute.');
+        return;
+      }
+    }
     if (!combien) { toast('Personne ne recevrait cette lettre pour l\'instant.', 'erreur'); return; }
     if (!confirm(`Envoyer « ${d.sujet} » à ${combien} personne(s) ? Un e-mail envoyé ne peut pas être rattrapé.`)) return;
     action(e.submitter, async () => {
       const n = await api.envoyerLettre({ cible: d.cible, sujet: d.sujet, corps: d.corps });
-      toast(`Lettre mise en file pour ${n} personne(s).`);
+      if (canal === 'les-deux') await api.discordAnnonceForge(d.sujet, d.corps);
+      toast(`Lettre mise en file pour ${n} personne(s)${canal === 'les-deux' ? ', et annonce envoyée sur Discord' : ''}.`);
       await vueLettres();
     });
   };
