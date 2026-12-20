@@ -1,10 +1,11 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=62';
+import { getApi } from './api.js?v=63';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
   charteHtml, fmtDateCourte,
-} from './ui.js?v=62';
+} from './ui.js?v=63';
+import { faqHtml, estJeton } from './inscriptions.js?v=63';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -152,6 +153,31 @@ try {
     brancherSignalements(ev, session);
   }
 
+  // Lot O : FAQ du GN, lien d'un groupe d'amis (?groupe=…) ou invitation personnelle de l'orga (?invitation=…)
+  const params = new URLSearchParams(location.search);
+  const jetonGroupe = estJeton(params.get('groupe')) ? params.get('groupe') : null;
+  const jetonInvit = estJeton(params.get('invitation')) ? params.get('invitation') : null;
+  const [faq, groupe, invitation] = await Promise.all([
+    ev.id && mods.faq ? api.listFaq(ev.id).catch(() => []) : [],
+    jetonGroupe && mods.tablees ? api.tableeInvitation(jetonGroupe).catch(() => null) : null,
+    jetonInvit ? api.invitationGn(jetonInvit).catch(() => null) : null,
+  ]);
+  if (faq.length) {
+    document.getElementById('faq').hidden = false;
+    document.getElementById('liste-faq').innerHTML = faqHtml(faq);
+  } else retirer('faq');
+  const groupeOk = groupe && groupe.gn_id === ev.id ? groupe : null;
+  const invitOk = invitation && invitation.gn_id === ev.id && (!invitation.utilisee || invitation.par_moi) ? invitation : null;
+  const encartInvit = document.getElementById('hero-invitation');
+  const montrerEncart = (html) => { encartInvit.innerHTML = html; encartInvit.hidden = false; };
+  if (jetonInvit) {
+    montrerEncart(!invitOk ? 'Ce lien d\'invitation n\'est plus valable (ou a déjà servi). Demandez-en un nouveau à l\'orga.'
+      : `${invitOk.prenom ? `Bonjour ${esc(invitOk.prenom)} : l` : 'L'}'orga vous invite à vous inscrire comme <strong>${invitOk.role === 'pnj' ? 'PNJ' : 'joueur'}</strong>. Votre place est gardée.`);
+  } else if (jetonGroupe) {
+    montrerEncart(!groupeOk ? 'Ce lien de groupe d\'amis n\'est plus valable : demandez-en un nouveau à vos amis.'
+      : `${esc(groupeOk.par || 'Un ami')} vous invite dans son groupe d'amis <strong>« ${esc(groupeOk.nom)} »</strong> (${groupeOk.nb} personne${groupeOk.nb > 1 ? 's' : ''}). En vous inscrivant par ce lien, vous le rejoignez : l'orga saura que vous venez ensemble.`);
+  }
+
   if (session) document.getElementById('lien-espace').textContent = niveauRole(session.profile.role) >= 1 ? 'Espace orga' : 'Mon espace';
   else document.getElementById('lien-espace').href = 'connexion.html';
 
@@ -213,19 +239,40 @@ try {
       });
       statut.textContent = equipeOrga ? 'Vous faites partie de l\'équipe.' : 'Vous êtes inscrit à ce GN.';
       document.getElementById('cta-texte').textContent = equipeOrga ? 'Votre espace orga vous attend.' : 'Votre personnage vous attend.';
+      // déjà inscrit, venu par le lien d'un groupe d'amis : on le rejoint d'un clic
+      if (groupeOk && equipeOrga) montrerEncart('Les groupes d\'amis sont réservés aux joueurs et PNJ : en tant qu\'orga, vous les voyez dans votre espace.');
+      else if (groupeOk?.membre) montrerEncart(`Vous êtes déjà dans le groupe d'amis « ${esc(groupeOk.nom)} ».`);
+      else if (groupeOk) {
+        montrerEncart(`${esc(groupeOk.par || 'Un ami')} vous invite dans son groupe d'amis <strong>« ${esc(groupeOk.nom)} »</strong>. <button type="button" class="bouton bouton-petit" id="rejoindre-groupe">Rejoindre ce groupe</button>`);
+        document.getElementById('rejoindre-groupe').onclick = async (e) => {
+          e.target.disabled = true;
+          try {
+            await api.rejoindreTablee(jetonGroupe);
+            api.choisirGn(ev.id);
+            location.href = 'espace.html#inscription';
+          } catch (err) {
+            toast(err.message, 'erreur');
+            e.target.disabled = false;
+          }
+        };
+      }
+      if (invitOk) montrerEncart('Vous êtes déjà inscrit à ce GN : rien de plus à faire.');
     } else {
       const attente = modulesActifs(ev).attente;
-      const libelle = complet && !recrutePnj(ev) ? (attente ? 'Rejoindre la liste d\'attente' : 'Complet') : 'S\'inscrire';
+      // invité par l'orga (import) : place gardée, même complet
+      const libelle = invitOk ? 'Confirmer mon inscription' : complet && !recrutePnj(ev) ? (attente ? 'Rejoindre la liste d\'attente' : 'Complet') : 'S\'inscrire';
       statut.textContent = complet
         ? (recrutePnj(ev) ? `Complet côté joueurs : ${attente ? 'liste d\'attente, ou ' : ''}venez comme PNJ.` : (attente ? 'Complet : les inscriptions passent en liste d\'attente.' : 'Complet : les inscriptions sont fermées.'))
         : (ev.inscription_mode === 'invitation' ? 'Inscription sur invitation.' : '');
       // complet, sans liste d'attente ni place PNJ : plus d'inscription possible
-      if (complet && !attente && !recrutePnj(ev)) boutons.forEach((b) => { b.disabled = true; });
+      if (complet && !attente && !recrutePnj(ev) && !invitOk) boutons.forEach((b) => { b.disabled = true; });
+      if (invitOk) statut.textContent = 'Invitation de l\'orga : votre place est gardée.';
       boutons.forEach((b) => {
         b.textContent = libelle;
         b.onclick = async () => {
-          const choix = await demanderInscription(api, ev);
-          if (!choix) return;
+          const reponse = await demanderInscription(api, ev, { invitation: invitOk });
+          if (!reponse) return;
+          const choix = { ...reponse, invitation: invitOk ? jetonInvit : null, groupe: groupeOk ? jetonGroupe : null };
           if (!session) {
             // l'inscription se termine après la connexion ou la création du compte
             localStorage.setItem('forge-inscrire', JSON.stringify({ id: ev.id, ...choix }));
@@ -234,7 +281,8 @@ try {
             return;
           }
           try {
-            await api.rejoindreGn(ev.id, choix);
+            const r = await api.rejoindreGn(ev.id, choix);
+            if (r?.erreurGroupe) alert(`Vous êtes bien inscrit, mais vous n'avez pas pu rejoindre le groupe d'amis : ${r.erreurGroupe}`);
             api.choisirGn(ev.id);
             location.href = 'espace.html#inscription';
           } catch (e) {

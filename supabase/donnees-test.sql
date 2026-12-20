@@ -181,6 +181,36 @@ begin
 end;
 $$;
 
+-- 8. Lot O : FAQ, groupe d'amis et invitations importées à Valmont, ajoutés une seule fois
+do $$
+declare
+  v uuid := (select id from public.gns where slug = 'ombres-de-valmont');
+  ines uuid := (select id from auth.users where email = 'ines.bernard@forgerole-test.invalid');
+  hugo uuid := (select id from auth.users where email = 'hugo.petit@forgerole-test.invalid');
+  camille uuid := (select id from auth.users where email = 'camille.durand@forgerole-test.invalid');
+  t uuid;
+begin
+  if v is null or ines is null or exists (select 1 from public.faq where gn_id = v) then
+    return;
+  end if;
+  insert into public.faq (gn_id, rubrique, question, reponse, ordre) values
+    (v, 'Inscription', 'Puis-je venir avec des amis ?', 'Oui : dans « Mon inscription », créez un groupe d''amis et envoyez-leur le lien. Nous essaierons de vous loger ensemble et de lier vos personnages.', 0),
+    (v, 'Inscription', 'Quand saurai-je si mon inscription est validée ?', 'Sous une semaine en général : vous recevez un e-mail dès qu''un orga l''a validée.', 1),
+    (v, 'Sur place', 'Faut-il apporter son couchage ?', 'Oui, duvet et oreiller. Les lits sont fournis dans les dortoirs.', 2),
+    (v, 'Sur place', 'Les repas sont-ils compris ?', 'Tous les repas du vendredi soir au dimanche midi sont compris dans le prix. Signalez votre régime dans votre profil.', 3);
+  if hugo is not null and exists (select 1 from public.participations where gn_id = v and user_id = ines)
+     and exists (select 1 from public.participations where gn_id = v and user_id = hugo) then
+    insert into public.tablees (gn_id, nom, cree_par, note_orga) values (v, 'Les Lanternes', ines, 'Même dortoir si possible')
+      returning id into t;
+    insert into public.tablee_membres (tablee_id, gn_id, user_id) values (t, v, ines), (t, v, hugo);
+  end if;
+  insert into public.invitations_gn (gn_id, email, prenom, nom, role, valider, invite_par, envoye_le, nb_envois) values
+    (v, 'alice.nouvelle@forgerole-test.invalid', 'Alice', 'Nouvelle', 'joueur', true, camille, now(), 1),
+    (v, 'bruno.pnj@forgerole-test.invalid', 'Bruno', 'Renfort', 'pnj', true, camille, null, 0)
+    on conflict do nothing;
+end;
+$$;
+
 -- 8. Groupes et factions (lot P), ajoutés une seule fois dans Les Ombres de Valmont :
 --    deux groupes (Famille de Valmont, Domesticité), une faction publique (Les Enquêteurs)
 --    et une faction secrète (La Loge du Corbeau), avec une annonce et une tâche ciblées.
