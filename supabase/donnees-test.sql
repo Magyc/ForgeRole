@@ -425,8 +425,7 @@ $$;
 
 -- 12. Partenaires présents, infos pratiques : l'Atelier a rempli les siennes, l'orga lui a donné un emplacement (une seule fois)
 update public.gn_partenaires set
-  logistique = '{"arrivee_heure": "14:00", "personnes": 2, "electricite": true, "tables": 2, "repas": "2 personnes, tous les repas", "couchage": "Notre tente"}'::jsonb
-    || jsonb_build_object('arrivee_jour', (select date_debut::text from public.gns where id = gn_id)),
+  logistique = '{"electricite": true, "repas": true, "couchage": false, "besoins": "Arrivée vendredi vers 14 h, 2 personnes. Un emplacement de 3 x 3 m pour notre barnum, accès voiture pour décharger."}'::jsonb,
   emplacement = 'À côté de la taverne'
 where partenaire_id = (select id from public.partenaires where slug = 'atelier-fer-cuir')
   and gn_id = (select id from public.gns where slug = 'ombres-de-valmont')

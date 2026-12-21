@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=88';
+import { getApi } from './api.js?v=89';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,15 +8,15 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=88';
-import { creerOutils } from './outils.js?v=88';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=88';
-import { creerZip } from './zip.js?v=88';
-import { creerSecurite } from './securite.js?v=88';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=88';
-import { creerInscriptions } from './inscriptions.js?v=88';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=88';
-import { demanderJetonAntiRobot } from './antirobot.js?v=88';
+} from './ui.js?v=89';
+import { creerOutils } from './outils.js?v=89';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=89';
+import { creerZip } from './zip.js?v=89';
+import { creerSecurite } from './securite.js?v=89';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=89';
+import { creerInscriptions } from './inscriptions.js?v=89';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=89';
+import { demanderJetonAntiRobot } from './antirobot.js?v=89';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -3860,27 +3860,24 @@ const STATUTS_PRESENCE = {
   refuse: ['Refusé', 'badge-vide'],
 };
 
-// Infos pratiques d'un partenaire présent, pour l'orga (arrivée, électricité, tables, repas, couchage)
+// Infos pratiques d'un partenaire présent, pour l'orga : trois souhaits « si possible » et un champ libre (choix de Ferdi)
+const SOUHAITS_PARTENAIRE = [['electricite', 'Électricité'], ['repas', 'Repas'], ['couchage', 'Couchage']];
 const RESUME_LOGISTIQUE_PARTENAIRE = (lg = {}) => [
-  lg.arrivee_jour && `arrivée ${fmtDateCourte(lg.arrivee_jour)}${lg.arrivee_heure ? ` ${lg.arrivee_heure}` : ''}`,
-  lg.depart_jour && `départ ${fmtDateCourte(lg.depart_jour)}${lg.depart_heure ? ` ${lg.depart_heure}` : ''}`,
-  lg.personnes && `${lg.personnes} pers.`, lg.electricite && 'électricité', lg.tables && `${lg.tables} table(s)`,
-  lg.repas && `repas : ${lg.repas}`, lg.couchage && `couchage : ${lg.couchage}`, lg.besoins,
+  SOUHAITS_PARTENAIRE.filter(([k]) => lg[k] === true).map(([, t]) => t.toLowerCase()).join(', ').replace(/^./, (c) => c.toUpperCase()),
+  lg.besoins,
 ].filter(Boolean).join(' · ');
 function logistiquePartenaireHtml(l) {
   const lg = l.logistique || {};
   const id = esc(l.gn_id);
-  const champ = (k, libelle, type = 'text', attrs = '') => `<div class="champ"><label for="lp-${k}-${id}">${libelle}</label><input id="lp-${k}-${id}" name="${k}" type="${type}" value="${esc(lg[k] ?? '')}" ${attrs}></div>`;
-  return `<details class="logistique-partenaire"${Object.keys(lg).length ? '' : ' open'}><summary>Infos pratiques pour l'orga${Object.keys(lg).length ? ` : ${esc(RESUME_LOGISTIQUE_PARTENAIRE(lg))}` : ' (à remplir)'}</summary>
-    <form class="formulaire grille" data-logi="${id}">
-      ${champ('arrivee_jour', 'Jour d\'arrivée', 'date')}${champ('arrivee_heure', 'Heure d\'arrivée', 'time', 'step="900"')}
-      ${champ('depart_jour', 'Jour de départ', 'date')}${champ('depart_heure', 'Heure de départ', 'time', 'step="900"')}
-      ${champ('personnes', 'Personnes sur le stand', 'number', 'min="0" max="999"')}${champ('tables', 'Tables souhaitées', 'number', 'min="0" max="999"')}
-      <div class="champ"><label class="case"><input type="checkbox" name="electricite"${lg.electricite ? ' checked' : ''}> Besoin d'électricité</label></div>
-      ${champ('repas', 'Repas sur place', 'text', 'maxlength="500" placeholder="Ex. : 2 personnes, tous les repas"')}
-      ${champ('couchage', 'Couchage', 'text', 'maxlength="500" placeholder="Ex. : notre tente, ou dortoir"')}
-      <div class="champ pleine"><label for="lp-besoins-${id}">Autres besoins (surface, barnum, eau, accès véhicule…)</label><textarea id="lp-besoins-${id}" name="besoins" rows="2" maxlength="500">${esc(lg.besoins || '')}</textarea></div>
-      <div class="actions pleine"><button class="bouton bouton-petit" type="submit">Enregistrer</button></div>
+  const rempli = Object.keys(lg).length > 0;
+  return `<details class="logistique-partenaire"${rempli ? '' : ' open'}><summary>Infos pratiques pour l'orga${rempli ? ` : ${esc(RESUME_LOGISTIQUE_PARTENAIRE(lg) || 'rien de particulier')}` : ' (à remplir)'}</summary>
+    <form class="formulaire" data-logi="${id}">
+      <fieldset class="champ"><legend>Si possible, j'aurais besoin de :</legend>
+        <div class="cases">${SOUHAITS_PARTENAIRE.map(([k, t]) => `<label class="case"><input type="checkbox" name="${k}"${lg[k] ? ' checked' : ''}> ${t}</label>`).join('')}</div></fieldset>
+      <div class="champ"><label for="lp-besoins-${id}">Remarques et besoins</label><textarea id="lp-besoins-${id}" name="besoins" rows="3" maxlength="1000"
+        placeholder="Ex. : arrivée vendredi vers 14 h, 2 personnes ; un emplacement de 3 x 3 m pour notre barnum ; accès voiture pour décharger.">${esc(lg.besoins || '')}</textarea>
+        <small>Pensez à l'heure d'arrivée et au nombre de personnes sur le stand.</small></div>
+      <div class="actions"><button class="bouton bouton-petit" type="submit">Enregistrer</button></div>
     </form>
   </details>`;
 }
@@ -3960,8 +3957,8 @@ function brancherPresencesVitrine(v, presences) {
   zone.querySelectorAll('form[data-logi]').forEach((f) => {
     f.onsubmit = (e) => {
       e.preventDefault();
-      const d = lireFormulaire(f);
-      d.electricite = f.electricite.checked;
+      const d = { besoins: f.besoins.value };
+      SOUHAITS_PARTENAIRE.forEach(([k]) => { d[k] = f[k].checked; });
       action(e.submitter, async () => { await api.logistiquePartenaire(f.dataset.logi, v.id, d); await recharger(); }, 'Infos pratiques envoyées à l\'orga.');
     };
   });

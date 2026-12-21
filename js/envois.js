@@ -1,6 +1,6 @@
 // Documents demandés aux inscrits (lot W, module « envois ») : autorisation parentale, certificat, photo…
 // L'orga dit ce qu'il attend ; chaque inscrit dépose son fichier ; l'orga le valide ou le refuse avec un motif.
-import { esc, action, toast, texteEnParagraphes, fmtDateCourte, nomComplet, age, peutVisionner, visionner, ouvrirFichier } from './ui.js?v=88';
+import { esc, action, toast, texteEnParagraphes, fmtDateCourte, nomComplet, age, peutVisionner, visionner, ouvrirFichier } from './ui.js?v=89';
 
 const POUR = { joueurs: 'Joueurs', pnj: 'PNJ', tous: 'Tous les inscrits', mineurs: 'Mineurs le jour du jeu' };
 const STATUTS = {

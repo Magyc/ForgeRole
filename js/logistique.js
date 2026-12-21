@@ -2,7 +2,7 @@
 // covoiturage, aide au montage et au rangement) et les vues des orgas, prêtes à imprimer :
 // liste d'accueil avec pointage, fiche cuisine, plan de couchage, covoiturage par ville, bénévoles.
 // Chaque question est facultative : l'ORGA+ choisit ce qu'il demande dans les réglages.
-import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=88';
+import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=89';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
@@ -297,13 +297,13 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
     return [...m.values()].map(([v, gens]) => [v, gens.sort((a, b) => (a.covoit === 'propose' ? 0 : 1) - (b.covoit === 'propose' ? 0 : 1) || nomDe(a).localeCompare(nomDe(b)))])
       .sort((a, b) => b[1].length - a[1].length);
   }
-  const besoinsPartenaire = (g) => [g.electricite ? 'électricité' : null, g.tables ? `${g.tables} table(s)` : null, g.besoins].filter(Boolean).join(' · ');
+  // souhaits « si possible » du partenaire (électricité, repas, couchage) et son champ libre
+  const oui = (b) => (b === true ? 'Oui' : '');
   function impPartenaires(D) {
     return `<article class="fiche"><h1>Partenaires présents</h1><p class="sous">${esc(D.ev.nom || '')} · ${D.partenaires.length} partenaire(s)</p>
-      ${tableau(['Partenaire', 'Emplacement', 'Arrivée', 'Départ', 'Pers.', 'Besoins', 'Repas', 'Couchage'], D.partenaires.map((x) => `<tr>
+      ${tableau(['Partenaire', 'Emplacement', 'Électricité', 'Repas', 'Couchage', 'Remarques et besoins'], D.partenaires.map((x) => `<tr>
         <td><strong>${esc(x.nom)}</strong>${x.presence ? `<br><small>${esc(x.presence)}</small>` : ''}</td><td>${esc(x.emplacement || '')}</td>
-        <td>${esc(quand(x.lg, 'arrivee', true))}</td><td>${esc(quand(x.lg, 'depart', true))}</td><td>${esc(x.lg.personnes ?? '')}</td>
-        <td>${esc(besoinsPartenaire(x.lg))}</td><td>${esc(x.lg.repas || '')}</td><td>${esc(x.lg.couchage || '')}</td></tr>`))}
+        <td>${oui(x.lg.electricite)}</td><td>${oui(x.lg.repas)}</td><td>${oui(x.lg.couchage)}</td><td>${esc(x.lg.besoins || '')}</td></tr>`))}
     </article>`;
   }
   const IMPRESSIONS = { partenaires: ['Partenaires présents', impPartenaires], accueil: ['Liste d\'accueil', impAccueil], repas: ['Fiche cuisine', impCuisine], couchage: ['Plan de couchage', impCouchage], covoit: ['Covoiturage', impCovoit], aide: ['Bénévoles', impBenevoles] };
@@ -354,13 +354,12 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
   // Partenaires présents : ce qu'ils ont rempli depuis leur vitrine, et l'emplacement donné par l'orga
   async function ongletPartenaires(zone, D) {
     zone.innerHTML = `
-      <p class="aide">Les artisans, costumiers et boutiques acceptés dans <a href="#partenaires-gn">Partenaires présents</a>. Ils remplissent leurs infos pratiques
-        (arrivée, électricité, tables, repas, couchage) depuis leur vitrine. Vous leur donnez un emplacement, visible d'eux et des inscrits dans « Venir au GN ».</p>
-      ${D.partenaires.length ? `<div class="tableau-conteneur"><table class="tableau"><thead><tr><th>Partenaire</th><th>Arrivée</th><th>Départ</th><th>Pers.</th><th>Besoins</th><th>Repas</th><th>Couchage</th><th>Emplacement</th></tr></thead><tbody>
+      <p class="aide">Les artisans, costumiers et boutiques acceptés dans <a href="#partenaires-gn">Partenaires présents</a>. Depuis leur vitrine, ils disent
+        s'ils auraient besoin, si possible, d'électricité, de repas et d'un couchage, et ajoutent leurs remarques (heure d'arrivée, nombre de personnes…). Vous leur donnez un emplacement, visible d'eux et des inscrits dans « Venir au GN ».</p>
+      ${D.partenaires.length ? `<div class="tableau-conteneur"><table class="tableau"><thead><tr><th>Partenaire</th><th>Électricité</th><th>Repas</th><th>Couchage</th><th>Remarques et besoins</th><th>Emplacement</th></tr></thead><tbody>
         ${D.partenaires.map((x) => `<tr>
           <td><strong>${esc(x.nom)}</strong>${x.presence ? `<br><small>${esc(x.presence)}</small>` : ''}${Object.keys(x.lg).length ? '' : '<br><span class="badge badge-attente">Infos pas encore remplies</span>'}</td>
-          <td>${esc(quand(x.lg, 'arrivee', true))}</td><td>${esc(quand(x.lg, 'depart', true))}</td><td>${esc(x.lg.personnes ?? '')}</td>
-          <td>${esc(besoinsPartenaire(x.lg))}</td><td>${esc(x.lg.repas || '')}</td><td>${esc(x.lg.couchage || '')}</td>
+          <td>${oui(x.lg.electricite)}</td><td>${oui(x.lg.repas)}</td><td>${oui(x.lg.couchage)}</td><td>${esc(x.lg.besoins || '')}</td>
           <td><div class="en-ligne"><input data-emplacement="${esc(x.partenaire_id)}" value="${esc(x.emplacement || '')}" maxlength="200" placeholder="Ex. : près de la taverne">
             <button type="button" class="bouton bouton-petit bouton-secondaire" data-enregistrer="${esc(x.partenaire_id)}">OK</button></div></td>
         </tr>`).join('')}</tbody></table></div>`

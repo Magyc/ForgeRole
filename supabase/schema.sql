@@ -6637,10 +6637,24 @@ $$;
 revoke execute on function public.retirer_presence(uuid, uuid) from public, anon;
 grant execute on function public.retirer_presence(uuid, uuid) to authenticated;
 
--- Infos pratiques du partenaire (remplies par lui ou par les orgas) et emplacement sur le site (orgas)
---   logistique : { arrivee_jour, arrivee_heure, depart_jour, depart_heure, personnes, electricite, tables, repas, couchage, besoins }
+-- Infos pratiques du partenaire (remplies par lui ou par les orgas) et emplacement sur le site (orgas).
+-- Volontairement simple (choix de Ferdi) : trois souhaits « si possible » et un champ libre.
+--   logistique : { electricite, repas, couchage (booléens), besoins (texte : heure d'arrivée, nombre de personnes, barnum…) }
 alter table public.gn_partenaires add column if not exists logistique jsonb not null default '{}'::jsonb;
 alter table public.gn_partenaires add column if not exists emplacement text check (length(emplacement) <= 200);
+-- première version (arrivée, personnes, tables… en champs séparés) : tout passe dans le champ libre
+update public.gn_partenaires set logistique = jsonb_strip_nulls(jsonb_build_object(
+    'electricite', coalesce(logistique ->> 'electricite', 'false')::boolean,
+    'repas', coalesce(logistique ->> 'repas', '') <> '', 'couchage', coalesce(logistique ->> 'couchage', '') <> '',
+    'besoins', nullif(concat_ws(' · ',
+      case when logistique ? 'arrivee_jour' then 'Arrivée ' || (logistique ->> 'arrivee_jour') || coalesce(' ' || (logistique ->> 'arrivee_heure'), '') end,
+      case when logistique ? 'personnes' then (logistique ->> 'personnes') || ' personne(s)' end,
+      case when logistique ? 'tables' then (logistique ->> 'tables') || ' table(s)' end,
+      case when jsonb_typeof(logistique -> 'repas') = 'string' then 'Repas : ' || (logistique ->> 'repas') end,
+      case when jsonb_typeof(logistique -> 'couchage') = 'string' then 'Couchage : ' || (logistique ->> 'couchage') end,
+      logistique ->> 'besoins'), '')))
+  where logistique ?| array['arrivee_jour', 'personnes', 'tables'] or jsonb_typeof(logistique -> 'repas') = 'string'
+     or jsonb_typeof(logistique -> 'couchage') = 'string';
 
 create or replace function public.logistique_partenaire(g uuid, v uuid, d jsonb, emplacement text default null)
 returns void
@@ -6650,8 +6664,6 @@ declare
   l public.gn_partenaires;
   orga boolean := public.is_staff(g);
   propre jsonb := '{}'::jsonb;
-  jour text := '^\d{4}-\d{2}-\d{2}$';
-  heure text := '^\d{2}:\d{2}(:\d{2})?$';
   k text;
 begin
   select * into l from public.gn_partenaires where gn_id = g and partenaire_id = v for update;
@@ -6661,19 +6673,10 @@ begin
     raise exception 'Le GN est passé : ces infos ne sont plus modifiables';
   end if;
   d := coalesce(d, '{}'::jsonb);
-  foreach k in array array['arrivee_jour', 'depart_jour'] loop
-    if coalesce(d ->> k, '') ~ jour then propre := propre || jsonb_build_object(k, d ->> k); end if;
+  foreach k in array array['electricite', 'repas', 'couchage'] loop
+    propre := propre || jsonb_build_object(k, jsonb_typeof(d -> k) = 'boolean' and (d ->> k)::boolean);
   end loop;
-  foreach k in array array['arrivee_heure', 'depart_heure'] loop
-    if coalesce(d ->> k, '') ~ heure then propre := propre || jsonb_build_object(k, left(d ->> k, 5)); end if;
-  end loop;
-  foreach k in array array['personnes', 'tables'] loop
-    if coalesce(d ->> k, '') ~ '^\d{1,3}$' then propre := propre || jsonb_build_object(k, (d ->> k)::int); end if;
-  end loop;
-  if jsonb_typeof(d -> 'electricite') = 'boolean' then propre := propre || jsonb_build_object('electricite', (d ->> 'electricite')::boolean); end if;
-  foreach k in array array['repas', 'couchage', 'besoins'] loop
-    if btrim(coalesce(d ->> k, '')) <> '' then propre := propre || jsonb_build_object(k, left(btrim(d ->> k), 500)); end if;
-  end loop;
+  if btrim(coalesce(d ->> 'besoins', '')) <> '' then propre := propre || jsonb_build_object('besoins', left(btrim(d ->> 'besoins'), 1000)); end if;
   update public.gn_partenaires set logistique = propre,
     emplacement = case when orga then left(nullif(btrim(coalesce(logistique_partenaire.emplacement, '')), ''), 200) else gn_partenaires.emplacement end,
     updated_at = now()

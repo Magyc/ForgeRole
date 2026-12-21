@@ -2,7 +2,7 @@
 // Cinq sources : pour tous, par archétype, par compétence, par groupe ou faction, et des dotations spéciales pour une personne.
 // Ce que reçoit chacun est calculé à partir de ces règles et des fiches de perso : le joueur le voit
 // sur sa fiche, les orgas ont la liste à préparer (totaux) et la liste par personne pour la distribution.
-import { esc, toast, action, fmtDateCourte, badgeRole } from './ui.js?v=88';
+import { esc, toast, action, fmtDateCourte, badgeRole } from './ui.js?v=89';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
