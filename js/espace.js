@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=85';
+import { getApi } from './api.js?v=86';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,15 +8,15 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=85';
-import { creerOutils } from './outils.js?v=85';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=85';
-import { creerZip } from './zip.js?v=85';
-import { creerSecurite } from './securite.js?v=85';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=85';
-import { creerInscriptions } from './inscriptions.js?v=85';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=85';
-import { demanderJetonAntiRobot } from './antirobot.js?v=85';
+} from './ui.js?v=86';
+import { creerOutils } from './outils.js?v=86';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=86';
+import { creerZip } from './zip.js?v=86';
+import { creerSecurite } from './securite.js?v=86';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=86';
+import { creerInscriptions } from './inscriptions.js?v=86';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=86';
+import { demanderJetonAntiRobot } from './antirobot.js?v=86';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -1676,11 +1676,11 @@ async function vueJoueurs(filtreInitial) {
     consentement: triConsentement,
     suivi: (j) => ({ paye: 0, partiel: 1, a_payer: 2, inconnu: 3 }[j.paiement?.etat] ?? 4) * 10 + (j.logistique ? 0 : 1),
   }, etatTri, () => dessiner());
-  if (filtreInitial && FILTRES[filtreInitial] && filtre.querySelector(`option[value="${filtreInitial}"]`)) filtre.value = filtreInitial;
+  if (filtreInitial && Object.hasOwn(FILTRES, filtreInitial) && filtre.querySelector(`option[value="${filtreInitial}"]`)) filtre.value = filtreInitial;
   function dessiner() {
     const f = document.getElementById('recherche').value.toLowerCase();
     const cle = filtre?.value;
-    const liste = trier(tous.filter((j) => (!cle || FILTRES[cle](j))
+    const liste = trier(tous.filter((j) => (!cle || !Object.hasOwn(FILTRES, cle) || FILTRES[cle](j))
       && (!f || [nomComplet(j), j.email, j.perso?.nom, j.perso?.archetype, ...j.referents.map(nomComplet)].join(' ').toLowerCase().includes(f))));
     affiches = liste;
     tbody.innerHTML = liste.length ? liste.map((j) => `
@@ -2877,7 +2877,7 @@ async function vuePnjs(filtreInitial) {
       </tr>`).join('') : `<tr><td colspan="11" class="vide">${pnjs.length ? 'Aucun PNJ trouvé.' : 'Aucun PNJ inscrit pour l\'instant.'}</td></tr>`;
   }
   const filtrePnj = document.getElementById('filtre-pnj');
-  if (filtrePnj && FILTRES[filtreInitial]) filtrePnj.value = filtreInitial;
+  if (filtrePnj && Object.hasOwn(FILTRES, filtreInitial || '')) filtrePnj.value = filtreInitial;
   if (filtrePnj) filtrePnj.onchange = dessiner;
   dessiner();
   document.getElementById('recherche-pnj').oninput = dessiner;

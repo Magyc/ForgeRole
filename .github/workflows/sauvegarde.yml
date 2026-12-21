@@ -8,6 +8,10 @@ on:
     - cron: '17 2 * * *'
   workflow_dispatch:
 
+# Le jeton GitHub du travail ne peut que lire le dépôt (rien d'autre n'est nécessaire).
+permissions:
+  contents: read
+
 jobs:
   sauvegarder:
     runs-on: ubuntu-latest

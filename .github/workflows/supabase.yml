@@ -12,6 +12,10 @@ on:
 
 concurrency: supabase-${{ github.ref_name }}
 
+# Le jeton GitHub du travail ne peut que lire le dépôt (rien d'autre n'est nécessaire).
+permissions:
+  contents: read
+
 jobs:
   deployer:
     runs-on: ubuntu-latest

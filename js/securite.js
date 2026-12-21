@@ -3,7 +3,7 @@
 import {
   esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN,
   MODELE_CHARTE, blocsCharte, charteHtml, MOMENTS_SIGNALEMENT, STATUTS_SIGNALEMENT,
-} from './ui.js?v=85';
+} from './ui.js?v=86';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, gn (GN ouvert) }
 export function creerSecurite(ctx) {

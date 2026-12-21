@@ -1,8 +1,8 @@
 // Page de connexion / inscription.
-import { getApi } from './api.js?v=85';
-import { esc, action, toast, bandeauDemo } from './ui.js?v=85';
-import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=85';
-import { brancherAntiRobot } from './antirobot.js?v=85';
+import { getApi } from './api.js?v=86';
+import { esc, action, toast, bandeauDemo } from './ui.js?v=86';
+import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=86';
+import { brancherAntiRobot } from './antirobot.js?v=86';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -41,7 +41,10 @@ onglets.forEach((o) => { o.onclick = () => montrer(o.dataset.onglet); });
 const params = new URLSearchParams(location.search);
 // page où revenir après la connexion (seulement dans l'espace, jamais vers un autre site) ;
 // par défaut « Mon profil », dans l'espace ForgeRôle (hors de tout GN)
-const retour = /^[?#]/.test(params.get('retour') || '') ? `espace.html${params.get('retour')}` : 'espace.html#profil';
+const demande = params.get('retour') || '';
+// on ne garde que la partie après « ? » ou « # » : impossible de partir vers une autre adresse
+const retour = demande.startsWith('#') ? `espace.html#${demande.slice(1)}`
+  : demande.startsWith('?') ? `espace.html?${demande.slice(1)}` : 'espace.html#profil';
 if (params.has('nouveau')) {
   formC.hidden = true;
   document.querySelector('.onglets').hidden = true;
