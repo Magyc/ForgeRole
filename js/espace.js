@@ -16,6 +16,7 @@ import { creerSecurite } from './securite.js?v=82';
 import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=82';
 import { creerInscriptions } from './inscriptions.js?v=82';
 import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=82';
+import { demanderJetonAntiRobot } from './antirobot.js?v=82';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -4509,8 +4510,10 @@ async function vueAdmin(recherche) {
         action(sup, async () => { await api.setSuperAdmin(c.id, oui); c.super_admin = oui; }, 'Statut modifié.')
           .then(() => { sup.checked = !!c.super_admin; });
       };
-      tr.querySelector('[data-mdp]').onclick = (e) => {
-        action(e.target, () => api.resetPassword(c.email), `Lien de réinitialisation envoyé à ${c.email}.`);
+      tr.querySelector('[data-mdp]').onclick = async (e) => {
+        const jeton = await demanderJetonAntiRobot(`Lien de mot de passe pour ${nomComplet(c)}`);
+        if (jeton === null) return;
+        action(e.target, () => api.resetPassword(c.email, jeton), `Lien de réinitialisation envoyé à ${c.email}.`);
       };
       const btn = tr.querySelector('[data-supprimer]');
       if (btn) {

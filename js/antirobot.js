@@ -45,3 +45,32 @@ export function brancherAntiRobot(form) {
     return t;
   };
 }
+
+// Pour une action isolée qui passe par l'authentification (ex. l'admin envoie un lien de mot de passe
+// à quelqu'un) : petite fenêtre avec la case anti-robots. Renvoie le jeton, undefined si la protection
+// est désactivée, ou null si la personne annule.
+export async function demanderJetonAntiRobot(titre) {
+  if (!antiRobotActif()) return undefined;
+  const d = document.createElement('dialog');
+  d.className = 'dialogue';
+  d.innerHTML = `
+    <form class="formulaire">
+      <h2></h2>
+      <p>Une dernière vérification anti-robots avant l'envoi.</p>
+      <div class="actions"><button type="button" class="bouton bouton-secondaire" data-annuler>Annuler</button><button type="submit" class="bouton">Envoyer</button></div>
+    </form>`;
+  d.querySelector('h2').textContent = titre;
+  document.body.appendChild(d);
+  const form = d.querySelector('form');
+  const jeton = brancherAntiRobot(form);
+  return new Promise((ok) => {
+    let resultat = null;
+    d.querySelector('[data-annuler]').onclick = () => d.close();
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      try { resultat = await jeton(); d.close(); } catch (err) { alert(err.message); }
+    };
+    d.onclose = () => { d.remove(); ok(resultat); };
+    d.showModal();
+  });
+}
