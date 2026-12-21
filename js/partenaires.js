@@ -1,9 +1,10 @@
 // Annuaire public des partenaires : artisans, costumiers, lieux, boutiques, associations…
-import { getApi } from './api.js?v=91';
-import { esc, bandeauDemo, toast, CATEGORIES_PARTENAIRE, lienPartenaire, lienVitrine, trierEvenements, datesEvenement } from './ui.js?v=91';
+import { getApi } from './api.js?v=92';
+import { esc, bandeauDemo, completerPied, toast, CATEGORIES_PARTENAIRE, lienPartenaire, lienVitrine, trierEvenements, datesEvenement } from './ui.js?v=92';
 
 const api = await getApi();
 bandeauDemo(api);
+completerPied(api);
 
 function carte(p) {
   const prochain = trierEvenements(p.contenu?.evenements).a_venir[0];

@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=91';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=91';
+import { erreurMotDePasse } from './motdepasse.js?v=92';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=92';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -43,7 +43,15 @@ const CHAMPS_PUBLICS = ['prenom', 'nom'];
 const CLE_GN = 'forge-gn';
 const CHAMPS_PERSO = ['lettres_gn', 'lettres_forge', 'date_naissance', 'telephone', 'discord', 'urgence_nom', 'urgence_telephone', 'regime', 'sante', 'remarques', 'consentement_sante_le', 'accord_parental_le'];
 // Réglages de ForgeRôle modifiables par le super admin
-const CHAMPS_REGLAGES = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication'];
+const CHAMPS_REGLAGES = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication',
+  'dons_actifs', 'dons_couts', 'dons_recus', 'dons_periode', 'dons_maj_le', 'dons_merci', 'dons_donateurs', 'abonnements_actifs', 'tarifs', 'tarifs_texte'];
+// valeurs non textuelles des réglages (interrupteurs, listes, montant) : gardées telles quelles, jamais remplacées par null
+const valeurReglage = (k, v) => {
+  if (typeof v === 'boolean' || (v && typeof v === 'object')) return v;
+  if (k === 'dons_recus') return Math.max(0, Number(String(v ?? '').replace(',', '.')) || 0);
+  return v || null;
+};
+const CHAMPS_ABONNEMENT = ['vitrine_id', 'formule', 'montant', 'debut', 'fin', 'encart', 'paye_le', 'note'];
 
 // une version de vitrine sans les adresses calculées (seuls les chemins sont enregistrés)
 const sansUrlsVitrine = ({ logo_url, banniere_url, photos_urls, ...d }) => d;
@@ -698,9 +706,27 @@ export async function create(url, key, { r2 = '' } = {}) {
       return check(await sb.from('forge_reglages').select('*').eq('id', 1).maybeSingle()) || {};
     },
     async saveReglages(d) {
-      const maj = Object.fromEntries(CHAMPS_REGLAGES.filter((k) => k in d).map((k) => [k, d[k] || null]));
+      const maj = Object.fromEntries(CHAMPS_REGLAGES.filter((k) => k in d).map((k) => [k, valeurReglage(k, d[k])]));
       if ('courriels_par_jour' in maj) maj.courriels_par_jour = Math.max(1, Number(maj.courriels_par_jour) || 280);
       check(await sb.from('forge_reglages').update({ ...maj, updated_at: new Date().toISOString() }).eq('id', 1));
+    },
+
+    // ----- Abonnements des vitrines (forfait d'encart, adhésion), enregistrés par l'admin -----
+    async listAbonnements() {
+      return check(await sb.from('abonnements').select('*, partenaires(nom, genre, slug, encart_jusqu_au)').order('fin', { ascending: false }));
+    },
+    async abonnementsVitrine(v) {
+      return check(await sb.from('abonnements').select('*').eq('vitrine_id', v).order('fin', { ascending: false }));
+    },
+    async saveAbonnement(d) {
+      const champs = Object.fromEntries(CHAMPS_ABONNEMENT.filter((k) => k in d).map((k) => [k, k === 'encart' ? !!d[k] : d[k] === '' ? null : d[k]]));
+      if ('montant' in champs && champs.montant != null) champs.montant = Number(String(champs.montant).replace(',', '.'));
+      champs.updated_at = new Date().toISOString();
+      if (d.id) check(await sb.from('abonnements').update(champs).eq('id', d.id));
+      else check(await sb.from('abonnements').insert(champs));
+    },
+    async deleteAbonnement(id) {
+      check(await sb.from('abonnements').delete().eq('id', id));
     },
 
     // ----- Demandes de contact -----

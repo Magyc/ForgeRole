@@ -439,3 +439,21 @@ update public.gn_partenaires set logistique = logistique || jsonb_build_object(
 where partenaire_id = (select id from public.partenaires where slug = 'atelier-fer-cuir')
   and gn_id = (select id from public.gns where slug = 'ombres-de-valmont')
   and statut = 'accepte' and not (logistique ? 'arrivee_jour');
+
+-- 14. Dons et abonnements (interrupteurs laissés éteints : l'admin les allume dans Réglages du site pour essayer).
+--     Coûts et formules d'exemple, et un abonnement de l'Atelier (avec encart) qui se termine dans 20 jours.
+update public.forge_reglages set
+  dons_couts = '[{"libelle": "Nom de domaine forgerole.fr", "montant": 12}, {"libelle": "Réserve pour passer aux offres payantes si besoin", "montant": 60}]'::jsonb,
+  dons_recus = 30, dons_periode = '2027', dons_maj_le = current_date,
+  dons_merci = 'Merci à toutes celles et ceux qui font vivre ForgeRôle !',
+  dons_donateurs = '["Camille", "Les Compagnons de Valmont"]'::jsonb,
+  don_url = coalesce(don_url, 'https://www.helloasso.com/'),
+  tarifs = '[{"nom": "Encart annuel", "pour": "partenaire", "prix": "60 € / an", "encart": true, "url": "https://www.helloasso.com/", "description": "Votre encart en bas des pages publiques, à tour de rôle, pendant un an."},
+             {"nom": "Adhésion association", "pour": "association", "prix": "20 € / an", "encart": false, "url": "https://www.helloasso.com/", "description": "Soutenez ForgeRôle et rejoignez la communauté des associations."}]'::jsonb,
+  tarifs_texte = 'La vitrine dans l''annuaire est gratuite. Les formules ci-dessous ajoutent une mise en avant ou une adhésion, et aident à payer le site.'
+where id = 1 and dons_couts = '[]'::jsonb and tarifs = '[]'::jsonb;
+
+insert into public.abonnements (vitrine_id, formule, montant, debut, fin, encart, paye_le, note)
+select p.id, 'Encart annuel', 60, current_date - 345, current_date + 20, true, current_date - 346, 'Commande HelloAsso fictive n° 0001'
+from public.partenaires p
+where p.slug = 'atelier-fer-cuir' and not exists (select 1 from public.abonnements);

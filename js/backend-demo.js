@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=91';
+import { erreurMotDePasse } from './motdepasse.js?v=92';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -819,6 +819,14 @@ export function create() {
   const exigerMjPlus = () => {
     if (niveau() < 2) throw new Error('Réservé aux ORGA+.');
   };
+  // Un abonnement avec encart fixe la fin de l'encart du partenaire (comme le déclencheur en base)
+  function synchroniserEncart(db, v, ancien) {
+    const p = (db.partenaires || []).find((x) => x.id === v);
+    if (!p) return;
+    const fins = (db.abonnements || []).filter((a) => a.vitrine_id === v && a.encart).map((a) => a.fin).sort();
+    if (fins.length) p.encart_jusqu_au = fins[fins.length - 1];
+    else if (ancien?.encart && p.encart_jusqu_au === ancien.fin) p.encart_jusqu_au = null;
+  }
   // super admin, indépendamment du GN ouvert
   const gereVitrine = (db, v) => !!(db.vitrine_gerants || []).some((x) => x.vitrine_id === v && x.user_id === moiBrut()?.id);
   const estOrgaPlus = (db, g) => { const p = moiBrut(); return !!p && ['mjplus', 'admin'].includes(roleDe(db, p, g)); };
@@ -1862,8 +1870,53 @@ export function create() {
       ['email_expediteur', 'asso_email'].forEach((k) => { if (d[k] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d[k])) throw new Error('Adresse e-mail invalide.'); });
       if (d.discord_url && !/^https:\/\//.test(d.discord_url)) throw new Error('Le lien Discord doit commencer par https://');
       if ('courriels_par_jour' in d) d = { ...d, courriels_par_jour: Math.max(1, Number(d.courriels_par_jour) || 280) };
-      const CHAMPS = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication'];
-      db.reglages = { ...(db.reglages || {}), ...Object.fromEntries(CHAMPS.filter((k) => k in d).map((k) => [k, d[k] || null])) };
+      const CHAMPS = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication',
+        'dons_actifs', 'dons_couts', 'dons_recus', 'dons_periode', 'dons_maj_le', 'dons_merci', 'dons_donateurs', 'abonnements_actifs', 'tarifs', 'tarifs_texte'];
+      const valeur = (k, v) => {
+        if (typeof v === 'boolean' || (v && typeof v === 'object')) return v;
+        if (k === 'dons_recus') return Math.max(0, Number(String(v ?? '').replace(',', '.')) || 0);
+        return v || null;
+      };
+      db.reglages = { ...(db.reglages || {}), ...Object.fromEntries(CHAMPS.filter((k) => k in d).map((k) => [k, valeur(k, d[k])])) };
+      ecrireDb(db);
+    },
+
+    // ----- Abonnements des vitrines (comme en base : un abonnement avec encart fixe la fin de l'encart) -----
+    async listAbonnements() {
+      exigerSuperAdmin();
+      const db = lireDb();
+      return copie((db.abonnements || []).map((a) => {
+        const p = (db.partenaires || []).find((x) => x.id === a.vitrine_id) || {};
+        return { ...a, partenaires: { nom: p.nom, genre: p.genre, slug: p.slug, encart_jusqu_au: p.encart_jusqu_au } };
+      })).sort((a, b) => b.fin.localeCompare(a.fin));
+    },
+    async abonnementsVitrine(v) {
+      const db = lireDb();
+      if (!gereVitrine(db, v) && !moiBrut()?.super_admin) throw new Error('Accès refusé.');
+      return copie((db.abonnements || []).filter((a) => a.vitrine_id === v)).sort((a, b) => b.fin.localeCompare(a.fin));
+    },
+    async saveAbonnement(d) {
+      exigerSuperAdmin();
+      if (!d.vitrine_id) throw new Error('Choisissez la vitrine.');
+      if (!d.formule?.trim()) throw new Error('Indiquez la formule.');
+      if (!d.debut || !d.fin || d.fin < d.debut) throw new Error('La date de fin doit suivre la date de début.');
+      const db = lireDb();
+      db.abonnements ||= [];
+      const existant = d.id && db.abonnements.find((a) => a.id === d.id);
+      const ancien = existant ? { ...existant } : null;
+      const a = existant || { id: id(), created_at: maintenant(), rappel_le: null };
+      Object.assign(a, { vitrine_id: d.vitrine_id, formule: d.formule.trim(), montant: d.montant === '' || d.montant == null ? null : Number(String(d.montant).replace(',', '.')),
+        debut: d.debut, fin: d.fin, encart: !!d.encart, paye_le: d.paye_le || null, note: d.note || null, updated_at: maintenant() });
+      if (!existant) db.abonnements.push(a);
+      synchroniserEncart(db, a.vitrine_id, ancien);
+      ecrireDb(db);
+    },
+    async deleteAbonnement(aid) {
+      exigerSuperAdmin();
+      const db = lireDb();
+      const a = (db.abonnements || []).find((x) => x.id === aid);
+      db.abonnements = (db.abonnements || []).filter((x) => x.id !== aid);
+      if (a) synchroniserEncart(db, a.vitrine_id, a);
       ecrireDb(db);
     },
 
@@ -2090,6 +2143,7 @@ export function create() {
       db.partenaires = (db.partenaires || []).filter((x) => x.id !== pid);
       db.vitrine_gerants = (db.vitrine_gerants || []).filter((x) => x.vitrine_id !== pid);
       db.vitrine_brouillons = (db.vitrine_brouillons || []).filter((x) => x.vitrine_id !== pid);
+      db.abonnements = (db.abonnements || []).filter((x) => x.vitrine_id !== pid);
       (db.gns || []).forEach((g) => { if (g.association_id === pid) g.association_id = null; });
       ecrireDb(db);
     },

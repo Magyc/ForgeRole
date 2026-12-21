@@ -1,6 +1,6 @@
 // Page d'accueil de ForgeRôle : présentation de l'outil et liste des GN.
-import { getApi } from './api.js?v=91';
-import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, afficherEncarts } from './ui.js?v=91';
+import { getApi } from './api.js?v=92';
+import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, jaugeDonsHtml, completerPied, afficherEncarts } from './ui.js?v=92';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -44,10 +44,13 @@ function carteGn(g, nb, passe = false) {
 
 try {
   const [gns, session, reglages] = await Promise.all([api.listGns(), api.getSession(), api.getReglages().catch(() => ({}))]);
+  // Dons et soutien (interrupteur des Réglages du site) : encart discret avec la jauge
+  completerPied(api);
   const don = lienDonHtml(reglages);
   if (don) {
     document.getElementById('soutien').hidden = false;
     document.getElementById('don-bouton').innerHTML = don;
+    document.getElementById('don-jauge').innerHTML = jaugeDonsHtml(reglages, { compacte: true });
     document.getElementById('don-texte').textContent = reglages.don_texte || 'ForgeRôle est gratuit et sans publicité. S\'il vous rend service, vous pouvez aider à le faire vivre.';
   }
   if (/^https:\/\//.test(reglages.discord_url || '')) {

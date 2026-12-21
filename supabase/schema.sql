@@ -1584,7 +1584,9 @@ begin
     -- lot O : invitations des imports de joueurs
     || jsonb_build_object('invitations_effacees', public.nettoyage_invitations())
     -- lot W : documents déposés par les inscrits
-    || jsonb_build_object('documents_effaces', public.nettoyage_documents_recus());
+    || jsonb_build_object('documents_effaces', public.nettoyage_documents_recus())
+    -- abonnements des vitrines : rappel 30 jours avant la fin (fonction plus bas)
+    || jsonb_build_object('rappels_abonnements', public.rappels_abonnements());
 end;
 $$;
 revoke execute on function public.entretien_quotidien() from public, anon;
@@ -6779,3 +6781,119 @@ revoke execute on function public.discord_evenements_partenaire() from public, a
 drop trigger if exists discord_evenements_partenaire on public.partenaires;
 create trigger discord_evenements_partenaire after update of contenu on public.partenaires
   for each row execute function public.discord_evenements_partenaire();
+
+-- =====================================================================
+--  Dons et soutien, abonnements des partenaires et des associations (21/12)
+--  Deux interrupteurs dans les Réglages du site, éteints par défaut.
+--  Le paiement passe toujours par HelloAsso : aucune donnée bancaire ici.
+-- =====================================================================
+-- « Dons et soutien » : page Soutenir, jauge (100 % = coûts de la période), lien en pied de page, encart sur l'accueil
+alter table public.forge_reglages add column if not exists dons_actifs boolean not null default false;
+-- postes de coûts : [{ libelle, montant }] ; leur somme fait 100 % de la jauge
+alter table public.forge_reglages add column if not exists dons_couts jsonb not null default '[]'::jsonb;
+alter table public.forge_reglages add column if not exists dons_recus numeric(10, 2) not null default 0;
+alter table public.forge_reglages add column if not exists dons_periode text check (length(dons_periode) <= 60);
+alter table public.forge_reglages add column if not exists dons_maj_le date;
+alter table public.forge_reglages add column if not exists dons_merci text check (length(dons_merci) <= 2000);
+-- donateurs nommés sur la page, seulement avec leur accord : [« Nom », …]
+alter table public.forge_reglages add column if not exists dons_donateurs jsonb not null default '[]'::jsonb;
+-- « Abonnements partenaires et associations » : page Tarifs, statut dans Ma vitrine, suivi par l'admin
+alter table public.forge_reglages add column if not exists abonnements_actifs boolean not null default false;
+-- formules : [{ nom, pour (partenaire|association|tous), prix, description, url, encart }]
+alter table public.forge_reglages add column if not exists tarifs jsonb not null default '[]'::jsonb;
+alter table public.forge_reglages add column if not exists tarifs_texte text check (length(tarifs_texte) <= 3000);
+alter table public.forge_reglages drop constraint if exists forge_reglages_dons_check;
+alter table public.forge_reglages add constraint forge_reglages_dons_check check (
+  dons_recus >= 0 and jsonb_typeof(dons_couts) = 'array' and jsonb_typeof(dons_donateurs) = 'array' and jsonb_typeof(tarifs) = 'array');
+
+-- Abonnements (forfait annuel d'encart, adhésion d'une asso…) : enregistrés par l'admin une fois le paiement reçu sur HelloAsso
+create table if not exists public.abonnements (
+  id uuid primary key default gen_random_uuid(),
+  vitrine_id uuid not null references public.partenaires(id) on delete cascade,
+  formule text not null check (length(formule) between 1 and 120),
+  montant numeric(10, 2) check (montant >= 0),
+  debut date not null default current_date,
+  fin date not null,
+  -- l'abonnement comprend un encart sur les pages publiques (jusqu'à la fin)
+  encart boolean not null default false,
+  paye_le date,
+  note text check (length(note) <= 1000),
+  rappel_le timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (fin >= debut)
+);
+create index if not exists abonnements_vitrine on public.abonnements(vitrine_id, fin desc);
+create index if not exists abonnements_fin on public.abonnements(fin);
+alter table public.abonnements enable row level security;
+drop policy if exists "abonnements: lecture" on public.abonnements;
+create policy "abonnements: lecture" on public.abonnements for select
+  using (public.is_super_admin() or public.gere_vitrine(vitrine_id));
+drop policy if exists "abonnements: admin" on public.abonnements;
+create policy "abonnements: admin" on public.abonnements
+  for all using (public.is_super_admin()) with check (public.is_super_admin());
+
+-- Un abonnement avec encart fixe la date de fin de l'encart du partenaire. À expiration, l'encart
+-- s'éteint tout seul (la date est passée) ; la vitrine reste en ligne.
+create or replace function public.encart_depuis_abonnements()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v uuid := coalesce(new.vitrine_id, old.vitrine_id);
+  fin_max date;
+begin
+  select max(fin) into fin_max from public.abonnements where vitrine_id = v and encart;
+  if fin_max is not null then
+    update public.partenaires set encart_jusqu_au = fin_max where id = v and encart_jusqu_au is distinct from fin_max;
+  elsif tg_op <> 'INSERT' and old.encart then
+    update public.partenaires set encart_jusqu_au = null where id = old.vitrine_id and encart_jusqu_au = old.fin;
+  end if;
+  if tg_op = 'UPDATE' and old.vitrine_id <> new.vitrine_id and old.encart then
+    update public.partenaires set encart_jusqu_au = (select max(fin) from public.abonnements where vitrine_id = old.vitrine_id and encart)
+      where id = old.vitrine_id;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function public.encart_depuis_abonnements() from public, anon, authenticated;
+drop trigger if exists encart_depuis_abonnements on public.abonnements;
+create trigger encart_depuis_abonnements after insert or update or delete on public.abonnements
+  for each row execute function public.encart_depuis_abonnements();
+
+-- Rappel aux gérants 30 jours avant la fin du dernier abonnement d'une vitrine (une seule fois)
+create or replace function public.rappels_abonnements()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  a record;
+  g record;
+  n int := 0;
+begin
+  if not coalesce((select abonnements_actifs from public.forge_reglages where id = 1), false) then
+    return 0;
+  end if;
+  for a in
+    select ab.*, p.nom as vitrine_nom from public.abonnements ab
+      join public.partenaires p on p.id = ab.vitrine_id
+    where ab.rappel_le is null and ab.fin between current_date and current_date + 30
+      and not exists (select 1 from public.abonnements b where b.vitrine_id = ab.vitrine_id and b.fin > ab.fin)
+  loop
+    for g in select user_id from public.vitrine_gerants where vitrine_id = a.vitrine_id loop
+      perform public.ajouter_courriel(g.user_id, public.email_de(g.user_id),
+        'Votre abonnement ForgeRôle se termine le ' || to_char(a.fin, 'DD/MM/YYYY'),
+        'Bonjour,' || chr(10) || chr(10) || 'L''abonnement « ' || a.formule || ' » de ' || a.vitrine_nom || ' sur ForgeRôle se termine le '
+        || to_char(a.fin, 'DD/MM/YYYY') || '.'
+        || case when a.encart then ' Votre encart sur les pages publiques s''arrêtera à cette date ; votre vitrine, elle, reste en ligne.' else '' end
+        || chr(10) || chr(10) || 'Pour le renouveler, retrouvez le lien de paiement dans « Ma vitrine », onglet Abonnement.',
+        'rappel_abonnement', 'espace.html#ma-vitrine/' || a.vitrine_id, 'Voir mon abonnement');
+      n := n + 1;
+    end loop;
+    update public.abonnements set rappel_le = now() where id = a.id;
+  end loop;
+  return n;
+end;
+$$;
+revoke execute on function public.rappels_abonnements() from public, anon, authenticated;
+

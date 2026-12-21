@@ -728,13 +728,72 @@ export function demanderMotDePasse(titre, message) {
   });
 }
 
-// Bouton « Soutenir ForgeRôle » (lien de dons réglé par le super admin) ; discret = simple lien de pied de page
-export function lienDonHtml(reglages, discret = false) {
-  const url = reglages?.don_url;
-  if (!/^https?:\/\//.test(url || '')) return '';
-  return discret
-    ? `· <a href="${esc(url)}" target="_blank" rel="noopener">Soutenir ForgeRôle ♥</a>`
-    : `<a class="bouton bouton-secondaire" href="${esc(url)}" target="_blank" rel="noopener">Soutenir ForgeRôle ♥</a>`;
+// ---------------------------------------------------------------------
+//  Dons et soutien, abonnements : deux interrupteurs des Réglages du site (éteints par défaut)
+// ---------------------------------------------------------------------
+export const donsActifs = (r) => !!r?.dons_actifs;
+export const abonnementsActifs = (r) => !!r?.abonnements_actifs;
+const nombre = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+export const euros = (v) => `${nombre(v).toLocaleString('fr-FR', { minimumFractionDigits: nombre(v) % 1 ? 2 : 0, maximumFractionDigits: 2 })}\u00a0€`;
+// 100 % de la jauge = somme des coûts de la période
+export const objectifDons = (r) => (Array.isArray(r?.dons_couts) ? r.dons_couts : []).reduce((t, c) => t + nombre(c.montant), 0);
+
+// Bouton vers la page « Soutenir ForgeRôle » (rien si les dons sont éteints)
+export function lienDonHtml(reglages) {
+  if (!donsActifs(reglages)) return '';
+  return '<a class="bouton bouton-secondaire" href="soutenir.html">Soutenir ForgeRôle ♥</a>';
+}
+
+// Jauge des dons : reçu / coûts de la période (rien si aucun coût n'est saisi)
+export function jaugeDonsHtml(r, { compacte = false } = {}) {
+  const objectif = objectifDons(r);
+  if (!objectif) return '';
+  const recu = nombre(r.dons_recus);
+  const pct = Math.round((recu / objectif) * 100);
+  const classe = pct >= 100 ? 'jauge-haut' : pct >= 50 ? 'jauge-moyen' : 'jauge-bas';
+  const periode = r.dons_periode ? ` ${esc(r.dons_periode)}` : '';
+  return `<div class="jauge jauge-dons ${classe}${compacte ? ' compacte' : ''}" role="img" aria-label="${pct} % des coûts couverts">
+    <div class="jauge-entete"><span class="jauge-libelle">${pct >= 100 ? `Coûts${periode} couverts : merci !` : `Coûts du site${periode} couverts`}</span><strong>${pct}\u00a0%</strong></div>
+    <span class="jauge-barre"><span style="width:${Math.min(100, pct)}%"></span></span>
+    <span class="jauge-detail">${euros(recu)} reçus sur ${euros(objectif)}${r.dons_maj_le ? ` · à jour au ${esc(fmtDateCourte(r.dons_maj_le))}` : ''}</span>
+  </div>`;
+}
+
+// Formules d'abonnement pour un genre de vitrine (partenaire ou association)
+export const tarifsPour = (r, genre) => (Array.isArray(r?.tarifs) ? r.tarifs : []).filter((t) => t?.nom && (!t.pour || t.pour === 'tous' || t.pour === genre));
+export const POUR_TARIF = { tous: 'Partenaires et associations', partenaire: 'Partenaires', association: 'Associations' };
+
+// État de l'abonnement d'une vitrine, d'après le plus récent : [libellé, classe du badge, abonnement]
+export function etatAbonnement(abonnements) {
+  const a = [...(abonnements || [])].sort((x, y) => (y.fin || '').localeCompare(x.fin || ''))[0];
+  if (!a) return ['Aucun abonnement', 'badge-vide', null];
+  const j = joursAvant(a.fin);
+  if (j == null || j < 0) return [`Terminé le ${fmtDateCourte(a.fin)}`, 'badge-vide', a];
+  if (j <= 30) return [`À renouveler avant le ${fmtDateCourte(a.fin)}`, 'badge-attente', a];
+  return [`Actif jusqu'au ${fmtDateCourte(a.fin)}`, 'badge-valide', a];
+}
+
+// Pages publiques : ajoute « Soutenir » et « Tarifs » au pied de page, et montre les blocs
+// [data-si="dons"] / [data-si="abonnements"] (pages légales…) quand l'interrupteur est allumé
+let reglagesPublics = null;
+export function reglagesSite(api) {
+  reglagesPublics ||= api.getReglages().catch(() => ({}));
+  return reglagesPublics;
+}
+export async function completerPied(api) {
+  const r = await reglagesSite(api);
+  const actif = { dons: donsActifs(r), abonnements: abonnementsActifs(r) };
+  // (classe si-eteint en plus : la recherche de l'aide ne doit pas les faire réapparaître)
+  document.querySelectorAll('[data-si]').forEach((el) => {
+    const eteint = !el.dataset.si.split(' ').some((k) => actif[k]);
+    el.hidden = eteint;
+    el.classList.toggle('si-eteint', eteint);
+  });
+  const pied = document.querySelector('footer.pied');
+  if (!pied) return r;
+  if (actif.abonnements && !pied.querySelector('a[href="tarifs.html"]')) pied.insertAdjacentHTML('beforeend', ' · <a href="tarifs.html">Tarifs</a>');
+  if (actif.dons && !pied.querySelector('a[href="soutenir.html"]')) pied.insertAdjacentHTML('beforeend', ' · <a href="soutenir.html">Soutenir ForgeRôle ♥</a>');
+  return r;
 }
 
 // ---------------------------------------------------------------------

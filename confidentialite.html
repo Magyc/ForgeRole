@@ -16,7 +16,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=91">
+  <link rel="stylesheet" href="css/style.css?v=92">
 </head>
 <body class="forge">
   <header class="entete">
@@ -30,7 +30,7 @@
   </header>
   <main class="page page-legale">
     <h1>Politique de confidentialité</h1>
-    <p class="aide">Dernière mise à jour : 19 décembre 2026.</p>
+    <p class="aide">Dernière mise à jour : 21 décembre 2026.</p>
     <p>ForgeRôle sert à s'inscrire à des jeux de rôle grandeur nature (GN) et à les préparer avec leurs organisateurs. Nous ne collectons que ce qui sert à cela. Pas de publicité, pas de revente, pas de traceur.</p>
 
     <h2>Qui est responsable de vos données ?</h2>
@@ -54,6 +54,8 @@
         <tr><td>Invitation à un GN envoyée par l'orga (prénom, nom, e-mail, rôle prévu)</td><td>Vous proposer de confirmer votre inscription, quand l'orga importe sa liste de joueurs ; vous n'êtes inscrit(e) que si vous confirmez</td><td>Intérêt légitime de l'orga du GN</td></tr>
         <tr><td>Groupe d'amis dans un GN (nom du groupe, membres)</td><td>Dire à l'orga avec qui vous venez (écriture des persos, couchage, covoiturage)</td><td>Votre choix : vous pouvez quitter le groupe à tout moment dans « Mon inscription »</td></tr>
         <tr><td>Compte Discord lié (identifiant et pseudo Discord, facultatif)</td><td>Vous donner automatiquement vos rôles (Joueur, PNJ, Orga, groupe…) sur le Discord des GN qui utilisent le bot ForgeRôle et sur celui de ForgeRôle, répondre à vos commandes (<code>/mes-taches</code>, <code>/mon-perso</code>, visibles de vous seul). Le bot ne lit pas les messages des salons ; ForgeRôle ne garde ni votre e-mail Discord ni la liste de vos serveurs</td><td>Votre choix : vous pouvez délier votre compte à tout moment dans « Mon profil » (le bot vous retire alors ses rôles)</td></tr>
+        <tr data-si="dons" hidden><td>Dons : montant total reçu, et le nom des donateurs qui acceptent qu'il soit publié</td><td>Afficher la jauge des dons et remercier les donateurs sur la page Soutenir</td><td>Votre consentement pour la publication de votre nom, que vous pouvez retirer à tout moment par la page Contact</td></tr>
+        <tr data-si="abonnements" hidden><td>Abonnements des vitrines : formule, montant, dates, date de paiement, note</td><td>Suivre l'abonnement d'un partenaire ou d'une association et prévenir ses gérants avant la fin</td><td>Exécution du contrat d'abonnement</td></tr>
         <tr><td>Demandes de contact et questions</td><td>Vous répondre</td><td>Intérêt légitime</td></tr>
         <tr><td>Journal des actions des organisateurs</td><td>Sécurité, savoir qui a modifié quoi</td><td>Intérêt légitime</td></tr>
       </tbody>
@@ -66,6 +68,7 @@
       <li>Votre ORGA référent, pour votre personnage et votre BG.</li>
       <li>Rien ne passe d'un GN à l'autre, et ces règles sont appliquées par la base de données elle-même.</li>
       <li>Nos prestataires techniques, qui hébergent ou acheminent les données sans les utiliser pour eux-mêmes : Supabase (base de données, serveurs à Paris), Cloudflare (pages et fichiers, stockage en Union européenne), Brevo (e-mails, France), Discord (seulement si vous liez votre compte ou si votre GN utilise le bot : rôles, annonces et rappels du GN postés sur son serveur ; les alertes envoyées à l'équipe ForgeRôle ne contiennent ni nom ni e-mail), GitHub (code du site et fabrication de la sauvegarde nocturne, chiffrée avant d'être rangée dans l'Union européenne). Certains sont des sociétés américaines : les transferts éventuels sont encadrés par les garanties prévues par le RGPD (cadre de protection UE–États-Unis ou clauses contractuelles types).</li>
+      <li data-si="dons abonnements" hidden>HelloAsso (France), pour les dons et les abonnements : vous payez directement sur son site, qui est responsable de ce traitement selon sa propre politique de confidentialité. ForgeRôle ne reçoit ni ne garde aucune donnée bancaire.</li>
     </ul>
 
     <h2>Combien de temps ?</h2>
@@ -77,6 +80,8 @@
       <li><strong>Signalements bien-être</strong> (lus seulement par les référents bien-être du GN, ou ses ORGA+ s'il n'a pas de référent) : effacés 1 an après la fin du GN.</li>
       <li><strong>Acceptation de la charte d'un GN</strong> (version et date) : gardée tant que le GN et votre compte existent.</li>
       <li><strong>Invitations envoyées par l'orga</strong> : effacées 3 mois après le GN, ou au bout d'un an si elles n'ont pas servi.</li>
+      <li data-si="abonnements" hidden><strong>Abonnements des vitrines</strong> : gardés tant que la vitrine existe, effacés avec elle.</li>
+      <li data-si="dons" hidden><strong>Noms des donateurs</strong> : affichés tant que la personne ne demande pas leur retrait.</li>
       <li><strong>E-mails envoyés</strong> : la trace d'envoi est effacée après 3 mois.</li>
       <li><strong>Sauvegardes</strong> : chiffrées, gardées 30 jours.</li>
     </ul>
@@ -102,6 +107,6 @@
     <p>Connexion chiffrée (HTTPS), mots de passe robustes et chiffrés, droits d'accès vérifiés par la base de données, fichiers privés accessibles seulement par des liens temporaires, sauvegardes chiffrées.</p>
   </main>
   <footer class="pied">ForgeRôle · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a></footer>
-  <script type="module" src="js/legal.js?v=91"></script>
+  <script type="module" src="js/legal.js?v=92"></script>
 </body>
 </html>

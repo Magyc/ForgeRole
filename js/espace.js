@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=91';
+import { getApi } from './api.js?v=92';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,15 +8,16 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=91';
-import { creerOutils } from './outils.js?v=91';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=91';
-import { creerZip } from './zip.js?v=91';
-import { creerSecurite } from './securite.js?v=91';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=91';
-import { creerInscriptions } from './inscriptions.js?v=91';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=91';
-import { demanderJetonAntiRobot } from './antirobot.js?v=91';
+  jaugeDonsHtml, euros, etatAbonnement, tarifsPour, POUR_TARIF,
+} from './ui.js?v=92';
+import { creerOutils } from './outils.js?v=92';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=92';
+import { creerZip } from './zip.js?v=92';
+import { creerSecurite } from './securite.js?v=92';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=92';
+import { creerInscriptions } from './inscriptions.js?v=92';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=92';
+import { demanderJetonAntiRobot } from './antirobot.js?v=92';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -246,15 +247,17 @@ const MENU_FORGE = [
   ['Vitrine', [
     ['partenaires', 'Partenaires et assos', true],
     ['vitrines', 'Vitrines à valider', true],
+    ['abonnements', 'Abonnements', true],
     ['lettres', 'Lettre d\'infos', true],
   ]],
 ];
 const PAGES_FORGE = MENU_FORGE.flatMap(([, liens]) => liens);
 const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: vueProfil, 'mes-demandes': (id) => vueMesDemandes(id), tableau: vueTableau, gns: vueGns, site: vueSite, demandes: (id) => vueDemandes(id), comptes: vueAdmin, partenaires: (id) => vuePartenaires(id), lettres: vueLettres,
-  'ma-vitrine': (id) => vueMaVitrine(id), vitrines: (id) => vueVitrinesAValider(id) };
+  'ma-vitrine': (id) => vueMaVitrine(id), vitrines: (id) => vueVitrinesAValider(id), abonnements: (id) => vueAbonnements(id) };
 let nbDemandesNouvelles = 0; // affiché à côté de « Demandes » dans le menu du super admin
 let nbVitrinesAValider = 0; // à côté de « Vitrines à valider » (super admin)
 let mesVitrines = []; // vitrines de partenaire ou d'association que je gère (menu « Ma vitrine »)
+let reglagesForge = {}; // réglages du site (interrupteurs « Dons et soutien » et « Abonnements »)
 let nbQuestionsNouvelles = 0; // à côté de « Questions des joueurs » dans le menu d'un GN
 
 const estSuperAdmin = () => !!session.profile.super_admin;
@@ -324,7 +327,8 @@ function dessinerMenu(courante) {
     }
   } else {
     // le super admin traite les demandes reçues : il ne s'en écrit pas à lui-même
-    html = blocs(MENU_FORGE, ([id, , sa]) => (id !== 'ma-vitrine' || mesVitrines.length) && (estSuperAdmin() ? id !== 'mes-demandes' : !sa));
+    html = blocs(MENU_FORGE, ([id, , sa]) => (id !== 'ma-vitrine' || mesVitrines.length) && (id !== 'abonnements' || reglagesForge.abonnements_actifs)
+      && (estSuperAdmin() ? id !== 'mes-demandes' : !sa));
   }
   const menu = document.getElementById('menu');
   // Sur téléphone, le menu se replie derrière un bouton qui affiche la page ouverte
@@ -418,6 +422,7 @@ async function router() {
     let cle = VUES_FORGE[nom] ? nom : 'jeux';
     if (PAGES_FORGE.find(([id]) => id === cle)[2] && !estSuperAdmin()) cle = 'jeux';
     if (cle === 'ma-vitrine') mesVitrines = await api.mesVitrines().catch(() => []);
+    if (cle === 'ma-vitrine' || estSuperAdmin()) reglagesForge = await api.getReglages().catch(() => ({}));
     if (cle === 'ma-vitrine' && !mesVitrines.length) cle = 'jeux';
     if (estSuperAdmin()) {
       [nbDemandesNouvelles, nbVitrinesAValider] = await Promise.all([
@@ -3310,7 +3315,13 @@ function blocStockage(e) {
 
 // Tableau de bord du super admin : les chiffres clés de ForgeRôle et ce qui attend une action
 async function vueTableau() {
-  const s = await api.statsForge();
+  const r = reglagesForge;
+  const [s, abonnements] = await Promise.all([api.statsForge(), r.abonnements_actifs ? api.listAbonnements().catch(() => []) : []]);
+  // abonnements dont la fin approche (le plus récent de chaque vitrine)
+  const derniers = new Map();
+  abonnements.forEach((a) => { if (!derniers.has(a.vitrine_id)) derniers.set(a.vitrine_id, a); });
+  const abosARenouveler = [...derniers.values()].filter((a) => { const j = joursAvant(a.fin); return j != null && j >= 0 && j <= 30; }).length;
+  const abosActifs = [...derniers.values()].filter((a) => (joursAvant(a.fin) ?? -1) >= 0).length;
   const nb = (v) => Number(v || 0).toLocaleString('fr-FR');
   const tuile = (titre, valeur, detail, lien) => `
     <${lien ? `a href="${lien}"` : 'div'} class="stat-tuile">
@@ -3326,6 +3337,7 @@ async function vueTableau() {
     tauxStockage >= st.alerte && `<a href="#site">stockage à ${Math.round(tauxStockage * 100)}\u00a0% de la limite gratuite</a>`,
     s.comptes.relances_inactivite && `<a href="#comptes">${nb(s.comptes.relances_inactivite)} compte(s) inactif(s) relancé(s)</a>`,
     s.partenaires?.a_valider && `<a href="#vitrines">${nb(s.partenaires.a_valider)} vitrine(s) à valider</a>`,
+    abosARenouveler && `<a href="#abonnements">${nb(abosARenouveler)} abonnement(s) à renouveler dans le mois</a>`,
     s.partenaires?.encarts_bientot_finis && `<a href="#partenaires">${nb(s.partenaires.encarts_bientot_finis)} encart(s) partenaire se termine(nt) dans moins d'un mois</a>`,
   ].filter(Boolean);
   const remplissage = (n, max) => (max ? `${nb(n)} / ${nb(max)}` : nb(n));
@@ -3352,6 +3364,10 @@ async function vueTableau() {
       ${tuile('E-mails envoyés', s.courriels.envoyes_30j, `ces 30 derniers jours ; ${nb(s.courriels.en_attente)} en attente`, '#site')}
       ${tuile('Partenaires et assos', s.partenaires?.actifs, `dont ${nb(s.partenaires?.associations)} association(s), ${nb(s.partenaires?.encarts)} encart(s) en cours, ${nb(s.partenaires?.gerants)} gérant(s)`, '#partenaires')}
       ${tuile('Abonnés à la lettre', s.lettres_abonnes, 'lettre d\'infos de ForgeRôle', '#lettres')}
+      ${r.abonnements_actifs ? tuile('Abonnements en cours', abosActifs, `${nb(abosARenouveler)} à renouveler dans le mois`, '#abonnements') : ''}
+      ${r.dons_actifs ? `<a href="#site" class="stat-tuile"><span class="stat-titre">Dons${r.dons_periode ? ` ${esc(r.dons_periode)}` : ''}</span>
+        <strong class="stat-valeur">${euros(r.dons_recus)}</strong>
+        <span class="stat-detail">${objectifDonsPct(r)}</span></a>` : ''}
       <a href="#site" class="stat-tuile"><span class="stat-titre">Stockage des fichiers</span>
         <strong class="stat-valeur">${Math.round(tauxStockage * 100)}\u00a0%</strong>
         <span class="stat-detail">de la limite gratuite ; détail dans Réglages du site</span></a>
@@ -3379,8 +3395,6 @@ async function vueSite() {
     <section class="carte">
       <h2>Réglages de ForgeRôle</h2>
       <form id="form-reglages" class="formulaire grille">
-        <div class="champ"><label for="r-don">Lien de dons</label><input id="r-don" name="don_url" type="url" value="${esc(reglages.don_url || '')}" placeholder="https://www.helloasso.com/…"><small class="aide">Vide : pas de bouton « Soutenir ForgeRôle ». Affiché sur l'accueil et en pied de page du contact.</small></div>
-        <div class="champ"><label for="r-don-texte">Texte d'appel aux dons</label><input id="r-don-texte" name="don_texte" value="${esc(reglages.don_texte || '')}" placeholder="ForgeRôle est gratuit et sans publicité…"></div>
         ${champReglage('discord_url', 'Discord de ForgeRôle ou de l\'association', 'type="url" placeholder="https://discord.gg/…"', 'Vide : pas de bloc « Rejoindre la communauté » sur l\'accueil.')}
         <h3 class="pleine">E-mails automatiques</h3>
         ${champReglage('site_url', 'Adresse du site', 'type="url" placeholder="https://forgerole.fr"', 'Sert aux liens « Répondre sur ForgeRôle » des e-mails.')}
@@ -3422,7 +3436,10 @@ async function vueSite() {
       </ul>
       <p class="aide">En mode réel, cet entretien tourne seul chaque nuit et envoie aussi les rappels de tâches (3 jours avant l'échéance). Le suivi des comptes relancés est dans <a href="#comptes">Comptes</a>.</p>
       <button type="button" class="bouton bouton-secondaire" id="rgpd">Lancer l'entretien maintenant</button>
-    </section>`;
+    </section>
+    ${carteDonsHtml(reglages)}
+    ${carteAbonnementsHtml(reglages)}`;
+  brancherCartesSoutien(reglages);
 
   document.getElementById('rgpd').onclick = (e) => action(e.target, async () => {
     const r = await api.entretienQuotidien();
@@ -3441,6 +3458,230 @@ async function vueSite() {
     e.preventDefault();
     action(e.submitter, () => api.saveReglages(lireFormulaire(fr)), 'Réglages enregistrés.');
   };
+}
+
+// ---------------------------------------------------------------------
+//  Dons et soutien, abonnements des vitrines : deux interrupteurs des Réglages du site,
+//  éteints par défaut. Éteints, rien sur le site ne parle d'argent. Paiements sur HelloAsso seulement.
+// ---------------------------------------------------------------------
+const CHAMPS_COUT = [['libelle', 'Poste (domaine, hébergement…)'], ['montant', 'Montant (€)', 'number']];
+const CHAMPS_TARIF = [['nom', 'Formule'], ['pour', 'Pour', 'select', POUR_TARIF], ['prix', 'Prix (ex. : 60 € / an)'],
+  ['encart', 'Encart', 'select', { '': 'Sans encart', oui: 'Avec encart' }], ['url', 'Lien de paiement HelloAsso', 'url'], ['description', 'Ce qui est compris', 'long']];
+
+function carteDonsHtml(r) {
+  const couts = Array.isArray(r.dons_couts) ? r.dons_couts : [];
+  const donateurs = Array.isArray(r.dons_donateurs) ? r.dons_donateurs : [];
+  return `
+    <section class="carte" id="carte-dons">
+      <h2>Dons et soutien</h2>
+      <form id="form-dons" class="formulaire grille">
+        <label class="case pleine interrupteur"><input type="checkbox" name="dons_actifs"${r.dons_actifs ? ' checked' : ''}> <strong>Activer les dons</strong></label>
+        <p class="pleine aide">Éteint : rien sur le site ne parle de dons. Allumé : page publique <a href="soutenir.html" target="_blank">Soutenir ForgeRôle</a>, lien « Soutenir » en pied de page, encart avec la jauge sur l'accueil, et paragraphe « Dons » dans les CGU et la confidentialité.</p>
+        <div class="champ"><label for="r-don">Lien de dons HelloAsso</label><input id="r-don" name="don_url" type="url" value="${esc(r.don_url || '')}" placeholder="https://www.helloasso.com/associations/…/formulaires/…"><small class="aide">Le paiement se fait sur HelloAsso, ForgeRôle ne voit aucune donnée bancaire.</small></div>
+        <div class="champ"><label for="r-don-texte">Texte d'appel aux dons</label><input id="r-don-texte" name="don_texte" value="${esc(r.don_texte || '')}" placeholder="ForgeRôle est gratuit et sans publicité…"></div>
+        <h3 class="pleine">La jauge <small class="aide">(100 % = coûts de la période couverts)</small></h3>
+        <div class="champ"><label for="r-dons-periode">Période</label><input id="r-dons-periode" name="dons_periode" value="${esc(r.dons_periode || '')}" maxlength="60" placeholder="2027"></div>
+        <div class="champ"><label for="r-dons-recus">Montant reçu sur la période (€)</label><input id="r-dons-recus" name="dons_recus" type="number" min="0" step="0.01" value="${esc(r.dons_recus ?? 0)}"><small class="aide">À mettre à jour à la main depuis HelloAsso (date de mise à jour notée toute seule).</small></div>
+        <div class="champ pleine"><label>Coûts de la période</label>
+          <div class="lignes-edition" id="r-couts">${lignesHtml(couts, CHAMPS_COUT)}</div>
+          <button type="button" class="bouton bouton-secondaire bouton-petit" data-ajouter-ligne="r-couts">Ajouter un poste</button>
+          <small class="aide">Affichés sur la page Soutenir ; leur total fait 100 % de la jauge. Sans coût saisi, pas de jauge.</small></div>
+        <div class="champ pleine" id="r-dons-apercu">${jaugeDonsHtml(r)}</div>
+        <h3 class="pleine">Remerciements <small class="aide">(facultatif)</small></h3>
+        <div class="champ pleine"><label for="r-dons-merci">Mot de remerciement</label><textarea id="r-dons-merci" name="dons_merci" rows="3" maxlength="2000">${esc(r.dons_merci || '')}</textarea></div>
+        <div class="champ pleine"><label for="r-donateurs">Donateurs nommés sur la page (un par ligne)</label><textarea id="r-donateurs" name="donateurs" rows="4">${esc(donateurs.join('\n'))}</textarea>
+          <small class="aide">Seulement les personnes qui ont donné leur accord (par exemple la case « publier mon nom » de HelloAsso). Retirez un nom dès qu'on vous le demande.</small></div>
+        <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
+      </form>
+    </section>`;
+}
+
+function carteAbonnementsHtml(r) {
+  const tarifs = (Array.isArray(r.tarifs) ? r.tarifs : []).map((t) => ({ ...t, encart: t.encart ? 'oui' : '' }));
+  return `
+    <section class="carte" id="carte-abonnements">
+      <h2>Abonnements partenaires et associations</h2>
+      <form id="form-abonnements" class="formulaire grille">
+        <label class="case pleine interrupteur"><input type="checkbox" name="abonnements_actifs"${r.abonnements_actifs ? ' checked' : ''}> <strong>Activer les abonnements</strong></label>
+        <p class="pleine aide">Éteint : les vitrines restent gratuites, sans aucune mention de tarif. Allumé : page publique <a href="tarifs.html" target="_blank">Tarifs</a>, onglet « Abonnement » dans Ma vitrine (état, date de fin, lien de paiement), page <a href="#abonnements">Abonnements</a> dans votre menu, rappel par e-mail aux gérants 30 jours avant la fin, et paragraphe « Abonnements » dans les CGU.</p>
+        <div class="champ pleine"><label for="r-tarifs-texte">Présentation de la page Tarifs</label><textarea id="r-tarifs-texte" name="tarifs_texte" rows="3" maxlength="3000" placeholder="La vitrine est gratuite. Les formules ajoutent…">${esc(r.tarifs_texte || '')}</textarea></div>
+        <div class="champ pleine"><label>Formules</label>
+          <div class="lignes-edition" id="r-tarifs">${lignesHtml(tarifs, CHAMPS_TARIF)}</div>
+          <button type="button" class="bouton bouton-secondaire bouton-petit" data-ajouter-ligne="r-tarifs">Ajouter une formule</button>
+          <small class="aide">Exemples : « Encart annuel » (partenaires, avec encart), « Adhésion » (associations). Le lien HelloAsso s'affiche dans Ma vitrine des gérants concernés.</small></div>
+        <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
+      </form>
+    </section>`;
+}
+
+// ajout / retrait de lignes dans les petites listes (coûts, formules) sans recharger la page
+function brancherListes(form, champs) {
+  form.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.ajouterLigne) {
+      const zone = document.getElementById(b.dataset.ajouterLigne);
+      zone.insertAdjacentHTML('beforeend', lignesHtml([{}], champs[b.dataset.ajouterLigne]));
+      zone.lastElementChild.querySelector('input, select')?.focus();
+    } else if (b.dataset.retirer !== undefined) {
+      b.closest('.ligne-edition').remove();
+    }
+  });
+}
+
+function brancherCartesSoutien(r) {
+  const fd = document.getElementById('form-dons');
+  const fa = document.getElementById('form-abonnements');
+  brancherListes(fd, { 'r-couts': CHAMPS_COUT });
+  brancherListes(fa, { 'r-tarifs': CHAMPS_TARIF });
+  fd.onsubmit = (e) => {
+    e.preventDefault();
+    const f = lireFormulaire(fd);
+    const recus = Math.max(0, Number(String(f.dons_recus || 0).replace(',', '.')) || 0);
+    const d = {
+      dons_actifs: fd.dons_actifs.checked, don_url: f.don_url, don_texte: f.don_texte, dons_periode: f.dons_periode, dons_recus: recus,
+      dons_couts: lireLignes(document.getElementById('r-couts')).filter((c) => c.libelle).map((c) => ({ libelle: c.libelle, montant: Math.max(0, Number(c.montant) || 0) })),
+      dons_merci: f.dons_merci, dons_donateurs: String(f.donateurs || '').split('\n').map((n) => n.trim()).filter(Boolean).slice(0, 500),
+    };
+    if (recus !== Number(r.dons_recus || 0) || !r.dons_maj_le) d.dons_maj_le = new Date().toISOString().slice(0, 10);
+    if (d.dons_actifs && !/^https?:\/\//.test(d.don_url || '')) toast('Pensez au lien HelloAsso : sans lui, la page Soutenir n\'a pas de bouton de don.', 'erreur');
+    action(e.submitter, async () => {
+      await api.saveReglages(d);
+      Object.assign(r, d);
+      reglagesForge = { ...reglagesForge, ...d };
+      document.getElementById('r-dons-apercu').innerHTML = jaugeDonsHtml(r);
+    }, 'Dons enregistrés.');
+  };
+  fa.onsubmit = (e) => {
+    e.preventDefault();
+    const f = lireFormulaire(fa);
+    const d = {
+      abonnements_actifs: fa.abonnements_actifs.checked, tarifs_texte: f.tarifs_texte,
+      tarifs: lireLignes(document.getElementById('r-tarifs')).filter((t) => t.nom).map((t) => ({ ...t, pour: t.pour || 'tous', encart: t.encart === 'oui' })),
+    };
+    if (d.tarifs.some((t) => t.url && !/^https:\/\//.test(t.url))) { toast('Les liens de paiement doivent commencer par https://', 'erreur'); return; }
+    action(e.submitter, async () => {
+      await api.saveReglages(d);
+      reglagesForge = { ...reglagesForge, ...d };
+      dessinerMenu('site');
+    }, 'Abonnements enregistrés.');
+  };
+}
+
+const objectifDonsPct = (r) => {
+  const total = (Array.isArray(r.dons_couts) ? r.dons_couts : []).reduce((t, c) => t + (Number(c.montant) || 0), 0);
+  return total ? `${Math.round((Number(r.dons_recus || 0) / total) * 100)}\u00a0% des coûts (${euros(total)})` : 'aucun coût saisi pour la jauge';
+};
+
+// Abonnements (Admin ForgeRôle) : un par paiement reçu sur HelloAsso. Avec encart, il fixe la fin de l'encart.
+const dansUnAnMoinsUnJour = (debut) => {
+  const d = new Date(`${debut || new Date().toISOString().slice(0, 10)}T12:00:00`);
+  d.setFullYear(d.getFullYear() + 1);
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+async function vueAbonnements(ouvert) {
+  const [liste, vitrines] = await Promise.all([api.listAbonnements(), api.listPartenaires()]);
+  const r = reglagesForge;
+  const formules = Array.isArray(r.tarifs) ? r.tarifs.filter((t) => t?.nom) : [];
+  // dernier abonnement de chaque vitrine (c'est lui qui compte pour l'état et le rappel)
+  const parVitrine = new Map();
+  liste.forEach((a) => { if (!parVitrine.has(a.vitrine_id)) parVitrine.set(a.vitrine_id, a); });
+  const aRenouveler = [...parVitrine.values()].filter((a) => { const j = joursAvant(a.fin); return j != null && j >= 0 && j <= 30; });
+  let choisi = null;
+  if (ouvert === 'nouveau') choisi = { debut: new Date().toISOString().slice(0, 10), encart: false };
+  else if (ouvert?.startsWith('renouveler-')) {
+    const a = liste.find((x) => x.id === ouvert.slice(11));
+    if (a) {
+      const debut = new Date(`${a.fin}T12:00:00`);
+      debut.setDate(debut.getDate() + 1);
+      const d0 = debut.toISOString().slice(0, 10);
+      choisi = { vitrine_id: a.vitrine_id, formule: a.formule, montant: a.montant, encart: a.encart, debut: d0 };
+    }
+  } else if (ouvert) choisi = liste.find((x) => x.id === ouvert) || null;
+  if (choisi && !choisi.fin) choisi.fin = dansUnAnMoinsUnJour(choisi.debut);
+  const optionsVitrines = vitrines.map((v) => `<option value="${esc(v.id)}"${choisi?.vitrine_id === v.id ? ' selected' : ''}>${esc(v.nom)} (${esc(GENRES_VITRINE[v.genre] || 'Partenaire')})</option>`).join('');
+  vue.innerHTML = `
+    <h1>Abonnements</h1>
+    ${r.abonnements_actifs ? '' : '<p class="encart encart-attention">Les abonnements sont éteints (Réglages du site) : rien n\'en paraît sur le site, et aucun rappel ne part.</p>'}
+    <p class="aide">Quand un partenaire ou une association a payé sur HelloAsso, enregistrez ici son abonnement. Ses gérants voient l'état et la date de fin dans « Ma vitrine », et reçoivent un rappel par e-mail 30 jours avant la fin. Un abonnement « avec encart » met le partenaire en avant sur les pages publiques jusqu'à la fin : ensuite l'encart s'arrête tout seul, la vitrine reste.</p>
+    ${aRenouveler.length ? `<div class="encart encart-attention"><strong>À renouveler dans le mois :</strong> ${aRenouveler.map((a) => esc(a.partenaires?.nom || '?')).join(', ')}</div>` : ''}
+    <p><a class="bouton" href="#abonnements/nouveau">Enregistrer un abonnement</a></p>
+    ${choisi ? `
+    <form id="form-abonnement" class="carte formulaire grille">
+      <h2 class="pleine">${choisi.id ? 'Modifier l\'abonnement' : 'Nouvel abonnement'}</h2>
+      <div class="champ"><label for="ab-vitrine">Vitrine <span class="requis">*</span></label><select id="ab-vitrine" name="vitrine_id" required><option value="">Choisir…</option>${optionsVitrines}</select></div>
+      <div class="champ"><label for="ab-formule">Formule <span class="requis">*</span></label><input id="ab-formule" name="formule" list="ab-formules" value="${esc(choisi.formule || '')}" maxlength="120" required>
+        <datalist id="ab-formules">${formules.map((t) => `<option value="${esc(t.nom)}">`).join('')}</datalist></div>
+      <div class="champ"><label for="ab-montant">Montant payé (€)</label><input id="ab-montant" name="montant" type="number" min="0" step="0.01" value="${esc(choisi.montant ?? '')}"></div>
+      <div class="champ"><label for="ab-paye">Payé le</label><input id="ab-paye" name="paye_le" type="date" value="${esc(choisi.paye_le || '')}"></div>
+      <div class="champ"><label for="ab-debut">Début <span class="requis">*</span></label><input id="ab-debut" name="debut" type="date" value="${esc(choisi.debut || '')}" required></div>
+      <div class="champ"><label for="ab-fin">Fin <span class="requis">*</span></label><input id="ab-fin" name="fin" type="date" value="${esc(choisi.fin || '')}" required><small class="aide">Un an par défaut.</small></div>
+      <label class="case pleine"><input type="checkbox" name="encart"${choisi.encart ? ' checked' : ''}> Comprend un encart sur les pages publiques jusqu'à la fin</label>
+      <div class="champ pleine"><label for="ab-note">Note (visible des gérants)</label><input id="ab-note" name="note" value="${esc(choisi.note || '')}" maxlength="1000" placeholder="Ex. : n° de commande HelloAsso"></div>
+      <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button> <a class="bouton bouton-secondaire" href="#abonnements">Annuler</a>
+        ${choisi.id ? '<button type="button" class="lien lien-danger" id="ab-supprimer">Supprimer</button>' : ''}</div>
+    </form>` : ''}
+    <div class="tableau-conteneur"><table class="tableau">
+      <thead><tr><th>Vitrine</th><th>Formule</th><th>Montant</th><th>Période</th><th>État</th><th></th></tr></thead>
+      <tbody>${liste.map((a) => {
+        const dernier = parVitrine.get(a.vitrine_id) === a;
+        const [libelle, classe] = dernier ? etatAbonnement([a]) : ['Ancien', 'badge-vide'];
+        return `<tr><td><a href="${esc(lienVitrine(a.partenaires || {}))}" target="_blank">${esc(a.partenaires?.nom || '?')}</a></td>
+          <td>${esc(a.formule)}${a.encart ? ' <span class="badge badge-mj">encart</span>' : ''}</td>
+          <td>${a.montant != null ? euros(a.montant) : '—'}</td>
+          <td>${esc(fmtDateCourte(a.debut))} → ${esc(fmtDateCourte(a.fin))}</td>
+          <td><span class="badge ${classe}">${esc(libelle)}</span>${a.rappel_le ? ' <small class="aide" title="Rappel envoyé aux gérants">✉ rappel envoyé</small>' : ''}</td>
+          <td><a href="#abonnements/${esc(a.id)}">Modifier</a>${dernier ? ` · <a href="#abonnements/renouveler-${esc(a.id)}">Renouveler</a>` : ''}</td></tr>`;
+      }).join('') || '<tr><td colspan="6" class="vide">Aucun abonnement pour l\'instant.</td></tr>'}</tbody>
+    </table></div>`;
+  const form = document.getElementById('form-abonnement');
+  if (!form) return;
+  // fin préremplie à un an quand on change le début d'un nouvel abonnement
+  if (!choisi.id) form.debut.onchange = () => { form.fin.value = dansUnAnMoinsUnJour(form.debut.value); };
+  form.formule.onchange = () => {
+    const t = formules.find((x) => x.nom === form.formule.value);
+    if (t) form.encart.checked = !!t.encart;
+  };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const f = lireFormulaire(form);
+    if (f.fin < f.debut) { toast('La fin doit suivre le début.', 'erreur'); return; }
+    action(e.submitter, async () => {
+      await api.saveAbonnement({ ...(choisi.id ? { id: choisi.id } : {}), ...f, encart: form.encart.checked });
+      location.hash = '#abonnements';
+    }, 'Abonnement enregistré.');
+  };
+  const sup = document.getElementById('ab-supprimer');
+  if (sup) sup.onclick = () => {
+    if (!confirm('Supprimer cet abonnement ? S\'il comprenait un encart, l\'encart s\'arrête.')) return;
+    action(sup, async () => { await api.deleteAbonnement(choisi.id); location.hash = '#abonnements'; }, 'Abonnement supprimé.');
+  };
+}
+
+// Onglet « Abonnement » de Ma vitrine (gérants) : état, historique, formules et liens de paiement
+async function abonnementVitrineHtml(v) {
+  const r = reglagesForge;
+  if (!r.abonnements_actifs) return '';
+  const abonnements = await api.abonnementsVitrine(v.id).catch(() => []);
+  const [libelle, classe, dernier] = etatAbonnement(abonnements);
+  const formules = tarifsPour(r, v.genre);
+  return `
+    <section class="carte panneau" data-panneau="abonnement">
+      <h2>Mon abonnement</h2>
+      <p><span class="badge ${classe}">${esc(libelle)}</span>${dernier ? ` · ${esc(dernier.formule)}${dernier.encart ? ', avec encart sur les pages publiques' : ''}` : ''}</p>
+      <p class="aide">Votre vitrine reste en ligne et gratuite quoi qu'il arrive.${dernier?.encart ? ' À la fin de l\'abonnement, seul l\'encart s\'arrête.' : ''} Un rappel vous est envoyé par e-mail 30 jours avant la fin.</p>
+      ${dernier?.note ? `<p class="aide">Note : ${esc(dernier.note)}</p>` : ''}
+      ${formules.length ? `<h3>${dernier ? 'Renouveler ou changer de formule' : 'Les formules'}</h3>
+      <div class="grille-tarifs">${formules.map((t) => `
+        <article class="carte tarif"><h3>${esc(t.nom)}</h3><p class="tarif-prix">${esc(t.prix || 'Sur demande')}</p>
+          ${t.encart ? '<p><span class="etiquette ok">Encart sur les pages publiques</span></p>' : ''}
+          ${t.description ? `<p>${esc(t.description)}</p>` : ''}
+          ${/^https:\/\//.test(t.url || '') ? `<a class="bouton" href="${esc(t.url)}" target="_blank" rel="noopener">Payer sur HelloAsso ↗</a>` : '<p class="aide"><a href="contact.html?motif=partenariat" target="_blank">Nous écrire</a></p>'}
+        </article>`).join('')}</div>
+      <p class="aide">Le paiement se fait sur HelloAsso (ForgeRôle ne voit aucune donnée bancaire). L'équipe active ensuite votre formule ici, sous quelques jours. <a href="tarifs.html" target="_blank">Voir la page Tarifs</a>.</p>` : '<p class="aide">Pas de formule proposée pour l\'instant.</p>'}
+      ${abonnements.length > 1 ? `<details><summary>Historique (${abonnements.length})</summary><ul>${abonnements.map((a) => `<li>${esc(a.formule)} : ${esc(fmtDateCourte(a.debut))} → ${esc(fmtDateCourte(a.fin))}${a.montant != null ? `, ${euros(a.montant)}` : ''}</li>`).join('')}</ul></details>` : ''}
+    </section>`;
 }
 
 // ---------------------------------------------------------------------
@@ -3630,10 +3871,11 @@ async function vueMaVitrine(ouverte) {
   d.contenu ||= {};
   const c = d.contenu;
   c.photos ||= [];
-  const [gnsAsso, presences, gnsVisibles] = await Promise.all([
+  const [gnsAsso, presences, gnsVisibles, abonnementHtml] = await Promise.all([
     asso ? api.gnsDeMonAsso(v.id).catch(() => []) : [],
     api.presencesVitrine(v.id).catch(() => []),
     api.listGns().catch(() => []),
+    abonnementVitrineHtml(v),
   ]);
   // GN qui accueillent des partenaires : publiés, pas passés, module coché, pas déjà liés, pas organisés par cette asso
   const auj = new Date().toISOString().slice(0, 10);
@@ -3661,7 +3903,7 @@ async function vueMaVitrine(ouverte) {
       ${brouillon?.motif_refus ? `<div class="encart encart-attention"><strong>Motif du refus :</strong> ${texteEnParagraphes(brouillon.motif_refus)}</div>` : ''}
     </div>
     ${ongletsHtml('ma-vitrine', [['presentation', 'Présentation'], ['evenements', asso ? 'Autres rendez-vous' : 'Événements'],
-      ['presences', 'Présence sur les GN'], ...(asso ? [['gns', 'Nos GN']] : [])])}
+      ['presences', 'Présence sur les GN'], ...(asso ? [['gns', 'Nos GN']] : []), ...(abonnementHtml ? [['abonnement', 'Abonnement']] : [])])}
     <form id="form-vitrine" class="formulaire grille carte panneau" data-panneau="presentation evenements">
       <div class="panneau panneau-contenu" data-panneau="presentation">
       <h2 class="pleine">Présentation</h2>
@@ -3718,6 +3960,7 @@ async function vueMaVitrine(ouverte) {
       </div>
     </form>
     <div class="panneau" data-panneau="presences">${presencesVitrineHtml(v, presences, gnsOuverts)}</div>
+    ${abonnementHtml}
     ${asso ? `
     <section class="carte panneau" data-panneau="gns">
       <h2>Nos GN sur ForgeRôle</h2>

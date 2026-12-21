@@ -46,7 +46,7 @@ h2 { font-size: 1.35rem; }
 h3 { font-size: 1.1rem; }
 a { color: var(--accent); }
 code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
-[hidden] { display: none !important; }
+[hidden], .si-eteint { display: none !important; }
 
 /* ---------- Boutons ---------- */
 .bouton {
@@ -990,3 +990,20 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .logistique-partenaire summary { cursor: pointer; color: var(--texte-doux); }
 .panneau-contenu { display: contents; }
 .panneau-contenu[hidden] { display: none; }
+
+/* ---------- Dons et soutien, tarifs (interrupteurs des Réglages du site) ---------- */
+.page-soutien { max-width: 52rem; }
+.page-soutien .intro { font-size: 1.1rem; }
+.jauge-dons { cursor: default; margin: 1rem 0; }
+.jauge-dons:hover { transform: none; }
+.jauge-dons .jauge-barre { height: 12px; border-radius: 6px; }
+.jauge-dons.compacte { margin: .6rem 0 0; max-width: 26rem; }
+.soutien-action { margin: 1.2rem 0 .4rem; }
+.tableau-couts td.nombre, .tableau-couts th.nombre { text-align: right; white-space: nowrap; }
+.tableau-couts tfoot th { text-align: left; }
+.donateurs { display: flex; flex-wrap: wrap; gap: .4rem .9rem; list-style: none; padding: 0; }
+.grille-tarifs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.tarif { margin: 0; }
+.tarif h3 { margin: 0 0 .2rem; }
+.tarif-prix { font-family: var(--titres); font-size: 1.4rem; color: var(--accent); margin: .2rem 0 .5rem; }
+.tarif .etiquette { display: inline-block; margin: 0 .3rem .3rem 0; }

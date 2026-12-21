@@ -1,7 +1,7 @@
 // Formulaire de contact de ForgeRôle : les demandes arrivent dans la page « Demandes » du super admin.
-import { getApi } from './api.js?v=91';
-import { esc, bandeauDemo, toast, action, lienDonHtml, texteEnParagraphes } from './ui.js?v=91';
-import { brancherAntiRobot } from './antirobot.js?v=91';
+import { getApi } from './api.js?v=92';
+import { esc, bandeauDemo, toast, action, completerPied, texteEnParagraphes } from './ui.js?v=92';
+import { brancherAntiRobot } from './antirobot.js?v=92';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -60,7 +60,7 @@ const choix = form.querySelector(`[name=motif][value="${demande}"]`) || form.que
 choix.checked = true;
 dessinerDetails();
 
-const [session, reglages] = await Promise.all([api.getSession(), api.getReglages().catch(() => ({}))]);
+const session = await api.getSession();
 if (session) {
   const lien = document.getElementById('lien-espace');
   lien.textContent = 'Mon espace';
@@ -69,7 +69,7 @@ if (session) {
   const p = session.profile;
   form.nom.value = [p.prenom, p.nom].filter(Boolean).join(' ');
 }
-document.getElementById('pied-don').innerHTML = lienDonHtml(reglages, true);
+completerPied(api);
 // anti-robots (sur le vrai site) pour les visiteurs sans compte, vérifié par la fonction serveur forge-contact
 const jetonAntiRobot = session ? async () => undefined : brancherAntiRobot(form);
 
