@@ -953,7 +953,9 @@ async function demandeSite(req: Request, corps: any) {
         await sb.rpc('discord_ajouter', { quoi: 'compte', u: moi });
         return json({ but: 'compte', pseudo });
       }
-      const guild = jeton.guild?.id || corps.guild_id;
+      // seul le serveur renvoyé par Discord fait foi (revue du 21/12) : un guild_id venu du navigateur
+      // permettait de relier son GN au serveur Discord de quelqu'un d'autre où le bot est déjà présent
+      const guild = jeton.guild?.id;
       if (jeton.access_token) await revoquer(jeton.access_token);
       if (!guild) return json({ error: 'Aucun serveur choisi.' }, 400);
       if (e.but === 'gn') {

@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=83';
+import { erreurMotDePasse } from './motdepasse.js?v=84';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -1849,8 +1849,8 @@ export function create() {
       };
       db.demandes = (db.demandes || []).concat(d);
       if (!d.user_id) {
-        ajouterCourriel(db, { a: d.email, sujet: `Demande bien reçue : ${d.sujet || 'votre message'}`, motif: 'accuse_demande', lien: lienDemande(db, d, false), bouton: 'Suivre ma demande',
-          corps: `Bonjour ${d.nom},\n\nNous avons bien reçu votre demande. Vous serez prévenu(e) par e-mail de notre réponse, et vous pourrez suivre l'échange et répondre depuis le lien ci-dessous.` });
+        ajouterCourriel(db, { a: d.email, sujet: 'Votre demande à ForgeRôle est bien reçue', motif: 'accuse_demande', lien: lienDemande(db, d, false), bouton: 'Suivre ma demande',
+          corps: 'Bonjour,\n\nNous avons bien reçu votre demande. Vous serez prévenu(e) par e-mail de notre réponse, et vous pourrez relire votre message, suivre l\'échange et répondre depuis le lien ci-dessous.\n\nSi vous n\'avez rien demandé, ignorez simplement cet e-mail.' });
       }
       prevenirEquipe(db, d, `Nouvelle demande : ${d.sujet || d.message.slice(0, 60)}`, `${d.nom} a écrit :\n\n${d.message}`);
       ecrireDb(db);

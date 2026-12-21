@@ -1,8 +1,8 @@
 // Page de connexion / inscription.
-import { getApi } from './api.js?v=83';
-import { esc, action, toast, bandeauDemo } from './ui.js?v=83';
-import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=83';
-import { brancherAntiRobot } from './antirobot.js?v=83';
+import { getApi } from './api.js?v=84';
+import { esc, action, toast, bandeauDemo } from './ui.js?v=84';
+import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=84';
+import { brancherAntiRobot } from './antirobot.js?v=84';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -140,3 +140,7 @@ if (api.mode === 'demo') {
     });
   });
 }
+
+// Les boutons d'envoi restent grisés tant que ce script n'est pas prêt : un envoi trop rapide
+// partait vers le serveur (erreur 405, page blanche) au lieu de passer par Supabase.
+document.querySelectorAll('form [type=submit][disabled]').forEach((b) => { b.disabled = false; });

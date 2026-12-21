@@ -2159,9 +2159,11 @@ declare
 begin
   -- accusé de réception, avec le lien de suivi, pour une demande envoyée sans compte
   if new.user_id is null then
-    perform public.ajouter_courriel(null, new.email, 'Demande bien reçue : ' || coalesce(new.sujet, 'votre message'),
-      'Bonjour ' || new.nom || ',' || chr(10) || chr(10) || 'Nous avons bien reçu votre demande. Vous serez prévenu(e) par e-mail de notre réponse, et vous pourrez suivre l''échange et répondre depuis le lien ci-dessous.'
-      || chr(10) || chr(10) || 'Votre message :' || chr(10) || new.message,
+    perform public.ajouter_courriel(null, new.email, 'Votre demande à ForgeRôle est bien reçue',
+      -- revue du 21/12 : ni le nom ni le message tapés dans le formulaire public ne sont recopiés,
+      -- sinon n'importe qui pourrait faire envoyer son propre texte à n'importe quelle adresse depuis forgerole.fr
+      'Bonjour,' || chr(10) || chr(10) || 'Nous avons bien reçu votre demande. Vous serez prévenu(e) par e-mail de notre réponse, et vous pourrez relire votre message, suivre l''échange et répondre depuis le lien ci-dessous.'
+      || chr(10) || chr(10) || 'Si vous n''avez rien demandé, ignorez simplement cet e-mail.',
       'accuse_demande', public.lien_demande(new, false), 'Suivre ma demande');
   end if;
   perform public.prevenir_equipe(new, case when new.gn_id is null then 'Nouvelle demande : ' else 'Nouvelle question d''un joueur : ' end || coalesce(new.sujet, left(new.message, 60)),
@@ -3412,9 +3414,12 @@ declare
 begin
   insert into public.fichiers_a_supprimer (bucket, chemin)
     select distinct 'documents', c from unnest(coalesce(anciennes, '{}')) c
-    where not (c = any(gardees)) and c like 'forge/vitrines/%';
+    where not (c = any(gardees)) and c like 'forge/vitrines/' || v || '/%';
 end;
 $$;
+-- revue du 21/12 : appelée seulement par enregistrer/abandonner/valider_vitrine (qui vérifient les droits) ;
+-- ouverte au public, elle permettait à n'importe qui de faire effacer les images d'une vitrine
+revoke execute on function public.oublier_images_vitrine(uuid, text[]) from public, anon, authenticated;
 
 -- Vérifie et nettoie une version proposée par un gérant ; renvoie la version propre
 create or replace function public.verifier_vitrine(v uuid, d jsonb)

@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=83';
+import { getApi } from './api.js?v=84';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,15 +8,15 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=83';
-import { creerOutils } from './outils.js?v=83';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=83';
-import { creerZip } from './zip.js?v=83';
-import { creerSecurite } from './securite.js?v=83';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=83';
-import { creerInscriptions } from './inscriptions.js?v=83';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=83';
-import { demanderJetonAntiRobot } from './antirobot.js?v=83';
+} from './ui.js?v=84';
+import { creerOutils } from './outils.js?v=84';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=84';
+import { creerZip } from './zip.js?v=84';
+import { creerSecurite } from './securite.js?v=84';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=84';
+import { creerInscriptions } from './inscriptions.js?v=84';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=84';
+import { demanderJetonAntiRobot } from './antirobot.js?v=84';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -398,7 +398,11 @@ function ouvrirSuggestion(cle, libelle) {
   d.showModal();
 }
 
+// Numéro de la navigation en cours : une page encore en chargement quand on en ouvre une autre
+// (ex. « Mes jeux » cliqué pendant le tableau de bord) ne doit pas afficher son erreur par-dessus.
+let tourRouteur = 0;
 async function router() {
+  const tour = ++tourRouteur;
   let [nom, param] = (location.hash.slice(1) || (gnCourant ? 'accueil' : 'jeux')).split('/');
   // anciennes adresses des modèles de fiches
   if (nom === 'fiche' || nom === 'config-pnj') [nom, param] = ['fiches', nom === 'fiche' ? 'perso' : 'pnj'];
@@ -418,11 +422,13 @@ async function router() {
         api.listVitrinesAValider().then((l) => l.length).catch(() => 0),
       ]);
     }
+    if (tour !== tourRouteur) return;
     dessinerMenu(cle);
     vue.innerHTML = '<p class="chargement">Chargement…</p>';
     try {
       await VUES_FORGE[cle](param ? decodeURIComponent(param) : undefined);
     } catch (e) {
+      if (tour !== tourRouteur) return;
       console.error(e);
       vue.innerHTML = `<div class="encart encart-erreur">Erreur : ${esc(e.message)}</div>`;
     }
@@ -433,21 +439,29 @@ async function router() {
   if (estMj() && cle === 'questions') cle = 'questions-orga';
   if (estMj() && cle === 'retour') cle = 'retours';
   // lot N : référent bien-être (rédige la charte) et lecteur des signalements du GN ouvert
-  [traiteBienetre, referentBienetre] = mod('securite')
-    ? await Promise.all([api.traiteBienetre().catch(() => false), api.referentsBienetre().then((l) => l.some((r) => r.user_id === moi().id)).catch(() => false)])
-    : [false, false];
+  // (revue du 21/12 : ces compteurs du menu partent ensemble au lieu de l'un après l'autre)
+  const securiteActive = mod('securite');
+  let nbQ;
+  [traiteBienetre, referentBienetre, nbQ, nbGroupesVisibles] = await Promise.all([
+    securiteActive ? api.traiteBienetre().catch(() => false) : false,
+    securiteActive ? api.referentsBienetre().then((l) => l.some((r) => r.user_id === moi().id)).catch(() => false) : false,
+    estMj() && aDroit('questions')
+      ? api.listDemandes({ gn: gnCourant.id }).then((l) => l.filter((d) => d.statut === 'nouvelle').length).catch(() => 0) : null,
+    !estMj() && mod('groupes') ? api.listGroupes().then((l) => l.length).catch(() => 0) : 0,
+  ]);
+  if (nbQ !== null) nbQuestionsNouvelles = nbQ;
+  if (tour !== tourRouteur) return;
   if (!accesVue(cle)) cle = 'accueil';
-  if (estMj() && aDroit('questions')) {
-    nbQuestionsNouvelles = await api.listDemandes({ gn: gnCourant.id }).then((l) => l.filter((d) => d.statut === 'nouvelle').length).catch(() => 0);
-  }
   if (MODULE_VUE[cle] && !mod(MODULE_VUE[cle])) cle = 'accueil';
-  nbGroupesVisibles = !estMj() && mod('groupes') ? await api.listGroupes().then((l) => l.length).catch(() => 0) : 0;
   if (cle === 'bienetre' && !traiteBienetre) cle = 'accueil';
-  nbSignalementsNouveaux = traiteBienetre ? await api.signalementsGn().then((l) => l.filter((x) => x.statut === 'nouveau').length).catch(() => 0) : 0;
-  await compterNouveautes(cle);
+  [nbSignalementsNouveaux] = await Promise.all([
+    traiteBienetre ? api.signalementsGn().then((l) => l.filter((x) => x.statut === 'nouveau').length).catch(() => 0) : 0,
+    compterNouveautes(cle),
+  ]);
   // un PNJ n'a ni fiche perso ni BG ; un joueur n'a pas de fiche PNJ
   if (!estMj() && moi().role === 'pnj' && (cle === 'personnage' || cle === 'bg')) cle = 'ma-fiche-pnj';
   if (cle === 'ma-fiche-pnj' && moi().role !== 'pnj') cle = 'accueil';
+  if (tour !== tourRouteur) return;
   dessinerMenu(cle);
   vue.innerHTML = '<p class="chargement">Chargement…</p>';
   try {
@@ -457,6 +471,7 @@ async function router() {
     // le retour sur le jeu s'écrit justement une fois le GN terminé ; un signalement reste possible après le jeu
     if (gnCourant?.statut === 'archive') marquerLectureSeule(['retour', 'securite', 'bienetre'].includes(cle));
   } catch (e) {
+    if (tour !== tourRouteur) return;
     console.error(e);
     vue.innerHTML = `<div class="encart encart-erreur">Erreur : ${esc(e.message)}</div>`;
   }
@@ -966,6 +981,7 @@ async function dessinerDiscordProfil() {
   const zone = document.getElementById('zone-discord');
   if (!zone) return;
   const lie = await api.getMonDiscord().catch(() => null);
+  if (!zone.isConnected) return; // page quittée pendant le chargement
   zone.innerHTML = lie
     ? `<p>Lié au compte Discord <strong>${esc(lie.pseudo)}</strong> depuis le ${esc(fmtDateCourte(lie.lie_le))}.</p>
        <p class="aide">Sur les Discord des GN où vous êtes inscrit(e) et qui utilisent le bot ForgeRôle, vos rôles (Joueur, PNJ, Orga, groupe…) suivent vos inscriptions. Vous pouvez aussi taper <code>/mes-taches</code> ou <code>/mon-perso</code> sur ces serveurs (réponse visible de vous seul).</p>
@@ -974,10 +990,10 @@ async function dessinerDiscordProfil() {
        <button type="button" class="lien lien-danger" id="discord-delier">Délier</button></p>`
     : `<p class="aide">Facultatif. Liez votre compte Discord pour recevoir automatiquement vos rôles sur le Discord des GN (et sur celui de ForgeRôle), et utiliser les commandes du bot. ForgeRôle ne garde que votre identifiant et votre pseudo Discord, jamais vos messages ni vos serveurs.</p>
        <p><button type="button" class="bouton bouton-secondaire" id="discord-relier">Lier mon compte Discord</button></p>`;
-  document.getElementById('discord-relier').onclick = (e) => action(e.target, async () => { location.href = await api.discordLien('compte'); });
-  const mp = document.getElementById('discord-mp');
+  zone.querySelector('#discord-relier').onclick = (e) => action(e.target, async () => { location.href = await api.discordLien('compte'); });
+  const mp = zone.querySelector('#discord-mp');
   if (mp) mp.onchange = () => action(mp, () => api.discordMessagesPrives(mp.checked), mp.checked ? 'Messages privés activés.' : 'Vous ne recevrez plus de messages privés du bot.');
-  const delier = document.getElementById('discord-delier');
+  const delier = zone.querySelector('#discord-delier');
   if (delier) {
     delier.onclick = (e) => {
       if (!confirm('Délier votre compte Discord ? Le bot vous retirera les rôles qu\'il vous avait donnés.')) return;
@@ -2250,6 +2266,7 @@ async function dessinerBotDiscord(discord, ev) {
   let salons = [];
   let absent = false;
   try { ({ salons = [], absent = false } = await api.discordSalons(ev.id)); } catch (e) { absent = true; }
+  if (!zone.isConnected) return; // page quittée pendant le chargement
   const options = (choisi) => `<option value="">— aucun</option>${salons.map((s) => `<option value="${esc(s.id)}"${s.id === choisi ? ' selected' : ''}>#${esc(s.nom)}${s.categorie ? ` (${esc(s.categorie)})` : ''}</option>`).join('')}`;
   zone.innerHTML = `
     ${actif ? '' : '<p class="encart encart-attention">Le module « Bot Discord » est désactivé (onglet Apparence et modules) : le bot ne fait rien pour ce GN.</p>'}
@@ -4706,6 +4723,8 @@ function quitterEspaceGn() {
 }
 dessinerEntete();
 // branché seulement maintenant : un changement d'adresse pendant le chargement ne doit pas lancer le routeur trop tôt
-window.addEventListener('hashchange', router);
+// une navigation dépassée par une autre peut échouer en route (GN quitté entre-temps) : on l'ignore
+const routerSur = () => { const tour = tourRouteur + 1; router().catch((e) => { if (tour === tourRouteur) console.error(e); }); };
+window.addEventListener('hashchange', routerSur);
 document.documentElement.dataset.espacePret = '1';
 router();
