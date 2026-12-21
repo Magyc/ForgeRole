@@ -986,3 +986,5 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 :is(details.gn-pret, details.zone-danger)[open] > summary::after { content: ' ▴'; }
 :is(details.gn-pret, details.zone-danger) > summary + * { margin-top: .6rem; }
 .a-traiter-relance { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .3rem; }
+.logistique-partenaire { margin-top: .5rem; }
+.logistique-partenaire summary { cursor: pointer; color: var(--texte-doux); }

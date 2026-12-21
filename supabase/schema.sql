@@ -6637,12 +6637,60 @@ $$;
 revoke execute on function public.retirer_presence(uuid, uuid) from public, anon;
 grant execute on function public.retirer_presence(uuid, uuid) to authenticated;
 
--- Partenaires présents sur un GN, pour sa page publique (sans le mot privé)
+-- Infos pratiques du partenaire (remplies par lui ou par les orgas) et emplacement sur le site (orgas)
+--   logistique : { arrivee_jour, arrivee_heure, depart_jour, depart_heure, personnes, electricite, tables, repas, couchage, besoins }
+alter table public.gn_partenaires add column if not exists logistique jsonb not null default '{}'::jsonb;
+alter table public.gn_partenaires add column if not exists emplacement text check (length(emplacement) <= 200);
+
+create or replace function public.logistique_partenaire(g uuid, v uuid, d jsonb, emplacement text default null)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  l public.gn_partenaires;
+  orga boolean := public.is_staff(g);
+  propre jsonb := '{}'::jsonb;
+  jour text := '^\d{4}-\d{2}-\d{2}$';
+  heure text := '^\d{2}:\d{2}(:\d{2})?$';
+  k text;
+begin
+  select * into l from public.gn_partenaires where gn_id = g and partenaire_id = v for update;
+  if l.gn_id is null or l.statut <> 'accepte' then raise exception 'Ce partenaire n''est pas présent sur le GN'; end if;
+  if not orga and not public.gere_vitrine(v) then raise exception 'Vous ne pouvez pas modifier ces infos'; end if;
+  if not orga and exists (select 1 from public.gns where id = g and (statut = 'archive' or coalesce(date_fin, date_debut, current_date) < current_date)) then
+    raise exception 'Le GN est passé : ces infos ne sont plus modifiables';
+  end if;
+  d := coalesce(d, '{}'::jsonb);
+  foreach k in array array['arrivee_jour', 'depart_jour'] loop
+    if coalesce(d ->> k, '') ~ jour then propre := propre || jsonb_build_object(k, d ->> k); end if;
+  end loop;
+  foreach k in array array['arrivee_heure', 'depart_heure'] loop
+    if coalesce(d ->> k, '') ~ heure then propre := propre || jsonb_build_object(k, left(d ->> k, 5)); end if;
+  end loop;
+  foreach k in array array['personnes', 'tables'] loop
+    if coalesce(d ->> k, '') ~ '^\d{1,3}$' then propre := propre || jsonb_build_object(k, (d ->> k)::int); end if;
+  end loop;
+  if jsonb_typeof(d -> 'electricite') = 'boolean' then propre := propre || jsonb_build_object('electricite', (d ->> 'electricite')::boolean); end if;
+  foreach k in array array['repas', 'couchage', 'besoins'] loop
+    if btrim(coalesce(d ->> k, '')) <> '' then propre := propre || jsonb_build_object(k, left(btrim(d ->> k), 500)); end if;
+  end loop;
+  update public.gn_partenaires set logistique = propre,
+    emplacement = case when orga then left(nullif(btrim(coalesce(logistique_partenaire.emplacement, '')), ''), 200) else gn_partenaires.emplacement end,
+    updated_at = now()
+    where gn_id = g and partenaire_id = v;
+end;
+$$;
+revoke execute on function public.logistique_partenaire(uuid, uuid, jsonb, text) from public, anon;
+grant execute on function public.logistique_partenaire(uuid, uuid, jsonb, text) to authenticated;
+
+-- Partenaires présents sur un GN, pour sa page publique et « Venir au GN » (sans le mot privé ni les infos pratiques)
+drop function if exists public.partenaires_du_gn(uuid);
 create or replace function public.partenaires_du_gn(g uuid)
-returns table (id uuid, slug text, nom text, genre text, categorie text, accroche text, ville text, logo_chemin text, accent text, presence text)
+returns table (id uuid, slug text, nom text, genre text, categorie text, accroche text, ville text, logo_chemin text, accent text, presence text, emplacement text)
 language sql stable security definer set search_path = public
 as $$
-  select p.id, p.slug, p.nom, p.genre, p.categorie, p.accroche, p.ville, p.logo_chemin, p.accent, l.presence
+  select p.id, p.slug, p.nom, p.genre, p.categorie, p.accroche, p.ville, p.logo_chemin, p.accent, l.presence,
+    case when public.is_membre(g) then l.emplacement end
   from public.gn_partenaires l
   join public.partenaires p on p.id = l.partenaire_id and p.actif and p.slug is not null
   join public.gns on gns.id = l.gn_id

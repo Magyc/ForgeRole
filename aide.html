@@ -16,7 +16,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=87">
+  <link rel="stylesheet" href="css/style.css?v=88">
 </head>
 <body class="forge">
   <header class="entete">
@@ -200,7 +200,7 @@
         </article>
         <article class="aide-page" id="p-logistique">
           <h4>Venir au GN</h4>
-          <p>Les infos pratiques de l'orga (adresse, accueil, accès, quoi apporter) et votre formulaire : jour et heure d'arrivée et de départ, repas, couchage, covoiturage (je propose ou je cherche des places), aide au montage avant le jeu ou au rangement après. Après la date limite, le formulaire est verrouillé. Votre place de couchage s'affiche ici quand l'orga l'a attribuée.</p>
+          <p>Les infos pratiques de l'orga (adresse, accueil, accès, quoi apporter) et votre formulaire : jour et heure d'arrivée et de départ, repas, couchage, covoiturage (je propose ou je cherche des places), aide au montage avant le jeu ou au rangement après. Après la date limite, le formulaire est verrouillé. Votre place de couchage s'affiche ici quand l'orga l'a attribuée. Si le GN accueille des partenaires, un bloc <strong>Sur place</strong> liste les artisans, costumiers et boutiques présents, avec leur emplacement.</p>
         </article>
         <article class="aide-page" id="p-trombi">
           <h4>Trombinoscope</h4>
@@ -304,7 +304,7 @@
         </article>
         <article class="aide-page" id="p-logistique-orga">
           <h4>Pratique → Logistique</h4>
-          <p>Ce que les inscrits ont rempli dans « Venir au GN », en onglets imprimables : <em>Accueil</em> (qui arrive quand, pointage des arrivées), <em>Repas</em> (fiche cuisine avec régimes et allergies), <em>Couchage</em> (plan et attribution des places), <em>Covoiturage</em>, <em>Bénévoles</em> (aide au montage et au rangement) et un tableau complet exportable. Les ORGA+ règlent les questions posées, les infos pratiques, la date limite et les capacités.</p>
+          <p>Ce que les inscrits ont rempli dans « Venir au GN », en onglets imprimables : <em>Accueil</em> (qui arrive quand, pointage des arrivées), <em>Repas</em> (fiche cuisine avec régimes et allergies), <em>Couchage</em> (plan et attribution des places), <em>Covoiturage</em>, <em>Bénévoles</em> (aide au montage et au rangement), <em>Partenaires</em> (avec le module « Partenaires présents » : arrivée, électricité, tables, repas, couchage et besoins de chaque partenaire, et l'emplacement que vous lui donnez) et un tableau complet exportable. Les ORGA+ règlent les questions posées, les infos pratiques, la date limite et les capacités.</p>
         </article>
         <article class="aide-page" id="p-trombi-orga">
           <h4>Pratique → Trombinoscope</h4>
@@ -358,7 +358,7 @@
         </article>
         <article class="aide-page" id="p-partenaires-gn">
           <h4>Pratique → Partenaires présents</h4>
-          <p>Avec le module « Partenaires présents » : les artisans, costumiers et boutiques de l'<a href="partenaires.html">annuaire ForgeRôle</a> qui seront sur votre GN (stand, réparations, location de costumes…). Un partenaire le demande depuis sa vitrine, ou vous l'invitez (il est prévenu par e-mail et accepte depuis « Ma vitrine »). Vous acceptez ou refusez chaque demande, avec un motif si vous voulez ; vous pouvez retirer un partenaire à tout moment. Une fois accepté, il apparaît dans le bloc <strong>Présents sur le GN</strong> de la page publique, avec ce qu'il y fera, et votre GN s'affiche sur sa vitrine. Le GN doit être publié et pas encore passé. Si le Discord de ForgeRôle est connecté, sa présence est annoncée dans #événements-partenaires.</p>
+          <p>Avec le module « Partenaires présents » : les artisans, costumiers et boutiques de l'<a href="partenaires.html">annuaire ForgeRôle</a> qui seront sur votre GN (stand, réparations, location de costumes…). Un partenaire le demande depuis sa vitrine, ou vous l'invitez (il est prévenu par e-mail et accepte depuis « Ma vitrine »). Vous acceptez ou refusez chaque demande, avec un motif si vous voulez ; vous pouvez retirer un partenaire à tout moment. Une fois accepté, il apparaît dans le bloc <strong>Présents sur le GN</strong> de la page publique, avec ce qu'il y fera, et votre GN s'affiche sur sa vitrine. Le GN doit être publié et pas encore passé. Si le Discord de ForgeRôle est connecté, sa présence est annoncée dans #événements-partenaires. Chaque partenaire présent remplit ses infos pratiques depuis sa vitrine (arrivée et départ, personnes sur le stand, électricité, tables, repas, couchage, autres besoins) ; vous les voyez sur sa carte et, avec le module logistique, dans <em>Logistique → Partenaires</em> (imprimable). Le bouton « Emplacement » lui donne sa place sur le site : il la voit sur sa vitrine, et les inscrits dans « Venir au GN ».</p>
         </article>
         <article class="aide-page" id="p-paiements">
           <h4>Pratique → Paiements</h4>
@@ -415,6 +415,7 @@
         <article class="aide-page" id="p-presences-gn">
           <h4>Présence sur les GN</h4>
           <p>Vous tenez un stand, faites des réparations ou louez des costumes sur un GN ? Dans « Ma vitrine », section <strong>Présence sur les GN</strong>, choisissez le GN, dites en une phrase ce que vous y ferez, et envoyez la demande (avec un mot privé pour l'équipe orga si vous voulez). Seuls les GN dont l'orga a activé cette possibilité sont proposés. L'équipe orga peut aussi vous inviter : vous acceptez ou déclinez au même endroit. Une fois acceptée, votre présence s'affiche sur la page du GN et le GN sur votre vitrine (« Sur les GN »), sans passer par la validation de l'admin ForgeRôle. Vous pouvez modifier le texte ou retirer votre présence à tout moment ; l'orga est prévenu. Votre vitrine doit être en ligne.</p>
+          <p>Une fois accepté, dépliez <strong>Infos pratiques pour l'orga</strong> sous le GN : jour et heure d'arrivée et de départ, nombre de personnes sur le stand, électricité, tables, repas, couchage et autres besoins (surface, barnum, accès véhicule…). L'orga les reçoit dans sa logistique et vous donne un emplacement, affiché au même endroit. Vous pouvez les modifier jusqu'au GN.</p>
           <p>Les nouveaux événements de votre section « Événements » sont aussi annoncés dans le salon #événements-partenaires du Discord de ForgeRôle, une fois votre vitrine validée.</p>
         </article>
         <article class="aide-page" id="p-vitrine-asso">
@@ -560,6 +561,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=87"></script>
+  <script type="module" src="js/aide.js?v=88"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // covoiturage, aide au montage et au rangement) et les vues des orgas, prêtes à imprimer :
 // liste d'accueil avec pointage, fiche cuisine, plan de couchage, covoiturage par ville, bénévoles.
 // Chaque question est facultative : l'ORGA+ choisit ce qu'il demande dans les réglages.
-import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement } from './ui.js?v=87';
+import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=88';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
@@ -64,10 +64,11 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
   // ===================================================================
   async function vueVenir(param) {
     const R = await api.getLogistiqueReglages().catch(() => ({}));
-    const [l, covoits, comptes] = await Promise.all([
+    const [l, covoits, comptes, surPlace] = await Promise.all([
       api.getMaLogistique(),
       pose(R, 'covoit') ? api.listCovoiturages().catch(() => []) : [],
       pose(R, 'couchage') ? api.comptesCouchages().catch(() => []) : [],
+      mod('partenaires') ? api.partenairesDuGn(gn().id).catch(() => []) : [],
     ]);
     const ev = gn();
     const repas = repasDu(ev);
@@ -146,6 +147,12 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
           <strong>${esc(c.prenom || '')} ${esc(c.nom || '')}</strong> · ${esc(c.covoit_ville || 'ville non précisée')}${maVille && sansAccent(c.covoit_ville) === maVille ? ' <span class="badge">même ville</span>' : ''}
           ${quand(c, 'arrivee') ? `<br><small>Arrivée ${esc(quand(c, 'arrivee'))}${quand(c, 'depart') ? ` · départ ${esc(quand(c, 'depart'))}` : ''}</small>` : ''}${c.covoit_contact ? `<br><small>Contact : ${esc(c.covoit_contact)}</small>` : ''}</li>`).join('')}</ul>`
     : '<p class="vide">Aucune annonce visible pour l\'instant.</p>'}
+      </section>` : ''}
+      ${surPlace.length ? `<section class="carte"><h2>Sur place : artisans et boutiques</h2>
+        <p class="aide">Les partenaires présents sur le GN : pensez-y pour une réparation, un costume ou un accessoire.</p>
+        <ul class="liste-infos">${surPlace.map((p) => `<li><strong><a href="${esc(lienVitrine(p))}" target="_blank">${esc(p.nom)}</a></strong>
+          <small class="aide">${esc(p.genre === 'association' ? 'Association' : CATEGORIES_PARTENAIRE[p.categorie] || 'Partenaire')}</small>
+          ${p.presence ? `<br>${esc(p.presence)}` : ''}${p.emplacement ? `<br><small>Où : ${esc(p.emplacement)}</small>` : ''}</li>`).join('')}</ul>
       </section>` : ''}`;
 
     const form = document.getElementById('form-logistique');
@@ -201,15 +208,21 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
   // ===================================================================
   const ONGLETS = [
     ['', 'Vue d\'ensemble'], ['accueil', 'Arrivées'], ['repas', 'Repas'], ['couchage', 'Couchage'],
-    ['covoit', 'Covoiturage'], ['aide', 'Bénévoles'], ['tableau', 'Tableau complet'], ['reglages', 'Réglages'],
+    ['covoit', 'Covoiturage'], ['aide', 'Bénévoles'], ['partenaires', 'Partenaires'], ['tableau', 'Tableau complet'], ['reglages', 'Réglages'],
   ];
 
   async function chargerOrga() {
-    const [tous, R] = await Promise.all([api.listLogistique(), api.getLogistiqueReglages().catch(() => ({}))]);
+    const [tous, R, liens, annuaire] = await Promise.all([api.listLogistique(), api.getLogistiqueReglages().catch(() => ({})),
+      mod('partenaires') ? api.presencesGn(gn().id).catch(() => []) : [],
+      mod('partenaires') ? api.listPartenaires().catch(() => []) : []]);
     const liste = tous.filter((x) => !x.liste_attente);
     const ev = gn();
+    // partenaires présents (module « Partenaires présents ») : leurs infos pratiques et leur emplacement
+    const partenaires = liens.filter((l) => l.statut === 'accepte')
+      .map((l) => ({ ...l, nom: annuaire.find((p) => p.id === l.partenaire_id)?.nom || 'Partenaire', lg: l.logistique || {} }))
+      .sort((a, b) => a.nom.localeCompare(b.nom));
     return {
-      ev, R, liste, remplis: liste.filter((x) => x.rempli), repas: repasDu(ev), jours: joursDuGn(ev),
+      ev, R, liste, partenaires, remplis: liste.filter((x) => x.rempli), repas: repasDu(ev), jours: joursDuGn(ev),
       voitRegime: liste.some((x) => x.regime != null), voitTel: liste.some((x) => x.telephone != null),
     };
   }
@@ -284,8 +297,17 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
     return [...m.values()].map(([v, gens]) => [v, gens.sort((a, b) => (a.covoit === 'propose' ? 0 : 1) - (b.covoit === 'propose' ? 0 : 1) || nomDe(a).localeCompare(nomDe(b)))])
       .sort((a, b) => b[1].length - a[1].length);
   }
-  const IMPRESSIONS = { accueil: ['Liste d\'accueil', impAccueil], repas: ['Fiche cuisine', impCuisine], couchage: ['Plan de couchage', impCouchage], covoit: ['Covoiturage', impCovoit], aide: ['Bénévoles', impBenevoles] };
-  const onglets = (D) => ONGLETS.filter(([k]) => (k === 'reglages' ? estMjPlus() : !['accueil', 'repas', 'couchage', 'covoit', 'aide'].includes(k)
+  const besoinsPartenaire = (g) => [g.electricite ? 'électricité' : null, g.tables ? `${g.tables} table(s)` : null, g.besoins].filter(Boolean).join(' · ');
+  function impPartenaires(D) {
+    return `<article class="fiche"><h1>Partenaires présents</h1><p class="sous">${esc(D.ev.nom || '')} · ${D.partenaires.length} partenaire(s)</p>
+      ${tableau(['Partenaire', 'Emplacement', 'Arrivée', 'Départ', 'Pers.', 'Besoins', 'Repas', 'Couchage'], D.partenaires.map((x) => `<tr>
+        <td><strong>${esc(x.nom)}</strong>${x.presence ? `<br><small>${esc(x.presence)}</small>` : ''}</td><td>${esc(x.emplacement || '')}</td>
+        <td>${esc(quand(x.lg, 'arrivee', true))}</td><td>${esc(quand(x.lg, 'depart', true))}</td><td>${esc(x.lg.personnes ?? '')}</td>
+        <td>${esc(besoinsPartenaire(x.lg))}</td><td>${esc(x.lg.repas || '')}</td><td>${esc(x.lg.couchage || '')}</td></tr>`))}
+    </article>`;
+  }
+  const IMPRESSIONS = { partenaires: ['Partenaires présents', impPartenaires], accueil: ['Liste d\'accueil', impAccueil], repas: ['Fiche cuisine', impCuisine], couchage: ['Plan de couchage', impCouchage], covoit: ['Covoiturage', impCovoit], aide: ['Bénévoles', impBenevoles] };
+  const onglets = (D) => ONGLETS.filter(([k]) => (k === 'reglages' ? estMjPlus() : k === 'partenaires' ? mod('partenaires') : !['accueil', 'repas', 'couchage', 'covoit', 'aide'].includes(k)
     || (k === 'accueil' ? true : k === 'repas' ? pose(D.R, 'repas') && D.repas.length : pose(D.R, k))));
   const imprimables = (D) => onglets(D).map(([k]) => k).filter((k) => IMPRESSIONS[k]);
 
@@ -324,11 +346,35 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
     if (bi) bi.onclick = () => imprimer(`${impr[0]} - ${D.ev.nom || 'GN'}`, impr[1](D));
     const bt = document.getElementById('lg-imprimer-tout');
     if (bt) bt.onclick = () => imprimer(`Logistique - ${D.ev.nom || 'GN'}`, imprimables(D).map((k) => IMPRESSIONS[k][1](D)).join(''));
-    const rendus = { '': ongletSynthese, accueil: ongletAccueil, repas: ongletRepas, couchage: ongletCouchage, covoit: ongletCovoit, aide: ongletBenevoles, tableau: ongletTableau, reglages: ongletReglages };
+    const rendus = { '': ongletSynthese, accueil: ongletAccueil, repas: ongletRepas, couchage: ongletCouchage, covoit: ongletCovoit, aide: ongletBenevoles, partenaires: ongletPartenaires, tableau: ongletTableau, reglages: ongletReglages };
     await rendus[onglet](zone, D);
   }
 
   // ----- Vue d'ensemble -----
+  // Partenaires présents : ce qu'ils ont rempli depuis leur vitrine, et l'emplacement donné par l'orga
+  async function ongletPartenaires(zone, D) {
+    zone.innerHTML = `
+      <p class="aide">Les artisans, costumiers et boutiques acceptés dans <a href="#partenaires-gn">Partenaires présents</a>. Ils remplissent leurs infos pratiques
+        (arrivée, électricité, tables, repas, couchage) depuis leur vitrine. Vous leur donnez un emplacement, visible d'eux et des inscrits dans « Venir au GN ».</p>
+      ${D.partenaires.length ? `<div class="tableau-conteneur"><table class="tableau"><thead><tr><th>Partenaire</th><th>Arrivée</th><th>Départ</th><th>Pers.</th><th>Besoins</th><th>Repas</th><th>Couchage</th><th>Emplacement</th></tr></thead><tbody>
+        ${D.partenaires.map((x) => `<tr>
+          <td><strong>${esc(x.nom)}</strong>${x.presence ? `<br><small>${esc(x.presence)}</small>` : ''}${Object.keys(x.lg).length ? '' : '<br><span class="badge badge-attente">Infos pas encore remplies</span>'}</td>
+          <td>${esc(quand(x.lg, 'arrivee', true))}</td><td>${esc(quand(x.lg, 'depart', true))}</td><td>${esc(x.lg.personnes ?? '')}</td>
+          <td>${esc(besoinsPartenaire(x.lg))}</td><td>${esc(x.lg.repas || '')}</td><td>${esc(x.lg.couchage || '')}</td>
+          <td><div class="en-ligne"><input data-emplacement="${esc(x.partenaire_id)}" value="${esc(x.emplacement || '')}" maxlength="200" placeholder="Ex. : près de la taverne">
+            <button type="button" class="bouton bouton-petit bouton-secondaire" data-enregistrer="${esc(x.partenaire_id)}">OK</button></div></td>
+        </tr>`).join('')}</tbody></table></div>`
+    : '<p class="vide">Aucun partenaire accepté pour l\'instant.</p>'}`;
+    zone.querySelectorAll('[data-enregistrer]').forEach((b) => {
+      const v = b.dataset.enregistrer;
+      b.onclick = () => {
+        const x = D.partenaires.find((p) => p.partenaire_id === v);
+        const valeur = zone.querySelector(`[data-emplacement="${CSS.escape(v)}"]`).value;
+        action(b, () => api.logistiquePartenaire(gn().id, v, x.lg, valeur), 'Emplacement enregistré.');
+      };
+    });
+  }
+
   async function ongletSynthese(zone, D) {
     const { R, remplis, liste, repas, jours } = D;
     const cap = R.capacites || {};

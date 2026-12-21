@@ -1,8 +1,8 @@
 // Page de connexion / inscription.
-import { getApi } from './api.js?v=87';
-import { esc, action, toast, bandeauDemo } from './ui.js?v=87';
-import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=87';
-import { brancherAntiRobot } from './antirobot.js?v=87';
+import { getApi } from './api.js?v=88';
+import { esc, action, toast, bandeauDemo } from './ui.js?v=88';
+import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=88';
+import { brancherAntiRobot } from './antirobot.js?v=88';
 
 const api = await getApi();
 bandeauDemo(api);

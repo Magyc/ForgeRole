@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=87';
+import { erreurMotDePasse } from './motdepasse.js?v=88';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -648,7 +648,7 @@ function lotPartenairesGn(db) {
   if (!brumes || !atelier || !fils) return;
   brumes.modules = { ...(brumes.modules || {}), partenaires: true };
   db.gn_partenaires.push(
-    { gn_id: BRUMES, partenaire_id: atelier.id, statut: 'accepte', presence: 'Stand de forge et de cuir sur le camp, réparations pendant le jeu', message: null, demande_par: 'demo-alice', decide_par: 'demo-mj', decide_le: maintenant(), created_at: maintenant(), updated_at: maintenant() },
+    { gn_id: BRUMES, partenaire_id: atelier.id, statut: 'accepte', presence: 'Stand de forge et de cuir sur le camp, réparations pendant le jeu', message: null, emplacement: 'À côté de la taverne', logistique: { arrivee_jour: brumes.date_debut, arrivee_heure: '14:00', personnes: 2, electricite: true, tables: 2, repas: '2 personnes, tous les repas', couchage: 'Tente, la nôtre' }, demande_par: 'demo-alice', decide_par: 'demo-mj', decide_le: maintenant(), created_at: maintenant(), updated_at: maintenant() },
     { gn_id: BRUMES, partenaire_id: fils.id, statut: 'demande', presence: 'Location de costumes pour les PNJ', message: 'Bonjour ! Nous pouvons habiller vos PNJ et faire des retouches sur place.', demande_par: null, created_at: maintenant(), updated_at: maintenant() },
   );
 }
@@ -2212,7 +2212,7 @@ export function create() {
       if (!gn || !gnVisible(db, gn) || !gn.modules?.partenaires) return [];
       return (db.gn_partenaires || []).filter((l) => l.gn_id === g && l.statut === 'accepte')
         .map((l) => ({ l, p: db.partenaires.find((x) => x.id === l.partenaire_id) })).filter(({ p }) => p?.actif && p.slug)
-        .map(({ l, p }) => ({ ...avecImagesVitrine(copie(p)), presence: l.presence })).sort((a, b) => a.nom.localeCompare(b.nom));
+        .map(({ l, p }) => ({ ...avecImagesVitrine(copie(p)), presence: l.presence, emplacement: moiBrut() && roleDe(db, moiBrut(), g) ? l.emplacement || null : null })).sort((a, b) => a.nom.localeCompare(b.nom));
     },
     async gnsDuPartenaire(v) {
       const db = lireDb();
@@ -2245,6 +2245,24 @@ export function create() {
       if (l.statut === 'demande' && estOrgaPlus(db, g)) Object.assign(l, { statut: 'refuse', motif_refus: motif || null, decide_par: moiBrut().id, decide_le: maintenant(), updated_at: maintenant() });
       else if (l.statut === 'invite' && gereVitrine(db, v)) db.gn_partenaires = db.gn_partenaires.filter((x) => x !== l);
       else throw new Error('Vous ne pouvez pas refuser cette demande');
+      ecrireDb(db);
+    },
+    async logistiquePartenaire(g, v, d, emplacement) {
+      const db = lireDb();
+      const l = (db.gn_partenaires || []).find((x) => x.gn_id === g && x.partenaire_id === v && x.statut === 'accepte');
+      if (!l) throw new Error('Ce partenaire n\'est pas présent sur le GN');
+      const p = moiBrut();
+      const orga = !!p && ['mj', 'mjplus', 'admin'].includes(roleDe(db, p, g));
+      if (!orga && !gereVitrine(db, v)) throw new Error('Vous ne pouvez pas modifier ces infos');
+      const propre = {};
+      Object.entries(d || {}).forEach(([k, x]) => {
+        if (['arrivee_jour', 'depart_jour', 'arrivee_heure', 'depart_heure', 'repas', 'couchage', 'besoins'].includes(k) && String(x ?? '').trim()) propre[k] = String(x).trim().slice(0, 500);
+        if (['personnes', 'tables'].includes(k) && /^\d{1,3}$/.test(String(x ?? ''))) propre[k] = Number(x);
+        if (k === 'electricite' && typeof x === 'boolean') propre[k] = x;
+      });
+      l.logistique = propre;
+      if (orga) l.emplacement = (emplacement || '').trim().slice(0, 200) || null;
+      l.updated_at = maintenant();
       ecrireDb(db);
     },
     async retirerPresence(g, v) {

@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=87';
+import { getApi } from './api.js?v=88';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,15 +8,15 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=87';
-import { creerOutils } from './outils.js?v=87';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=87';
-import { creerZip } from './zip.js?v=87';
-import { creerSecurite } from './securite.js?v=87';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=87';
-import { creerInscriptions } from './inscriptions.js?v=87';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=87';
-import { demanderJetonAntiRobot } from './antirobot.js?v=87';
+} from './ui.js?v=88';
+import { creerOutils } from './outils.js?v=88';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=88';
+import { creerZip } from './zip.js?v=88';
+import { creerSecurite } from './securite.js?v=88';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=88';
+import { creerInscriptions } from './inscriptions.js?v=88';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=88';
+import { demanderJetonAntiRobot } from './antirobot.js?v=88';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -3860,6 +3860,31 @@ const STATUTS_PRESENCE = {
   refuse: ['Refusé', 'badge-vide'],
 };
 
+// Infos pratiques d'un partenaire présent, pour l'orga (arrivée, électricité, tables, repas, couchage)
+const RESUME_LOGISTIQUE_PARTENAIRE = (lg = {}) => [
+  lg.arrivee_jour && `arrivée ${fmtDateCourte(lg.arrivee_jour)}${lg.arrivee_heure ? ` ${lg.arrivee_heure}` : ''}`,
+  lg.depart_jour && `départ ${fmtDateCourte(lg.depart_jour)}${lg.depart_heure ? ` ${lg.depart_heure}` : ''}`,
+  lg.personnes && `${lg.personnes} pers.`, lg.electricite && 'électricité', lg.tables && `${lg.tables} table(s)`,
+  lg.repas && `repas : ${lg.repas}`, lg.couchage && `couchage : ${lg.couchage}`, lg.besoins,
+].filter(Boolean).join(' · ');
+function logistiquePartenaireHtml(l) {
+  const lg = l.logistique || {};
+  const id = esc(l.gn_id);
+  const champ = (k, libelle, type = 'text', attrs = '') => `<div class="champ"><label for="lp-${k}-${id}">${libelle}</label><input id="lp-${k}-${id}" name="${k}" type="${type}" value="${esc(lg[k] ?? '')}" ${attrs}></div>`;
+  return `<details class="logistique-partenaire"${Object.keys(lg).length ? '' : ' open'}><summary>Infos pratiques pour l'orga${Object.keys(lg).length ? ` : ${esc(RESUME_LOGISTIQUE_PARTENAIRE(lg))}` : ' (à remplir)'}</summary>
+    <form class="formulaire grille" data-logi="${id}">
+      ${champ('arrivee_jour', 'Jour d\'arrivée', 'date')}${champ('arrivee_heure', 'Heure d\'arrivée', 'time', 'step="900"')}
+      ${champ('depart_jour', 'Jour de départ', 'date')}${champ('depart_heure', 'Heure de départ', 'time', 'step="900"')}
+      ${champ('personnes', 'Personnes sur le stand', 'number', 'min="0" max="999"')}${champ('tables', 'Tables souhaitées', 'number', 'min="0" max="999"')}
+      <div class="champ"><label class="case"><input type="checkbox" name="electricite"${lg.electricite ? ' checked' : ''}> Besoin d'électricité</label></div>
+      ${champ('repas', 'Repas sur place', 'text', 'maxlength="500" placeholder="Ex. : 2 personnes, tous les repas"')}
+      ${champ('couchage', 'Couchage', 'text', 'maxlength="500" placeholder="Ex. : notre tente, ou dortoir"')}
+      <div class="champ pleine"><label for="lp-besoins-${id}">Autres besoins (surface, barnum, eau, accès véhicule…)</label><textarea id="lp-besoins-${id}" name="besoins" rows="2" maxlength="500">${esc(lg.besoins || '')}</textarea></div>
+      <div class="actions pleine"><button class="bouton bouton-petit" type="submit">Enregistrer</button></div>
+    </form>
+  </details>`;
+}
+
 // Section « Présence sur les GN » de « Ma vitrine »
 function presencesVitrineHtml(v, presences, gnsOuverts) {
   const enLigne = v.actif !== false && v.slug;
@@ -3881,7 +3906,9 @@ function presencesVitrineHtml(v, presences, gnsOuverts) {
         ${l.presence ? `<p>${esc(l.presence)}</p>` : '<p class="aide">Pas encore de texte de présence.</p>'}
         ${l.statut === 'invite' && l.message ? `<p class="aide">Message de l'orga : ${esc(l.message)}</p>` : ''}
         ${l.statut === 'refuse' && l.motif_refus ? `<p class="aide">Motif : ${esc(l.motif_refus)}</p>` : ''}
+        ${l.statut === 'accepte' && l.emplacement ? `<p><strong>Votre emplacement :</strong> ${esc(l.emplacement)}</p>` : ''}
         ${boutons ? `<p>${boutons}</p>` : ''}
+        ${l.statut === 'accepte' && (g.date_fin || g.date_debut || '9') >= new Date().toISOString().slice(0, 10) ? logistiquePartenaireHtml(l) : ''}
       </div>
     </li>`;
   };
@@ -3930,6 +3957,14 @@ function brancherPresencesVitrine(v, presences) {
       }
     };
   });
+  zone.querySelectorAll('form[data-logi]').forEach((f) => {
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const d = lireFormulaire(f);
+      d.electricite = f.electricite.checked;
+      action(e.submitter, async () => { await api.logistiquePartenaire(f.dataset.logi, v.id, d); await recharger(); }, 'Infos pratiques envoyées à l\'orga.');
+    };
+  });
   const form = document.getElementById('form-presence');
   if (form) {
     form.onsubmit = (e) => {
@@ -3957,6 +3992,7 @@ async function vuePartenairesGn() {
       ${l.presence ? `<p><strong>Présence :</strong> ${esc(l.presence)}</p>` : ''}
       ${l.message ? `<p class="aide">${l.statut === 'invite' ? 'Votre message' : 'Son message'} : ${esc(l.message)}</p>` : ''}
       ${l.motif_refus ? `<p class="aide">Motif du refus : ${esc(l.motif_refus)}</p>` : ''}
+      ${l.statut === 'accepte' ? `<p class="aide"><strong>Infos pratiques :</strong> ${esc(RESUME_LOGISTIQUE_PARTENAIRE(l.logistique || {}) || 'pas encore remplies')}${l.emplacement ? `<br><strong>Emplacement :</strong> ${esc(l.emplacement)}` : ''}</p>` : ''}
       <p class="aide">${esc(fmtDateCourte(l.updated_at || l.created_at))}</p>
       <p>${boutons(l.partenaire_id)}</p>
     </article>`;
@@ -3974,7 +4010,8 @@ async function vuePartenairesGn() {
       (bloc « Présents sur le GN »), et le GN sur leur vitrine.</p>
     ${ouvert ? '' : '<p class="encart encart-attention">Le GN doit être publié et pas encore passé pour recevoir des demandes ou inviter des partenaires.</p>'}
     ${bloc('Demandes à traiter', 'demande', (id) => `${b('accepter', 'Accepter', 'bouton bouton-petit')(id)} ${b('refuser', 'Refuser', 'lien lien-danger')(id)}`, 'Aucune demande en attente.')}
-    ${bloc('Présents sur le GN', 'accepte', (id) => `${b('texte', 'Modifier le texte')(id)} · ${b('retirer', 'Retirer du GN', 'lien lien-danger')(id)}`, 'Aucun partenaire pour l\'instant.')}
+    ${bloc('Présents sur le GN', 'accepte', (id) => `${b('texte', 'Modifier le texte')(id)} · ${b('emplacement', 'Emplacement')(id)} · ${b('retirer', 'Retirer du GN', 'lien lien-danger')(id)}`, 'Aucun partenaire pour l\'instant.')}
+    ${mod('logistique') && liens.some((l) => l.statut === 'accepte') ? '<p class="aide">Tableau imprimable des besoins et emplacements : <a href="#logistique/partenaires">Logistique → Partenaires</a>.</p>' : ''}
     ${bloc('Invitations envoyées', 'invite', b('retirer', 'Annuler l\'invitation', 'lien lien-danger'))}
     ${bloc('Demandes refusées', 'refuse', (id) => `${b('inviter', 'Inviter quand même')(id)} · ${b('retirer', 'Effacer', 'lien lien-danger')(id)}`)}
     ${ouvert ? `
@@ -4005,6 +4042,11 @@ async function vuePartenairesGn() {
         const texte = prompt('Sa présence sur le GN (affichée sur la page publique, 200 caractères maximum) :', liens.find((l) => l.partenaire_id === v)?.presence || '');
         if (!texte) return;
         action(bt, async () => { await api.inviterPartenaire(g.id, v, texte); await recharger(); }, 'Texte modifié.');
+      } else if (quoi === 'emplacement') {
+        const l = liens.find((x) => x.partenaire_id === v);
+        const valeur = prompt('Emplacement sur le site (visible du partenaire et des inscrits) :', l?.emplacement || '');
+        if (valeur === null) return;
+        action(bt, async () => { await api.logistiquePartenaire(g.id, v, l?.logistique || {}, valeur); await recharger(); }, 'Emplacement enregistré.');
       } else if (quoi === 'retirer') {
         if (!confirm('Retirer ce partenaire du GN ?')) return;
         action(bt, async () => { await api.retirerPresence(g.id, v); await recharger(); }, 'Retiré.');
