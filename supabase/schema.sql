@@ -5739,6 +5739,12 @@ begin
   if quoi in ('roles', 'compte', 'roles_gn', 'evenement') and exists (
        select 1 from public.discord_file f where f.quoi = discord_ajouter.quoi and f.essais = 0 and f.reserve_le is null
          and f.gn_id is not distinct from g and f.user_id is not distinct from u) then
+    -- on garde les précisions de la nouvelle demande (ex. « la bannière a changé »)
+    if d <> '{}'::jsonb then
+      update public.discord_file f set donnees = f.donnees || d
+      where f.quoi = discord_ajouter.quoi and f.essais = 0 and f.reserve_le is null
+        and f.gn_id is not distinct from g and f.user_id is not distinct from u;
+    end if;
     return;
   end if;
   insert into public.discord_file (quoi, gn_id, user_id, donnees) values (quoi, g, u, d);
@@ -6214,7 +6220,8 @@ $$;
 drop trigger if exists discord_question on public.demandes;
 create trigger discord_question after insert on public.demandes for each row execute function public.discord_question();
 
--- Événement Discord du GN : créé ou mis à jour quand le GN est publié ou change de dates, de lieu ou de nom
+-- Événement Discord du GN : créé ou mis à jour quand le GN est publié ou change de ce qu'affiche l'événement
+-- (dates, lieu, nom, présentation, tarifs, places, bannière…)
 create or replace function public.discord_evenement_gn()
 returns trigger
 language plpgsql security definer set search_path = public
@@ -6223,9 +6230,13 @@ begin
   if new.statut <> 'brouillon' and new.date_debut is not null
      and (old.date_debut is distinct from new.date_debut or old.date_fin is distinct from new.date_fin
           or old.lieu is distinct from new.lieu or old.nom is distinct from new.nom or old.statut is distinct from new.statut
-          or old.desactive_le is distinct from new.desactive_le)
+          or old.desactive_le is distinct from new.desactive_le or old.sous_titre is distinct from new.sous_titre
+          or old.presentation is distinct from new.presentation or old.prix_joueur is distinct from new.prix_joueur
+          or old.places_max is distinct from new.places_max or old.age_min is distinct from new.age_min
+          or old.inscription_mode is distinct from new.inscription_mode or old.banniere_chemin is distinct from new.banniere_chemin)
      and (public.discord_forge_actif() or public.discord_gn_actif(new.id)) then
-    perform public.discord_ajouter('evenement', new.id);
+    perform public.discord_ajouter('evenement', new.id, null,
+      case when old.banniere_chemin is distinct from new.banniere_chemin then '{"image": true}'::jsonb else '{}'::jsonb end);
   end if;
   return null;
 end;
