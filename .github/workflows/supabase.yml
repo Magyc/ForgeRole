@@ -66,6 +66,15 @@ jobs:
           docker run --rm postgres:17 psql "$DB_URL" -v ON_ERROR_STOP=1 -q \
             -c "insert into public.forge_secrets (cle, valeur) values ('url_projet', 'https://${{ steps.conf.outputs.ref }}.supabase.co') on conflict (cle) do update set valeur = excluded.valeur"
 
+      - name: Inventaire des données de test (version de test uniquement)
+        if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'
+        run: |
+          docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 \
+            sh -c 'psql "$DB_URL" -q -f /s/donnees-test/inventaire.sql' || true
+          docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 \
+            sh -c 'psql "$DB_URL" -At -q -f /s/donnees-test/discord-garder.sql' > garder.json || echo '{}' > garder.json
+          python3 supabase/donnees-test/discord.py inventaire garder.json || true
+
       - name: Données fictives (version de test uniquement)
         if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'
         run: |
