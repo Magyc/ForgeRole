@@ -425,8 +425,17 @@ $$;
 
 -- 12. Partenaires présents, infos pratiques : l'Atelier a rempli les siennes, l'orga lui a donné un emplacement (une seule fois)
 update public.gn_partenaires set
-  logistique = '{"electricite": true, "repas": true, "couchage": false, "besoins": "Arrivée vendredi vers 14 h, 2 personnes. Un emplacement de 3 x 3 m pour notre barnum, accès voiture pour décharger."}'::jsonb,
+  logistique = '{"arrivee_heure": "14:00", "depart_heure": "18:00", "electricite": true, "repas": true, "couchage": false, "besoins": "2 personnes. Un emplacement de 3 x 3 m pour notre barnum, accès voiture pour décharger."}'::jsonb
+    || jsonb_build_object('arrivee_jour', (select date_debut::text from public.gns where id = gn_id), 'depart_jour', (select coalesce(date_fin, date_debut)::text from public.gns where id = gn_id)),
   emplacement = 'À côté de la taverne'
 where partenaire_id = (select id from public.partenaires where slug = 'atelier-fer-cuir')
   and gn_id = (select id from public.gns where slug = 'ombres-de-valmont')
   and logistique = '{}'::jsonb and emplacement is null;
+
+-- 13. Jours et heures d'arrivée et de départ ajoutés ensuite : l'Atelier les reçoit s'il ne les a pas (une seule fois)
+update public.gn_partenaires set logistique = logistique || jsonb_build_object(
+    'arrivee_jour', (select date_debut::text from public.gns where id = gn_id), 'arrivee_heure', '14:00',
+    'depart_jour', (select coalesce(date_fin, date_debut)::text from public.gns where id = gn_id), 'depart_heure', '18:00')
+where partenaire_id = (select id from public.partenaires where slug = 'atelier-fer-cuir')
+  and gn_id = (select id from public.gns where slug = 'ombres-de-valmont')
+  and statut = 'accepte' and not (logistique ? 'arrivee_jour');

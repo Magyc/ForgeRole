@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=89';
+import { getApi } from './api.js?v=91';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,15 +8,15 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=89';
-import { creerOutils } from './outils.js?v=89';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=89';
-import { creerZip } from './zip.js?v=89';
-import { creerSecurite } from './securite.js?v=89';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=89';
-import { creerInscriptions } from './inscriptions.js?v=89';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=89';
-import { demanderJetonAntiRobot } from './antirobot.js?v=89';
+} from './ui.js?v=91';
+import { creerOutils } from './outils.js?v=91';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=91';
+import { creerZip } from './zip.js?v=91';
+import { creerSecurite } from './securite.js?v=91';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=91';
+import { creerInscriptions } from './inscriptions.js?v=91';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=91';
+import { demanderJetonAntiRobot } from './antirobot.js?v=91';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -3660,7 +3660,10 @@ async function vueMaVitrine(ouverte) {
       ${locale ? '<p class="encart encart-attention">Modifications pas encore enregistrées : pensez à « Enregistrer le brouillon ».</p>' : ''}
       ${brouillon?.motif_refus ? `<div class="encart encart-attention"><strong>Motif du refus :</strong> ${texteEnParagraphes(brouillon.motif_refus)}</div>` : ''}
     </div>
-    <form id="form-vitrine" class="formulaire grille carte">
+    ${ongletsHtml('ma-vitrine', [['presentation', 'Présentation'], ['evenements', asso ? 'Autres rendez-vous' : 'Événements'],
+      ['presences', 'Présence sur les GN'], ...(asso ? [['gns', 'Nos GN']] : [])])}
+    <form id="form-vitrine" class="formulaire grille carte panneau" data-panneau="presentation evenements">
+      <div class="panneau panneau-contenu" data-panneau="presentation">
       <h2 class="pleine">Présentation</h2>
       <div class="champ"><label for="mv-nom">Nom <span class="requis">*</span></label><input id="mv-nom" name="nom" value="${esc(d.nom || '')}" maxlength="120" required></div>
       ${asso ? '' : `<div class="champ"><label for="mv-cat">Catégorie</label><select id="mv-cat" name="categorie">${options}</select></div>`}
@@ -3699,10 +3702,13 @@ async function vueMaVitrine(ouverte) {
       <div class="champ pleine"><div class="lignes-edition" id="mv-bureau">${lignesHtml(c.bureau, CHAMPS_BUREAU)}</div>
         <button type="button" class="bouton bouton-secondaire bouton-petit" data-ajouter="mv-bureau">Ajouter un membre</button></div>` : ''}
 
+      </div>
+      <div class="panneau panneau-contenu" data-panneau="evenements">
       <h2 class="pleine">${asso ? 'Autres rendez-vous' : 'Événements'}</h2>
       <p class="pleine aide">${asso ? 'Vos GN sur ForgeRôle s\'affichent tout seuls. Ajoutez ici vos autres rendez-vous : soirées, ateliers, festivals…' : 'Festivals, GN, fêtes médiévales, salons : dites où l\'on peut vous retrouver. Les événements passés se rangent automatiquement à part.'}</p>
       <div class="champ pleine"><div class="lignes-edition" id="mv-evenements">${lignesHtml(c.evenements, CHAMPS_EVENEMENT)}</div>
         <button type="button" class="bouton bouton-secondaire bouton-petit" data-ajouter="mv-evenements">Ajouter un événement</button></div>
+      </div>
 
       <div class="actions pleine">
         <button class="bouton bouton-secondaire" type="submit" data-mode="brouillon">Enregistrer le brouillon</button>
@@ -3711,9 +3717,9 @@ async function vueMaVitrine(ouverte) {
         ${brouillon ? '<button type="button" class="lien lien-danger" id="mv-abandon">Abandonner mes modifications</button>' : ''}
       </div>
     </form>
-    ${presencesVitrineHtml(v, presences, gnsOuverts)}
+    <div class="panneau" data-panneau="presences">${presencesVitrineHtml(v, presences, gnsOuverts)}</div>
     ${asso ? `
-    <section class="carte">
+    <section class="carte panneau" data-panneau="gns">
       <h2>Nos GN sur ForgeRôle</h2>
       ${gnsAsso.length ? `<ul class="liste-evenements">${gnsAsso.map((g) => `
         <li class="evenement"><div class="evenement-date">${esc(g.date_debut ? fmtDateCourte(g.date_debut) : 'Date à venir')}</div>
@@ -3824,6 +3830,7 @@ async function vueMaVitrine(ouverte) {
       }, 'Modifications abandonnées.');
     };
   }
+  brancherOnglets();
   brancherPresencesVitrine(v, presences);
   vue.querySelectorAll('[data-publier]').forEach((b) => {
     b.onclick = () => {
@@ -3862,7 +3869,10 @@ const STATUTS_PRESENCE = {
 
 // Infos pratiques d'un partenaire présent, pour l'orga : trois souhaits « si possible » et un champ libre (choix de Ferdi)
 const SOUHAITS_PARTENAIRE = [['electricite', 'Électricité'], ['repas', 'Repas'], ['couchage', 'Couchage']];
+const quandPartenaire = (lg, k) => (lg[`${k}_jour`] ? `${fmtDateCourte(lg[`${k}_jour`])}${lg[`${k}_heure`] ? ` à ${lg[`${k}_heure`].replace(':', ' h ')}` : ''}` : '');
 const RESUME_LOGISTIQUE_PARTENAIRE = (lg = {}) => [
+  quandPartenaire(lg, 'arrivee') && `arrivée ${quandPartenaire(lg, 'arrivee')}`,
+  quandPartenaire(lg, 'depart') && `départ ${quandPartenaire(lg, 'depart')}`,
   SOUHAITS_PARTENAIRE.filter(([k]) => lg[k] === true).map(([, t]) => t.toLowerCase()).join(', ').replace(/^./, (c) => c.toUpperCase()),
   lg.besoins,
 ].filter(Boolean).join(' · ');
@@ -3872,11 +3882,15 @@ function logistiquePartenaireHtml(l) {
   const rempli = Object.keys(lg).length > 0;
   return `<details class="logistique-partenaire"${rempli ? '' : ' open'}><summary>Infos pratiques pour l'orga${rempli ? ` : ${esc(RESUME_LOGISTIQUE_PARTENAIRE(lg) || 'rien de particulier')}` : ' (à remplir)'}</summary>
     <form class="formulaire" data-logi="${id}">
+      <div class="formulaire grille">
+        ${[['arrivee_jour', 'Jour d\'arrivée', 'date'], ['arrivee_heure', 'Heure d\'arrivée', 'time'], ['depart_jour', 'Jour de départ', 'date'], ['depart_heure', 'Heure de départ', 'time']]
+    .map(([k, t, type]) => `<div class="champ"><label for="lp-${k}-${id}">${t}</label><input id="lp-${k}-${id}" name="${k}" type="${type}"${type === 'time' ? ' step="900"' : ''} value="${esc(lg[k] || '')}"></div>`).join('')}
+      </div>
       <fieldset class="champ"><legend>Si possible, j'aurais besoin de :</legend>
         <div class="cases">${SOUHAITS_PARTENAIRE.map(([k, t]) => `<label class="case"><input type="checkbox" name="${k}"${lg[k] ? ' checked' : ''}> ${t}</label>`).join('')}</div></fieldset>
       <div class="champ"><label for="lp-besoins-${id}">Remarques et besoins</label><textarea id="lp-besoins-${id}" name="besoins" rows="3" maxlength="1000"
-        placeholder="Ex. : arrivée vendredi vers 14 h, 2 personnes ; un emplacement de 3 x 3 m pour notre barnum ; accès voiture pour décharger.">${esc(lg.besoins || '')}</textarea>
-        <small>Pensez à l'heure d'arrivée et au nombre de personnes sur le stand.</small></div>
+        placeholder="Ex. : 2 personnes ; un emplacement de 3 x 3 m pour notre barnum ; accès voiture pour décharger.">${esc(lg.besoins || '')}</textarea>
+        <small>Pensez au nombre de personnes sur le stand.</small></div>
       <div class="actions"><button class="bouton bouton-petit" type="submit">Enregistrer</button></div>
     </form>
   </details>`;
@@ -3958,6 +3972,7 @@ function brancherPresencesVitrine(v, presences) {
     f.onsubmit = (e) => {
       e.preventDefault();
       const d = { besoins: f.besoins.value };
+      ['arrivee_jour', 'arrivee_heure', 'depart_jour', 'depart_heure'].forEach((k) => { d[k] = f[k].value; });
       SOUHAITS_PARTENAIRE.forEach(([k]) => { d[k] = f[k].checked; });
       action(e.submitter, async () => { await api.logistiquePartenaire(f.dataset.logi, v.id, d); await recharger(); }, 'Infos pratiques envoyées à l\'orga.');
     };

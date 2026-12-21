@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=89';
+import { erreurMotDePasse } from './motdepasse.js?v=91';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -648,7 +648,7 @@ function lotPartenairesGn(db) {
   if (!brumes || !atelier || !fils) return;
   brumes.modules = { ...(brumes.modules || {}), partenaires: true };
   db.gn_partenaires.push(
-    { gn_id: BRUMES, partenaire_id: atelier.id, statut: 'accepte', presence: 'Stand de forge et de cuir sur le camp, réparations pendant le jeu', message: null, emplacement: 'À côté de la taverne', logistique: { electricite: true, repas: true, couchage: false, besoins: 'Arrivée vendredi vers 14 h, 2 personnes. Un emplacement de 3 x 3 m pour notre barnum.' }, demande_par: 'demo-alice', decide_par: 'demo-mj', decide_le: maintenant(), created_at: maintenant(), updated_at: maintenant() },
+    { gn_id: BRUMES, partenaire_id: atelier.id, statut: 'accepte', presence: 'Stand de forge et de cuir sur le camp, réparations pendant le jeu', message: null, emplacement: 'À côté de la taverne', logistique: { arrivee_jour: brumes.date_debut, arrivee_heure: '14:00', depart_jour: brumes.date_fin || brumes.date_debut, depart_heure: '18:00', electricite: true, repas: true, couchage: false, besoins: '2 personnes. Un emplacement de 3 x 3 m pour notre barnum.' }, demande_par: 'demo-alice', decide_par: 'demo-mj', decide_le: maintenant(), created_at: maintenant(), updated_at: maintenant() },
     { gn_id: BRUMES, partenaire_id: fils.id, statut: 'demande', presence: 'Location de costumes pour les PNJ', message: 'Bonjour ! Nous pouvons habiller vos PNJ et faire des retouches sur place.', demande_par: null, created_at: maintenant(), updated_at: maintenant() },
   );
 }
@@ -2255,6 +2255,9 @@ export function create() {
       const orga = !!p && ['mj', 'mjplus', 'admin'].includes(roleDe(db, p, g));
       if (!orga && !gereVitrine(db, v)) throw new Error('Vous ne pouvez pas modifier ces infos');
       const propre = { electricite: d?.electricite === true, repas: d?.repas === true, couchage: d?.couchage === true };
+      ['arrivee_jour', 'depart_jour'].forEach((k) => { if (/^\d{4}-\d{2}-\d{2}$/.test(d?.[k] || '')) propre[k] = d[k]; });
+      ['arrivee_heure', 'depart_heure'].forEach((k) => { if (/^\d{2}:\d{2}/.test(d?.[k] || '')) propre[k] = d[k].slice(0, 5); });
+      if (propre.arrivee_jour && propre.depart_jour && propre.depart_jour < propre.arrivee_jour) throw new Error('Le départ est avant l\'arrivée');
       const besoins = String(d?.besoins ?? '').trim().slice(0, 1000);
       if (besoins) propre.besoins = besoins;
       l.logistique = propre;

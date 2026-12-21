@@ -6639,21 +6639,23 @@ grant execute on function public.retirer_presence(uuid, uuid) to authenticated;
 
 -- Infos pratiques du partenaire (remplies par lui ou par les orgas) et emplacement sur le site (orgas).
 -- Volontairement simple (choix de Ferdi) : trois souhaits « si possible » et un champ libre.
---   logistique : { electricite, repas, couchage (booléens), besoins (texte : heure d'arrivée, nombre de personnes, barnum…) }
+--   logistique : { arrivee_jour, arrivee_heure, depart_jour, depart_heure, electricite, repas, couchage (booléens),
+--                  besoins (texte : nombre de personnes, barnum…) }
 alter table public.gn_partenaires add column if not exists logistique jsonb not null default '{}'::jsonb;
 alter table public.gn_partenaires add column if not exists emplacement text check (length(emplacement) <= 200);
--- première version (arrivée, personnes, tables… en champs séparés) : tout passe dans le champ libre
+-- première version (personnes, tables, repas et couchage en texte…) : ces réponses passent dans le champ libre
 update public.gn_partenaires set logistique = jsonb_strip_nulls(jsonb_build_object(
+    'arrivee_jour', logistique ->> 'arrivee_jour', 'arrivee_heure', logistique ->> 'arrivee_heure',
+    'depart_jour', logistique ->> 'depart_jour', 'depart_heure', logistique ->> 'depart_heure',
     'electricite', coalesce(logistique ->> 'electricite', 'false')::boolean,
     'repas', coalesce(logistique ->> 'repas', '') <> '', 'couchage', coalesce(logistique ->> 'couchage', '') <> '',
     'besoins', nullif(concat_ws(' · ',
-      case when logistique ? 'arrivee_jour' then 'Arrivée ' || (logistique ->> 'arrivee_jour') || coalesce(' ' || (logistique ->> 'arrivee_heure'), '') end,
       case when logistique ? 'personnes' then (logistique ->> 'personnes') || ' personne(s)' end,
       case when logistique ? 'tables' then (logistique ->> 'tables') || ' table(s)' end,
       case when jsonb_typeof(logistique -> 'repas') = 'string' then 'Repas : ' || (logistique ->> 'repas') end,
       case when jsonb_typeof(logistique -> 'couchage') = 'string' then 'Couchage : ' || (logistique ->> 'couchage') end,
       logistique ->> 'besoins'), '')))
-  where logistique ?| array['arrivee_jour', 'personnes', 'tables'] or jsonb_typeof(logistique -> 'repas') = 'string'
+  where logistique ?| array['personnes', 'tables'] or jsonb_typeof(logistique -> 'repas') = 'string'
      or jsonb_typeof(logistique -> 'couchage') = 'string';
 
 create or replace function public.logistique_partenaire(g uuid, v uuid, d jsonb, emplacement text default null)
@@ -6666,6 +6668,7 @@ declare
   propre jsonb := '{}'::jsonb;
   k text;
 begin
+  -- dans cette fonction, « l » est la ligne lue ; les motifs des dates et heures sont écrits en clair plus bas
   select * into l from public.gn_partenaires where gn_id = g and partenaire_id = v for update;
   if l.gn_id is null or l.statut <> 'accepte' then raise exception 'Ce partenaire n''est pas présent sur le GN'; end if;
   if not orga and not public.gere_vitrine(v) then raise exception 'Vous ne pouvez pas modifier ces infos'; end if;
@@ -6673,8 +6676,17 @@ begin
     raise exception 'Le GN est passé : ces infos ne sont plus modifiables';
   end if;
   d := coalesce(d, '{}'::jsonb);
+  foreach k in array array['arrivee_jour', 'depart_jour'] loop
+    if coalesce(d ->> k, '') ~ '^\d{4}-\d{2}-\d{2}$' then propre := propre || jsonb_build_object(k, d ->> k); end if;
+  end loop;
+  foreach k in array array['arrivee_heure', 'depart_heure'] loop
+    if coalesce(d ->> k, '') ~ '^\d{2}:\d{2}(:\d{2})?$' then propre := propre || jsonb_build_object(k, left(d ->> k, 5)); end if;
+  end loop;
+  if propre ? 'depart_jour' and propre ? 'arrivee_jour' and propre ->> 'depart_jour' < propre ->> 'arrivee_jour' then
+    raise exception 'Le départ est avant l''arrivée';
+  end if;
   foreach k in array array['electricite', 'repas', 'couchage'] loop
-    propre := propre || jsonb_build_object(k, jsonb_typeof(d -> k) = 'boolean' and (d ->> k)::boolean);
+    propre := propre || jsonb_build_object(k, coalesce(jsonb_typeof(d -> k) = 'boolean' and (d ->> k)::boolean, false));
   end loop;
   if btrim(coalesce(d ->> 'besoins', '')) <> '' then propre := propre || jsonb_build_object('besoins', left(btrim(d ->> 'besoins'), 1000)); end if;
   update public.gn_partenaires set logistique = propre,

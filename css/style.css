@@ -988,3 +988,5 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .a-traiter-relance { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .3rem; }
 .logistique-partenaire { margin-top: .5rem; }
 .logistique-partenaire summary { cursor: pointer; color: var(--texte-doux); }
+.panneau-contenu { display: contents; }
+.panneau-contenu[hidden] { display: none; }

@@ -2,7 +2,7 @@
 // covoiturage, aide au montage et au rangement) et les vues des orgas, prêtes à imprimer :
 // liste d'accueil avec pointage, fiche cuisine, plan de couchage, covoiturage par ville, bénévoles.
 // Chaque question est facultative : l'ORGA+ choisit ce qu'il demande dans les réglages.
-import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=89';
+import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=91';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
@@ -219,7 +219,7 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
     const ev = gn();
     // partenaires présents (module « Partenaires présents ») : leurs infos pratiques et leur emplacement
     const partenaires = liens.filter((l) => l.statut === 'accepte')
-      .map((l) => ({ ...l, nom: annuaire.find((p) => p.id === l.partenaire_id)?.nom || 'Partenaire', lg: l.logistique || {} }))
+      .map((l) => { const p = annuaire.find((x) => x.id === l.partenaire_id); return { ...l, nom: p?.nom || 'Partenaire', slug: p?.slug || null, lg: l.logistique || {} }; })
       .sort((a, b) => a.nom.localeCompare(b.nom));
     return {
       ev, R, liste, partenaires, remplis: liste.filter((x) => x.rempli), repas: repasDu(ev), jours: joursDuGn(ev),
@@ -301,8 +301,9 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
   const oui = (b) => (b === true ? 'Oui' : '');
   function impPartenaires(D) {
     return `<article class="fiche"><h1>Partenaires présents</h1><p class="sous">${esc(D.ev.nom || '')} · ${D.partenaires.length} partenaire(s)</p>
-      ${tableau(['Partenaire', 'Emplacement', 'Électricité', 'Repas', 'Couchage', 'Remarques et besoins'], D.partenaires.map((x) => `<tr>
+      ${tableau(['Partenaire', 'Emplacement', 'Arrivée', 'Départ', 'Électricité', 'Repas', 'Couchage', 'Remarques et besoins'], D.partenaires.map((x) => `<tr>
         <td><strong>${esc(x.nom)}</strong>${x.presence ? `<br><small>${esc(x.presence)}</small>` : ''}</td><td>${esc(x.emplacement || '')}</td>
+        <td>${esc(quand(x.lg, 'arrivee', true))}</td><td>${esc(quand(x.lg, 'depart', true))}</td>
         <td>${oui(x.lg.electricite)}</td><td>${oui(x.lg.repas)}</td><td>${oui(x.lg.couchage)}</td><td>${esc(x.lg.besoins || '')}</td></tr>`))}
     </article>`;
   }
@@ -355,10 +356,11 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
   async function ongletPartenaires(zone, D) {
     zone.innerHTML = `
       <p class="aide">Les artisans, costumiers et boutiques acceptés dans <a href="#partenaires-gn">Partenaires présents</a>. Depuis leur vitrine, ils disent
-        s'ils auraient besoin, si possible, d'électricité, de repas et d'un couchage, et ajoutent leurs remarques (heure d'arrivée, nombre de personnes…). Vous leur donnez un emplacement, visible d'eux et des inscrits dans « Venir au GN ».</p>
-      ${D.partenaires.length ? `<div class="tableau-conteneur"><table class="tableau"><thead><tr><th>Partenaire</th><th>Électricité</th><th>Repas</th><th>Couchage</th><th>Remarques et besoins</th><th>Emplacement</th></tr></thead><tbody>
+        leur jour et heure d'arrivée et de départ, s'ils auraient besoin, si possible, d'électricité, de repas et d'un couchage, et leurs remarques (nombre de personnes…). Vous leur donnez un emplacement, visible d'eux et des inscrits dans « Venir au GN ».</p>
+      ${D.partenaires.length ? `<div class="tableau-conteneur"><table class="tableau"><thead><tr><th>Partenaire</th><th>Arrivée</th><th>Départ</th><th>Électricité</th><th>Repas</th><th>Couchage</th><th>Remarques et besoins</th><th>Emplacement</th></tr></thead><tbody>
         ${D.partenaires.map((x) => `<tr>
-          <td><strong>${esc(x.nom)}</strong>${x.presence ? `<br><small>${esc(x.presence)}</small>` : ''}${Object.keys(x.lg).length ? '' : '<br><span class="badge badge-attente">Infos pas encore remplies</span>'}</td>
+          <td><strong>${x.slug ? `<a href="${esc(lienVitrine(x))}" target="_blank">${esc(x.nom)}</a>` : esc(x.nom)}</strong>${x.presence ? `<br><small>${esc(x.presence)}</small>` : ''}${Object.keys(x.lg).length ? '' : '<br><span class="badge badge-attente">Infos pas encore remplies</span>'}</td>
+          <td>${esc(quand(x.lg, 'arrivee', true))}</td><td>${esc(quand(x.lg, 'depart', true))}</td>
           <td>${oui(x.lg.electricite)}</td><td>${oui(x.lg.repas)}</td><td>${oui(x.lg.couchage)}</td><td>${esc(x.lg.besoins || '')}</td>
           <td><div class="en-ligne"><input data-emplacement="${esc(x.partenaire_id)}" value="${esc(x.emplacement || '')}" maxlength="200" placeholder="Ex. : près de la taverne">
             <button type="button" class="bouton bouton-petit bouton-secondaire" data-enregistrer="${esc(x.partenaire_id)}">OK</button></div></td>
