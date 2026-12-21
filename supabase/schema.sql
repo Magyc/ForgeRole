@@ -1923,6 +1923,11 @@ begin
       returning id into nouvel;
     return nouvel;
   end if;
+  -- visiteur sans compte : seulement par la fonction serveur forge-contact, qui vérifie la case anti-robots
+  -- (21/12, choix de Ferdi : sinon un robot pouvait remplir le formulaire en boucle et épuiser les e-mails du jour)
+  if auth.uid() is null and coalesce(auth.jwt() ->> 'role', '') <> 'service_role' then
+    raise exception 'Envoyez votre demande depuis le formulaire de contact de ForgeRôle';
+  end if;
   -- les suggestions ont leur propre plafond (5 par jour), à part des autres demandes (3 par jour)
   if motif = 'suggestion' then
     if (select count(*) from public.demandes d where lower(d.email) = lower(trim(envoyer_demande.email)) and d.motif = 'suggestion' and d.created_at > now() - interval '1 day') >= 5 then

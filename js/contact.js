@@ -1,6 +1,7 @@
 // Formulaire de contact de ForgeRôle : les demandes arrivent dans la page « Demandes » du super admin.
-import { getApi } from './api.js?v=84';
-import { esc, bandeauDemo, toast, action, lienDonHtml, texteEnParagraphes } from './ui.js?v=84';
+import { getApi } from './api.js?v=85';
+import { esc, bandeauDemo, toast, action, lienDonHtml, texteEnParagraphes } from './ui.js?v=85';
+import { brancherAntiRobot } from './antirobot.js?v=85';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -69,7 +70,11 @@ if (session) {
   form.nom.value = [p.prenom, p.nom].filter(Boolean).join(' ');
 }
 document.getElementById('pied-don').innerHTML = lienDonHtml(reglages, true);
+// anti-robots (sur le vrai site) pour les visiteurs sans compte, vérifié par la fonction serveur forge-contact
+const jetonAntiRobot = session ? async () => undefined : brancherAntiRobot(form);
 
+// le bouton reste grisé tant que ce script n'est pas prêt (sinon le navigateur enverrait le formulaire lui-même)
+form.querySelector('[type=submit]').disabled = false;
 form.onsubmit = (e) => {
   e.preventDefault();
   if (!form.reportValidity()) return;
@@ -87,7 +92,7 @@ form.onsubmit = (e) => {
   if (!sujet && motif === 'creer_gn') sujet = `Ouvrir « ${details.nom_gn} » sur ForgeRôle`;
   if (!sujet && motif === 'partenariat') sujet = `Partenariat : ${details.structure}`;
   action(form.querySelector('[type=submit]'), async () => {
-    if (!robot) await api.envoyerDemande({ motif, nom: form.nom.value, email: form.email.value, sujet, message: form.message.value, details });
+    if (!robot) await api.envoyerDemande({ motif, nom: form.nom.value, email: form.email.value, sujet, message: form.message.value, details, jeton: await jetonAntiRobot() });
     form.hidden = true;
     const ok = document.getElementById('contact-ok');
     ok.hidden = false;

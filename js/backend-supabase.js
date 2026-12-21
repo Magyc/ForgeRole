@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=84';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=84';
+import { erreurMotDePasse } from './motdepasse.js?v=85';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=85';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -907,7 +907,18 @@ export async function create(url, key, { r2 = '' } = {}) {
     async listCourriels() {
       return check(await sb.from('courriels').select('id, destinataire, sujet, motif, created_at, envoye_le, essais, erreur').order('created_at', { ascending: false }).limit(50));
     },
-    async envoyerDemande({ motif, nom, email, sujet, message, details = {}, gn = null }) {
+    async envoyerDemande({ motif, nom, email, sujet, message, details = {}, gn = null, jeton }) {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session && !gn) {
+        // visiteur sans compte : la fonction serveur forge-contact vérifie d'abord la case anti-robots
+        const { data, error } = await sb.functions.invoke('forge-contact', { body: { motif, nom, email, sujet, message, details, jeton } });
+        if (error) {
+          let msg = 'L\'envoi a échoué : réessayez dans un moment.';
+          try { msg = (await error.context.json()).error || msg; } catch { /* réponse illisible */ }
+          throw new Error(msg);
+        }
+        return data.id;
+      }
       return check(await sb.rpc('envoyer_demande', { motif, nom, email, sujet: sujet || null, message, details, gn }));
     },
     // Demandes à traiter : celles de ForgeRôle (super admin) ou les questions d'un GN (gn)
