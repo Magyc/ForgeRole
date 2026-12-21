@@ -1,5 +1,5 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=93';
+import { markdownHtml } from './markdown.js?v=94';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -91,18 +91,25 @@ export function texteEnParagraphes(t) {
 
 // Les 12 comptes fictifs de supabase/donnees-test.sql (mot de passe commun TestForge2026)
 const COMPTES_TEST = [
-  ['Camille Durand', 'camille.durand', 'ORGA+ de Valmont et des Cendres du Nord, ORGA sur Chronophages, gère l\'asso Les Compagnons de Valmont'],
-  ['Lucas Martin', 'lucas.martin', 'ORGA de Valmont, référent d\'Inès, Hugo et Léa'],
-  ['Inès Bernard', 'ines.bernard', 'Joueuse Valmont, fiche validée'],
-  ['Hugo Petit', 'hugo.petit', 'Joueur Valmont, fiche soumise'],
-  ['Léa Robert', 'lea.robert', 'Joueuse Valmont, fiche en brouillon'],
-  ['Nathan Richard', 'nathan.richard', 'Joueur Valmont, fiche en brouillon'],
-  ['Chloé Moreau', 'chloe.moreau', 'Joueuse Valmont (en attente de validation) et Chronophages'],
-  ['Théo Simon', 'theo.simon', 'Joueur Valmont (en attente de validation) et Chronophages'],
-  ['Manon Laurent', 'manon.laurent', 'Joueuse Chronophages'],
-  ['Jules Lefebvre', 'jules.lefebvre', 'Joueur Chronophages, gère la vitrine Atelier Fer & Cuir'],
-  ['Sarah Michel', 'sarah.michel', 'PNJ Valmont'],
-  ['Adam Garcia', 'adam.garcia', 'PNJ Valmont'],
+  ['Camille Durand', 'camille.durand', 'ORGA+ des Ombres de Valmont et des Cendres du Nord (brouillon), gère l\'asso Les Compagnons de Valmont'],
+  ['Lucas Martin', 'lucas.martin', 'ORGA de Valmont (voit tous les joueurs, annonces, questions), référent bien-être'],
+  ['Léa Robert', 'lea.robert', 'ORGA de Valmont (inscriptions, paiements, dotations, groupes) et des Cendres du Nord'],
+  ['Inès Bernard', 'ines.bernard', 'Joueuse sur 4 GN : fiche et BG validés à Valmont, perso repris dans Le Retour des Automates'],
+  ['Hugo Petit', 'hugo.petit', 'Joueur Valmont (fiche soumise, droit à l\'image refusé, a posé une question) et Lucioles'],
+  ['Nathan Richard', 'nathan.richard', 'Joueur Valmont (fiche en brouillon, rien payé) ; son perso est mort aux Automates'],
+  ['Chloé Moreau', 'chloe.moreau', 'Joueuse Valmont, faction secrète, fiche validée par le référent seulement'],
+  ['Théo Simon', 'theo.simon', 'Joueur mineur (16 ans) à Valmont, autorisation parentale déposée'],
+  ['Manon Laurent', 'manon.laurent', 'Inscription Valmont pas encore validée, 1re en liste d\'attente des Lucioles'],
+  ['Jules Lefebvre', 'jules.lefebvre', 'Joueur Valmont et Lucioles, gère la vitrine Atelier Fer & Cuir (modification à valider)'],
+  ['Sarah Michel', 'sarah.michel', 'PNJ à Valmont et aux Lucioles (fiche PNJ remplie)'],
+  ['Adam Garcia', 'adam.garcia', 'PNJ à Valmont (faction secrète) et aux Automates'],
+  ['Élodie Fontaine', 'elodie.fontaine', 'ORGA+ du Bal des Lucioles (complet, liste d\'attente), joueuse aux Automates'],
+  ['Raphaël Girard', 'raphael.girard', 'ORGA+ de La Nuit des Automates (passé) et de sa suite, gère l\'asso Rouages & Vapeur'],
+  ['Yanis Benali', 'yanis.benali', 'Joueur Lucioles, a signalé une photo souvenir, peut reprendre son perso dans la suite'],
+  ['Zoé Lambert', 'zoe.lambert', 'Joueuse des Lucioles, dans un groupe d\'amis'],
+  ['Bastien Roux', 'bastien.roux', '2e en liste d\'attente des Lucioles, invité au Retour des Automates'],
+  ['Margaux Leroy', 'margaux.leroy', 'Gère la vitrine Les Fils de Brume (costumier), sans GN'],
+  ['Paul Nouveau', 'paul.nouveau', 'Compte tout neuf : profil vide, aucun GN'],
 ].map(([nom, id, role]) => ({ nom, role, email: `${id}@forgerole-test.invalid` }));
 
 // Menu « Changer de compte » du bandeau de la version de test

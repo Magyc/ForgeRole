@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=93';
+import { getApi } from './api.js?v=94';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -9,15 +9,15 @@ import {
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
   jaugeDonsHtml, euros, etatAbonnement, tarifsPour, POUR_TARIF,
-} from './ui.js?v=93';
-import { creerOutils } from './outils.js?v=93';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=93';
-import { creerZip } from './zip.js?v=93';
-import { creerSecurite } from './securite.js?v=93';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=93';
-import { creerInscriptions } from './inscriptions.js?v=93';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=93';
-import { demanderJetonAntiRobot } from './antirobot.js?v=93';
+} from './ui.js?v=94';
+import { creerOutils } from './outils.js?v=94';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=94';
+import { creerZip } from './zip.js?v=94';
+import { creerSecurite } from './securite.js?v=94';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=94';
+import { creerInscriptions } from './inscriptions.js?v=94';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=94';
+import { demanderJetonAntiRobot } from './antirobot.js?v=94';
 
 const api = await getApi();
 bandeauDemo(api);
