@@ -3,7 +3,7 @@
 import {
   esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN,
   MODELE_CHARTE, blocsCharte, charteHtml, MOMENTS_SIGNALEMENT, STATUTS_SIGNALEMENT,
-} from './ui.js?v=91';
+} from './ui.js?v=92';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, gn (GN ouvert) }
 export function creerSecurite(ctx) {
@@ -213,7 +213,7 @@ export function creerSecurite(ctx) {
         <div id="blocs-charte"></div>
         <p><button type="button" class="bouton bouton-secondaire bouton-petit" id="ajouter-bloc">+ Ajouter un bloc</button>
           ${charte ? '<button type="button" class="lien" id="reprendre-trame">Repartir de la trame proposée</button>' : ''}</p>
-        <p class="aide">Un bloc laissé vide n'est pas affiché. Laissez une ligne vide entre deux paragraphes.</p>
+        <p class="aide">Un bloc laissé vide n'est pas affiché. Laissez une ligne vide entre deux paragraphes. Les boutons au-dessus mettent en forme le texte (gras, listes, liens…).</p>
         <div class="actions"><button class="bouton" type="submit">${charte ? 'Publier une nouvelle version' : 'Publier la charte'}</button></div>
       </form>
 
@@ -235,7 +235,7 @@ export function creerSecurite(ctx) {
       zone.innerHTML = blocs.map((b, i) => `<fieldset class="bloc-charte">
         <legend>Bloc ${i + 1}</legend>
         <div class="champ"><label for="bc-titre-${i}">Titre</label><input id="bc-titre-${i}" maxlength="150" value="${esc(b.titre)}" placeholder="Ex. : Mots de sécurité"></div>
-        <div class="champ"><label for="bc-texte-${i}">Texte</label><textarea id="bc-texte-${i}" rows="7">${esc(b.texte)}</textarea></div>
+        <div class="champ"><label for="bc-texte-${i}">Texte</label><textarea data-md id="bc-texte-${i}" rows="7">${esc(b.texte)}</textarea></div>
         <p class="actions-bloc">
           <button type="button" class="lien" data-monter="${i}"${i === 0 ? ' disabled' : ''}>↑ Monter</button>
           <button type="button" class="lien" data-descendre="${i}"${i === blocs.length - 1 ? ' disabled' : ''}>↓ Descendre</button>

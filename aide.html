@@ -16,7 +16,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=91">
+  <link rel="stylesheet" href="css/style.css?v=92">
 </head>
 <body class="forge">
   <header class="entete">
@@ -55,6 +55,7 @@
         <li><a href="#tuto-joueur">Tuto joueur : de l'inscription au jeu</a></li>
         <li><a href="#tuto-orga">Tuto orga : préparer son GN pas à pas</a></li>
         <li><a href="#tuto-discord">Le bot Discord ForgeRôle</a></li>
+        <li><a href="#mise-en-forme">Mettre en forme ses textes</a></li>
         <li><a href="#guides">Guides par rôle</a></li>
         <li><a href="#modules">Les modules d'un GN</a></li>
         <li><a href="#faq">Questions fréquentes</a></li>
@@ -163,6 +164,30 @@
         <li><strong>Annoncer une nouveauté.</strong> <em>Lettre d'infos → Où publier</em> : par e-mail, par e-mail et dans #annonces, ou dans #annonces seulement. Les serveurs des GN qui suivent #annonces reçoivent aussi l'annonce.</li>
         <li><strong>Un salon supprimé par erreur ?</strong> « Recréer les salons et rôles manquants » le remet, sans toucher au reste.</li>
       </ol>
+    </section>
+
+    <!-- ================================================================== -->
+    <section class="aide-section" id="mise-en-forme">
+      <h2>Mettre en forme ses textes</h2>
+      <p>Les grandes zones de texte (présentation et infos pratiques du GN, annonces, lettres d'infos, FAQ, charte, présentation d'une vitrine ou d'un membre de l'équipe, mot de l'orga, descriptions de groupes, consignes des documents à envoyer, message des ORGA au joueur) ont une <strong>barre de boutons</strong> : gras, italique, souligné, barré, titre, listes, citation, lien et spoiler. Sélectionnez du texte puis cliquez sur un bouton ; recliquez pour enlever la mise en forme. <strong>Aperçu</strong> montre le résultat avant d'enregistrer, <strong>Modifier</strong> revient à l'écriture. Raccourcis : Ctrl+B (gras), Ctrl+I (italique), Ctrl+U (souligné).</p>
+      <p>Vous pouvez aussi taper les symboles vous-même : c'est la même écriture que sur <strong>Discord</strong> (le « Markdown »), donc un texte copié depuis Discord ou vers Discord garde sa mise en forme.</p>
+      <div class="tableau-conteneur"><table class="tableau aide-md">
+        <thead><tr><th>Vous tapez</th><th>Résultat</th></tr></thead>
+        <tbody>
+          <tr><td><code>**texte**</code></td><td><strong>texte</strong></td></tr>
+          <tr><td><code>*texte*</code> ou <code>_texte_</code></td><td><em>texte</em></td></tr>
+          <tr><td><code>__texte__</code></td><td><u>texte</u></td></tr>
+          <tr><td><code>~~texte~~</code></td><td><s>texte</s></td></tr>
+          <tr><td><code>||texte||</code></td><td><span class="md-spoiler" tabindex="0" title="Spoiler : cliquez pour afficher">texte</span> (caché tant qu'on ne clique pas)</td></tr>
+          <tr><td><code># Titre</code>, <code>## Sous-titre</code>, <code>### Petit titre</code></td><td>Un titre, en début de ligne, suivi d'une espace</td></tr>
+          <tr><td><code>- élément</code> (une ligne par élément)</td><td>Liste à puces</td></tr>
+          <tr><td><code>1. élément</code></td><td>Liste numérotée</td></tr>
+          <tr><td><code>&gt; texte</code></td><td>Citation (une ligne) ; <code>&gt;&gt;&gt; </code> cite tout ce qui suit</td></tr>
+          <tr><td><code>[le site](https://forgerole.fr)</code></td><td><a href="https://forgerole.fr">le site</a> (les adresses https nues deviennent aussi des liens)</td></tr>
+          <tr><td><code>`code`</code></td><td><code>code</code></td></tr>
+        </tbody>
+      </table></div>
+      <p>Un retour à la ligne reste un retour à la ligne, et une ligne vide commence un nouveau paragraphe. Les images, tableaux et balises HTML ne sont pas pris en compte (ils s'affichent tels quels, par sécurité). Les e-mails envoyés par ForgeRôle reprennent la même mise en forme.</p>
     </section>
 
     <!-- ================================================================== -->
@@ -561,6 +586,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=91"></script>
+  <script type="module" src="js/aide.js?v=92"></script>
 </body>
 </html>

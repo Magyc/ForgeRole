@@ -1,6 +1,6 @@
 // Calendrier public des GN à venir, mois par mois, avec export vers l'agenda (.ics)
-import { getApi } from './api.js?v=91';
-import { esc, bandeauDemo, toast, joursAvant, datesEvenement, recrutePnj, afficherEncarts, telechargerIcs } from './ui.js?v=91';
+import { getApi } from './api.js?v=92';
+import { esc, bandeauDemo, toast, joursAvant, datesEvenement, recrutePnj, afficherEncarts, telechargerIcs } from './ui.js?v=92';
 
 const api = await getApi();
 bandeauDemo(api);

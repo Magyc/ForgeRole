@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=91';
+import { getApi } from './api.js?v=92';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,15 +8,15 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=91';
-import { creerOutils } from './outils.js?v=91';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=91';
-import { creerZip } from './zip.js?v=91';
-import { creerSecurite } from './securite.js?v=91';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=91';
-import { creerInscriptions } from './inscriptions.js?v=91';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=91';
-import { demanderJetonAntiRobot } from './antirobot.js?v=91';
+} from './ui.js?v=92';
+import { creerOutils } from './outils.js?v=92';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=92';
+import { creerZip } from './zip.js?v=92';
+import { creerSecurite } from './securite.js?v=92';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=92';
+import { creerInscriptions } from './inscriptions.js?v=92';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=92';
+import { demanderJetonAntiRobot } from './antirobot.js?v=92';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -1119,7 +1119,7 @@ async function vuePersonnage() {
     <p>Statut : ${badgeStatut(perso?.statut)} ${perso && perso.statut !== 'brouillon' ? etatValidations(perso) : ''}</p>
     <p>Vos ORGA référents : ${nomsReferents(refs)}</p>
     ${perso ? '<p><button type="button" class="bouton bouton-secondaire bouton-petit" id="pdf-fiche">📄 Télécharger ma fiche en PDF</button></p>' : ''}
-    ${perso?.commentaire_mj ? `<div class="encart"><strong>Message des ORGA :</strong> ${esc(perso.commentaire_mj)}</div>` : ''}
+    ${perso?.commentaire_mj ? `<div class="encart"><strong>Message des ORGA :</strong><div class="texte">${texteEnParagraphes(perso.commentaire_mj)}</div></div>` : ''}
     ${perso?.statut === 'valide' ? '<div class="encart encart-ok">🔒 Votre fiche est validée par votre ORGA référent et par un ORGA+. Elle est verrouillée : contactez vos ORGA pour toute modification.</div>'
     : verrou ? '<div class="encart">🔒 Votre fiche est en cours de validation : elle est verrouillée en attendant la seconde validation.</div>' : ''}
     <form id="form-perso" class="formulaire carte">
@@ -1873,7 +1873,7 @@ async function vueFicheJoueur(id) {
           <div class="champ"><label for="p-arch">Archétype (attribué par les ORGA)</label>
             <select id="p-arch" name="archetype_id"><option value="">— Aucun —</option>
             ${regles.archetypes.map((a) => `<option value="${esc(a.id)}"${perso?.archetype_id === a.id ? ' selected' : ''}>${esc(a.nom)}</option>`).join('')}</select></div>
-          <div class="champ pleine"><label for="p-com">Message des ORGA au joueur (visible par le joueur)</label><textarea id="p-com" name="commentaire_mj" rows="3">${esc(perso?.commentaire_mj)}</textarea></div>
+          <div class="champ pleine"><label for="p-com">Message des ORGA au joueur (visible par le joueur)</label><textarea data-md id="p-com" name="commentaire_mj" rows="3">${esc(perso?.commentaire_mj)}</textarea></div>
         </div>
         <div${mod('competences') ? '' : ' hidden'}>
         <h3>Compétences</h3>
@@ -2069,7 +2069,7 @@ async function vueAnnonces() {
     ${aDroit('annonces') ? '' : '<p class="aide">Seuls les ORGA+ (et les ORGA à qui ils l\'ont confié) peuvent publier ou supprimer une annonce.</p>'}
     <form id="form-annonce" class="formulaire carte"${aDroit('annonces') ? '' : ' hidden'}>
       <div class="champ"><label for="a-titre">Titre</label><input id="a-titre" name="titre" required></div>
-      <div class="champ"><label for="a-contenu">Message</label><textarea id="a-contenu" name="contenu" rows="5" required></textarea></div>
+      <div class="champ"><label for="a-contenu">Message</label><textarea data-md id="a-contenu" name="contenu" rows="5" required></textarea></div>
       ${champCibleHtml(groupes, 'a')}
       <div class="grille-2">
         <div class="champ"><label for="a-quand">Publier</label>
@@ -2349,8 +2349,8 @@ async function vueEvenement() {
         <small>Les joueurs pourront reprendre leur perso vivant de ce GN.</small></div>
       <div class="champ"><label for="e-annees">Années écoulées en jeu depuis</label><input id="e-annees" name="annees_ecoulees" type="number" min="0" value="${esc(ev.annees_ecoulees ?? 0)}"><small>L'âge des persos repris avance d'autant.</small></div>
       ` : ''}
-      <div class="champ pleine"><label for="e-pres">Présentation du jeu (page d'accueil)</label><textarea id="e-pres" name="presentation" rows="8">${esc(ev.presentation)}</textarea><small>Laissez une ligne vide entre deux paragraphes.</small></div>
-      <div class="champ pleine"><label for="e-infos">Infos pratiques</label><textarea id="e-infos" name="infos_pratiques" rows="6">${esc(ev.infos_pratiques)}</textarea></div>
+      <div class="champ pleine"><label for="e-pres">Présentation du jeu (page d'accueil)</label><textarea data-md id="e-pres" name="presentation" rows="8">${esc(ev.presentation)}</textarea><small>Laissez une ligne vide entre deux paragraphes. Les boutons au-dessus mettent en forme le texte (gras, listes, liens…).</small></div>
+      <div class="champ pleine"><label for="e-infos">Infos pratiques</label><textarea data-md id="e-infos" name="infos_pratiques" rows="6">${esc(ev.infos_pratiques)}</textarea></div>
       </div>
       <div class="panneau" data-panneau="inscriptions">
       <div class="champ"><label for="e-places">Nombre de places joueurs</label><input id="e-places" name="places_max" type="number" min="1" value="${esc(ev.places_max ?? '')}" placeholder="Illimité"><small>Au-delà, les inscriptions passent en liste d'attente.</small></div>
@@ -3152,7 +3152,7 @@ async function vueEquipe() {
           <select id="m-choix"><option value="">— Saisir à la main —</option>${orgas.map((o) => `<option value="${esc(o.id)}">${esc(nomComplet(o))}</option>`).join('')}</select></div>
         <div class="champ"><label for="m-nom">Nom ou pseudo <span class="requis">*</span></label><input id="m-nom" name="nom" required></div>
         <div class="champ"><label for="m-role">Rôle dans l'orga</label><input id="m-role" name="role_orga" placeholder="Ex. : Scénario, logistique, PNJ…"></div>
-        <div class="champ pleine"><label for="m-bio">Présentation</label><textarea id="m-bio" name="bio" rows="3"></textarea></div>
+        <div class="champ pleine"><label for="m-bio">Présentation</label><textarea data-md id="m-bio" name="bio" rows="3"></textarea></div>
         <div class="champ"><label for="m-photo">Photo (facultatif)</label><input id="m-photo" name="photo" type="file" accept="image/*"></div>
         <div class="champ"><label for="m-ordre">Ordre d'affichage</label><input id="m-ordre" name="ordre" type="number" value="${equipe.length + 1}"></div>
         <div class="actions pleine"><button type="button" class="bouton bouton-secondaire" id="annuler-membre" hidden>Annuler</button><button class="bouton" type="submit">Enregistrer</button></div>
@@ -3482,7 +3482,7 @@ async function vuePartenaires(ouvert) {
       <div class="champ"><label for="p-ville">Ville ou région</label><input id="p-ville" name="ville" value="${esc(choisi.ville || '')}" maxlength="120"></div>
       <div class="champ"><label for="p-site">Site web</label><input id="p-site" name="site_url" type="url" value="${esc(choisi.site_url || '')}" placeholder="https://…"></div>
       <div class="champ pleine"><label for="p-accroche">Accroche</label><input id="p-accroche" name="accroche" value="${esc(choisi.accroche || '')}" maxlength="160" placeholder="Une phrase : ce qu'ils font"><small>Affichée dans l'encart (160 caractères maximum).</small></div>
-      <div class="champ pleine"><label for="p-desc">Présentation</label><textarea id="p-desc" name="description" rows="4" maxlength="5000">${esc(choisi.description || '')}</textarea></div>
+      <div class="champ pleine"><label for="p-desc">Présentation</label><textarea data-md id="p-desc" name="description" rows="4" maxlength="5000">${esc(choisi.description || '')}</textarea></div>
       <div class="champ"><label for="p-logo">Logo</label>
         ${choisi.logo_url ? `<p class="apercu-image"><img src="${esc(choisi.logo_url)}" alt="Logo actuel" class="apercu-logo"> <label><input type="checkbox" name="retirer_logo"> Retirer</label></p>` : ''}
         <input id="p-logo" name="logo" type="file" accept="image/*"><small>Carré de préférence, réduit automatiquement.</small></div>
@@ -3670,7 +3670,7 @@ async function vueMaVitrine(ouverte) {
       <div class="champ"><label for="mv-ville">${asso ? 'Siège (ville)' : 'Ville'}</label><input id="mv-ville" name="ville" value="${esc(d.ville || '')}" maxlength="120"></div>
       <div class="champ"><label for="mv-zone">Zone géographique</label><input id="mv-zone" name="zone" value="${esc(c.zone || '')}" maxlength="200" placeholder="Ex. : Bretagne, ou envoi partout en France"></div>
       <div class="champ pleine"><label for="mv-accroche">Accroche</label><input id="mv-accroche" name="accroche" value="${esc(d.accroche || '')}" maxlength="160" placeholder="Une phrase : ce que vous faites"><small>Affichée sous le nom et dans l'annuaire (160 caractères maximum).</small></div>
-      <div class="champ pleine"><label for="mv-desc">${asso ? 'Présentation de l\'association' : 'Présentation'}</label><textarea id="mv-desc" name="description" rows="8" maxlength="5000">${esc(d.description || '')}</textarea><small>Laissez une ligne vide entre deux paragraphes.</small></div>
+      <div class="champ pleine"><label for="mv-desc">${asso ? 'Présentation de l\'association' : 'Présentation'}</label><textarea data-md id="mv-desc" name="description" rows="8" maxlength="5000">${esc(d.description || '')}</textarea><small>Laissez une ligne vide entre deux paragraphes. Les boutons au-dessus mettent en forme le texte (gras, listes, liens…).</small></div>
 
       <h2 class="pleine">Images et couleur</h2>
       <div class="champ"><label for="mv-logo">Logo</label>
@@ -4161,7 +4161,7 @@ async function vueLettres() {
         <select id="l-cible" name="cible">${Object.entries(CIBLES_LETTRE_FORGE).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
         <small class="aide" id="l-nb"></small></div>
       <div class="champ"><label for="l-sujet">Sujet</label><input id="l-sujet" name="sujet" maxlength="200" required></div>
-      <div class="champ"><label for="l-corps">Message</label><textarea id="l-corps" name="corps" rows="10" required></textarea><small>Laissez une ligne vide entre deux paragraphes. Une phrase pour se désabonner est ajoutée à la fin.</small></div>
+      <div class="champ"><label for="l-corps">Message</label><textarea data-md id="l-corps" name="corps" rows="10" required></textarea><small>Laissez une ligne vide entre deux paragraphes. Les boutons au-dessus mettent en forme le texte (gras, listes, liens…). Une phrase pour se désabonner est ajoutée à la fin.</small></div>
       <div class="actions"><button class="bouton" type="submit">Envoyer la lettre</button></div>
     </form>
     <section class="carte">

@@ -4,6 +4,7 @@
 // (compte du stockage gratuit). Protégée par le jeton partagé avec la base.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { objet, r2Actif, supprimer, taille } from '../_commun/r2.ts';
+import { markdownEnTexte, markdownHtml } from '../_commun/markdown.js';
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
@@ -11,7 +12,17 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 const BREVO = Deno.env.get('BREVO_API_KEY');
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-const paragraphes = (t: string) => esc(t).split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${p.replace(/\n/g, '<br>')}</p>`).join('');
+// Corps en Markdown façon Discord (gras, listes, liens…), rendu sûr puis styles en ligne pour les messageries.
+const STYLES: Record<string, string> = {
+  p: 'margin:0 0 14px', ul: 'margin:0 0 14px;padding-left:22px', ol: 'margin:0 0 14px;padding-left:22px',
+  blockquote: 'margin:0 0 14px;padding:2px 0 2px 12px;border-left:3px solid #d9a441;color:#555',
+  h3: 'margin:18px 0 8px;font-size:19px', h4: 'margin:16px 0 8px;font-size:17px', h5: 'margin:14px 0 6px;font-size:15px',
+  pre: 'margin:0 0 14px;padding:10px;background:#f4f1ea;border-radius:6px;white-space:pre-wrap',
+  code: 'background:#f4f1ea;border-radius:3px;padding:0 3px', a: 'color:#8a6a24',
+};
+const paragraphes = (t: string) => (markdownHtml(t) as string)
+  .replace(/<span class="md-spoiler"[^>]*>/g, '<span style="background:#ddd">')
+  .replace(/<(p|ul|ol|blockquote|h3|h4|h5|pre|code|a)( class="[^"]*")?(?=[ >])/g, (_, b) => `<${b} style="${STYLES[b]}"`);
 
 type Courriel = { id: number; destinataire: string; sujet: string; corps: string; lien: string | null; bouton: string | null };
 type Reglages = { site_url: string | null; email_expediteur: string | null; nom_expediteur: string | null; asso_nom: string | null };
@@ -28,7 +39,7 @@ function mise_en_page(c: Courriel, r: Reglages) {
     <div style="background:#fff;border-radius:10px;padding:24px;line-height:1.5">${paragraphes(c.corps)}${bouton}</div>
     <p style="font-size:12px;color:#777;margin-top:16px">E-mail envoyé automatiquement par ForgeRôle${r.asso_nom ? `, édité par ${esc(r.asso_nom)}` : ''}. Merci de ne pas y répondre : utilisez le bouton ci-dessus.${site ? ` <a href="${esc(site)}/confidentialite.html" style="color:#777">Confidentialité</a>` : ''}</p>
   </div></body></html>`;
-  const texte = `${c.corps}${lien ? `\n\n${c.bouton || 'Ouvrir ForgeRôle'} : ${lien}` : ''}\n\n-- \nE-mail automatique de ForgeRôle, merci de ne pas y répondre.`;
+  const texte = `${markdownEnTexte(c.corps)}${lien ? `\n\n${c.bouton || 'Ouvrir ForgeRôle'} : ${lien}` : ''}\n\n-- \nE-mail automatique de ForgeRôle, merci de ne pas y répondre.`;
   return { html, texte };
 }
 
