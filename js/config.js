@@ -22,10 +22,10 @@ const TURNSTILE_PROD = '';
 // Bot Discord : une application Discord par version (« ForgeRôle » et « ForgeRôle Test »).
 // Application ID et Public Key (onglet General Information) : publics. Vide = bot pas encore branché.
 // Le jeton du bot et le secret client sont des secrets GitHub, jamais ici.
-const DISCORD_APP_PROD = '1584319718527868951';
-const DISCORD_CLE_PROD = '05be4b5920fe5fe729c580a164b61bea0a3daaafff1452bb04148d1ba38da44b';
-const DISCORD_APP_TEST = '1584321268897943594';
-const DISCORD_CLE_TEST = 'f9cdcb876baf209615a29068857f4d1c7286300ce28cebae51930199375b7f7b';
+const DISCORD_APP_PROD = '1584526551192707215';
+const DISCORD_CLE_PROD = '0321f19b59347b8038c2ab90250bd68d3a93a33f973ce89b2caaf2f51c378ebe';
+const DISCORD_APP_TEST = '1584525566726512703';
+const DISCORD_CLE_TEST = '328344bd2a566d23b2572f1900012542f88bff6bab3bc50dd1a2db28195ecfc5';
 // test.forgerole.fr (ou l'adresse workers.dev du site de test) = version de test
 export const VERSION_TEST = /^(test|forgerole-test)\./.test(location.hostname);
 export const SUPABASE_URL = VERSION_TEST ? URL_TEST : URL_PROD;
