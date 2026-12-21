@@ -18,7 +18,7 @@ const FICHIERS = 'https://fichiers.forgerole.fr';
 // Anti-robots (Cloudflare Turnstile) de la vraie version : clé de SITE (publique), vide = désactivé.
 // À activer en même temps dans Supabase (Authentication > Attack Protection > Captcha, clé secrète).
 // La version de test reste sans anti-robots (le menu « Changer de compte » doit pouvoir se connecter).
-const TURNSTILE_PROD = '';
+const TURNSTILE_PROD = '0x4AAAAAAG6dsRlk_N3uXXSL';
 // Bot Discord : une application Discord par version (« ForgeRôle » et « ForgeRôle Test »).
 // Application ID et Public Key (onglet General Information) : publics. Vide = bot pas encore branché.
 // Le jeton du bot et le secret client sont des secrets GitHub, jamais ici.
