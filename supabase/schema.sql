@@ -6411,3 +6411,308 @@ $$;
 revoke execute on function public.prevenir_depart() from public, anon, authenticated;
 drop trigger if exists prevenir_depart on public.participations;
 create trigger prevenir_depart after delete on public.participations for each row execute function public.prevenir_depart();
+
+-- =====================================================================
+--  Lot « Partenaires présents » (21/12) : un artisan, un costumier, une boutique…
+--  présent sur un GN (stand, réparations, vente). Module « partenaires » du GN,
+--  désactivé par défaut. Le lien se fait à deux : le gérant de la vitrine demande
+--  et un ORGA+ accepte, ou un ORGA+ invite et le gérant accepte. Rien n'est public
+--  sans l'accord des deux. Une fois accepté : bloc « Présents sur le GN » sur la
+--  page du GN, ligne « Sur nos GN » sur la vitrine, annonce Discord.
+-- =====================================================================
+create table if not exists public.gn_partenaires (
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  partenaire_id uuid not null references public.partenaires(id) on delete cascade,
+  -- demande : le partenaire attend l'orga ; invite : l'orga attend le partenaire
+  statut text not null default 'demande' check (statut in ('demande', 'invite', 'accepte', 'refuse')),
+  -- ce qu'il fait sur le GN, affiché en public (« Stand de forge, réparations pendant le jeu »)
+  presence text check (length(presence) <= 200),
+  -- mot privé entre le partenaire et l'équipe orga (jamais public)
+  message text check (length(message) <= 1000),
+  motif_refus text check (length(motif_refus) <= 500),
+  demande_par uuid references public.profiles(id) on delete set null,
+  decide_par uuid references public.profiles(id) on delete set null,
+  decide_le timestamptz,
+  discord_le timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (gn_id, partenaire_id)
+);
+create index if not exists gn_partenaires_partenaire on public.gn_partenaires(partenaire_id);
+alter table public.gn_partenaires enable row level security;
+-- lecture complète (avec le mot privé) : orgas du GN, gérants de la vitrine, admin.
+-- Le public passe par partenaires_du_gn et gns_du_partenaire, sans le mot privé.
+drop policy if exists "gn_partenaires: lecture" on public.gn_partenaires;
+create policy "gn_partenaires: lecture" on public.gn_partenaires for select
+  using (public.is_staff(gn_id) or public.gere_vitrine(partenaire_id) or public.is_super_admin());
+revoke insert, update, delete on public.gn_partenaires from anon, authenticated;
+
+-- GN qui accepte les partenaires : publié, actif, module coché, pas encore passé
+create or replace function public.gn_ouvert_partenaires(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.gns where id = g and statut = 'publie' and desactive_le is null
+                   and coalesce(date_fin, date_debut, current_date) >= current_date)
+     and public.module_actif(g, 'partenaires');
+$$;
+revoke execute on function public.gn_ouvert_partenaires(uuid) from public, anon, authenticated;
+
+-- Prévient les ORGA+ d'un GN (e-mail + salon orga du Discord du GN)
+create or replace function public.prevenir_orgas_partenaire(g uuid, v uuid, sujet text, corps text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  r record;
+  nom_gn text := (select nom from public.gns where id = g);
+begin
+  for r in select pa.user_id from public.participations pa where pa.gn_id = g and pa.role = 'mjplus' loop
+    perform public.ajouter_courriel(r.user_id, public.email_de(r.user_id), left('[' || nom_gn || '] ' || sujet, 200), corps,
+      'partenaire_gn', public.lien_gn(g, 'partenaires-gn'), 'Voir sur ForgeRôle');
+  end loop;
+  perform public.discord_alerte_orga(g, jsonb_build_object('sujet', 'partenaire', 'nom', left(sujet, 150)));
+end;
+$$;
+revoke execute on function public.prevenir_orgas_partenaire(uuid, uuid, text, text) from public, anon, authenticated;
+
+-- Le gérant d'une vitrine demande à être présent sur un GN (ou accepte l'invitation de l'orga)
+create or replace function public.demander_presence(g uuid, v uuid, presence text default null, message text default null)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  l public.gn_partenaires;
+  p public.partenaires;
+  nom_gn text;
+begin
+  if not public.gere_vitrine(v) then raise exception 'Vous ne gérez pas cette vitrine'; end if;
+  select * into p from public.partenaires where id = v;
+  if not p.actif or p.slug is null then raise exception 'Votre vitrine doit être en ligne pour se lier à un GN'; end if;
+  if not public.gn_ouvert_partenaires(g) then raise exception 'Ce GN n''accueille pas de partenaires sur ForgeRôle (ou il est passé)'; end if;
+  if exists (select 1 from public.gns where id = g and association_id = v) then raise exception 'Votre association organise déjà ce GN'; end if;
+  presence := left(nullif(btrim(coalesce(presence, '')), ''), 200);
+  message := left(nullif(btrim(coalesce(message, '')), ''), 1000);
+  select nom into nom_gn from public.gns where id = g;
+  select * into l from public.gn_partenaires where gn_id = g and partenaire_id = v for update;
+  if l.gn_id is null then
+    insert into public.gn_partenaires (gn_id, partenaire_id, statut, presence, message, demande_par)
+      values (g, v, 'demande', presence, message, auth.uid());
+    perform public.prevenir_orgas_partenaire(g, v, p.nom || ' demande à être présent sur le GN',
+      p.nom || ' (vitrine partenaire de ForgeRôle) souhaite être présent sur ' || nom_gn || '.'
+      || coalesce(chr(10) || chr(10) || 'Sa présence : ' || presence, '')
+      || coalesce(chr(10) || chr(10) || 'Son message : ' || message, '')
+      || chr(10) || chr(10) || 'Acceptez ou refusez sa demande dans l''espace orga, page « Partenaires présents ». Rien n''est affiché sans votre accord.');
+    return 'demande';
+  elsif l.statut = 'invite' then
+    update public.gn_partenaires set statut = 'accepte', presence = coalesce(demander_presence.presence, l.presence),
+      message = coalesce(demander_presence.message, l.message), decide_par = auth.uid(), decide_le = now(), updated_at = now()
+      where gn_id = g and partenaire_id = v;
+    perform public.prevenir_orgas_partenaire(g, v, p.nom || ' a accepté votre invitation',
+      p.nom || ' sera présent sur ' || nom_gn || '. Il apparaît maintenant sur la page publique du GN.');
+    return 'accepte';
+  elsif l.statut = 'refuse' then
+    raise exception 'L''équipe orga a refusé votre présence sur ce GN';
+  else
+    -- demande en attente ou déjà acceptée : on met seulement le texte à jour
+    update public.gn_partenaires set presence = coalesce(demander_presence.presence, l.presence),
+      message = coalesce(demander_presence.message, l.message), updated_at = now()
+      where gn_id = g and partenaire_id = v;
+    return l.statut;
+  end if;
+end;
+$$;
+revoke execute on function public.demander_presence(uuid, uuid, text, text) from public, anon;
+grant execute on function public.demander_presence(uuid, uuid, text, text) to authenticated;
+
+-- Un ORGA+ invite un partenaire (ou accepte sa demande)
+create or replace function public.inviter_partenaire(g uuid, v uuid, presence text default null, message text default null)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  l public.gn_partenaires;
+  p public.partenaires;
+  nom_gn text;
+begin
+  if not public.is_mjplus(g) then raise exception 'Réservé aux ORGA+ du GN'; end if;
+  select * into p from public.partenaires where id = v;
+  if p.id is null or not p.actif or p.slug is null then raise exception 'Partenaire introuvable ou masqué de l''annuaire'; end if;
+  if not public.gn_ouvert_partenaires(g) then raise exception 'Activez le module « Partenaires présents » d''un GN publié et pas encore passé'; end if;
+  if exists (select 1 from public.gns where id = g and association_id = v) then raise exception 'Cette association organise déjà le GN'; end if;
+  presence := left(nullif(btrim(coalesce(presence, '')), ''), 200);
+  message := left(nullif(btrim(coalesce(message, '')), ''), 1000);
+  select nom into nom_gn from public.gns where id = g;
+  select * into l from public.gn_partenaires where gn_id = g and partenaire_id = v for update;
+  if l.gn_id is null or l.statut = 'refuse' then
+    insert into public.gn_partenaires (gn_id, partenaire_id, statut, presence, message, demande_par)
+      values (g, v, 'invite', presence, message, auth.uid())
+      on conflict (gn_id, partenaire_id) do update set statut = 'invite', presence = excluded.presence, message = excluded.message,
+        demande_par = excluded.demande_par, motif_refus = null, decide_par = null, decide_le = null, updated_at = now();
+    perform public.prevenir_gerants(v, 'Invitation sur le GN ' || nom_gn,
+      'L''équipe orga de ' || nom_gn || ' vous invite à être présent sur son GN.'
+      || coalesce(chr(10) || chr(10) || 'Votre présence : ' || presence, '')
+      || coalesce(chr(10) || chr(10) || 'Leur message : ' || message, '')
+      || chr(10) || chr(10) || 'Acceptez ou refusez depuis « Ma vitrine », section « Présence sur les GN ».');
+    return 'invite';
+  elsif l.statut = 'demande' then
+    update public.gn_partenaires set statut = 'accepte', presence = coalesce(inviter_partenaire.presence, l.presence),
+      decide_par = auth.uid(), decide_le = now(), updated_at = now()
+      where gn_id = g and partenaire_id = v;
+    perform public.prevenir_gerants(v, 'Votre présence sur ' || nom_gn || ' est acceptée',
+      'L''équipe orga de ' || nom_gn || ' a accepté votre demande. Vous apparaissez sur la page publique du GN, et le GN sur votre vitrine.');
+    return 'accepte';
+  else
+    update public.gn_partenaires set presence = coalesce(inviter_partenaire.presence, l.presence),
+      message = coalesce(inviter_partenaire.message, l.message), updated_at = now()
+      where gn_id = g and partenaire_id = v;
+    return l.statut;
+  end if;
+end;
+$$;
+revoke execute on function public.inviter_partenaire(uuid, uuid, text, text) from public, anon;
+grant execute on function public.inviter_partenaire(uuid, uuid, text, text) to authenticated;
+
+-- Refus d'une demande (ORGA+) ou d'une invitation (gérant)
+create or replace function public.refuser_presence(g uuid, v uuid, motif text default null)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  l public.gn_partenaires;
+  nom_gn text := (select nom from public.gns where id = g);
+  nom_p text := (select nom from public.partenaires where id = v);
+begin
+  select * into l from public.gn_partenaires where gn_id = g and partenaire_id = v for update;
+  if l.gn_id is null then raise exception 'Demande introuvable'; end if;
+  motif := left(nullif(btrim(coalesce(motif, '')), ''), 500);
+  if l.statut = 'demande' and public.is_mjplus(g) then
+    update public.gn_partenaires set statut = 'refuse', motif_refus = motif, decide_par = auth.uid(), decide_le = now(), updated_at = now()
+      where gn_id = g and partenaire_id = v;
+    perform public.prevenir_gerants(v, 'Votre demande pour ' || nom_gn || ' n''est pas retenue',
+      'L''équipe orga de ' || nom_gn || ' n''a pas retenu votre présence sur son GN.' || coalesce(chr(10) || chr(10) || 'Motif : ' || motif, ''));
+  elsif l.statut = 'invite' and public.gere_vitrine(v) then
+    -- invitation déclinée : la ligne disparaît, l'orga pourra réinviter plus tard
+    delete from public.gn_partenaires where gn_id = g and partenaire_id = v;
+    perform public.prevenir_orgas_partenaire(g, v, nom_p || ' a décliné votre invitation',
+      nom_p || ' ne sera pas présent sur ' || nom_gn || '.' || coalesce(chr(10) || chr(10) || 'Son message : ' || motif, ''));
+  else
+    raise exception 'Vous ne pouvez pas refuser cette demande';
+  end if;
+end;
+$$;
+revoke execute on function public.refuser_presence(uuid, uuid, text) from public, anon;
+grant execute on function public.refuser_presence(uuid, uuid, text) to authenticated;
+
+-- Retrait d'une présence, d'une demande ou d'une invitation, par l'un ou l'autre côté.
+-- Un gérant ne peut pas effacer un refus (sinon il redemanderait sans fin) ; l'ORGA+ le peut.
+create or replace function public.retirer_presence(g uuid, v uuid)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  l public.gn_partenaires;
+  nom_gn text := (select nom from public.gns where id = g);
+  nom_p text := (select nom from public.partenaires where id = v);
+begin
+  select * into l from public.gn_partenaires where gn_id = g and partenaire_id = v for update;
+  if l.gn_id is null then return; end if;
+  if public.is_mjplus(g) then
+    delete from public.gn_partenaires where gn_id = g and partenaire_id = v;
+    if l.statut = 'accepte' then
+      perform public.prevenir_gerants(v, 'Retiré du GN ' || nom_gn,
+        'L''équipe orga de ' || nom_gn || ' a retiré votre présence de son GN. Pour en savoir plus, contactez-la.');
+    end if;
+  elsif public.gere_vitrine(v) and l.statut <> 'refuse' then
+    delete from public.gn_partenaires where gn_id = g and partenaire_id = v;
+    if l.statut = 'accepte' then
+      perform public.prevenir_orgas_partenaire(g, v, nom_p || ' ne sera plus présent sur le GN',
+        nom_p || ' a retiré sa présence sur ' || nom_gn || '. Il n''apparaît plus sur la page publique du GN.');
+    end if;
+  else
+    raise exception 'Vous ne pouvez pas retirer cette présence';
+  end if;
+end;
+$$;
+revoke execute on function public.retirer_presence(uuid, uuid) from public, anon;
+grant execute on function public.retirer_presence(uuid, uuid) to authenticated;
+
+-- Partenaires présents sur un GN, pour sa page publique (sans le mot privé)
+create or replace function public.partenaires_du_gn(g uuid)
+returns table (id uuid, slug text, nom text, genre text, categorie text, accroche text, ville text, logo_chemin text, accent text, presence text)
+language sql stable security definer set search_path = public
+as $$
+  select p.id, p.slug, p.nom, p.genre, p.categorie, p.accroche, p.ville, p.logo_chemin, p.accent, l.presence
+  from public.gn_partenaires l
+  join public.partenaires p on p.id = l.partenaire_id and p.actif and p.slug is not null
+  join public.gns on gns.id = l.gn_id
+  where l.gn_id = g and l.statut = 'accepte' and public.module_actif(g, 'partenaires')
+    and ((gns.statut in ('publie', 'archive') and gns.desactive_le is null) or public.is_membre(g))
+  order by p.nom;
+$$;
+grant execute on function public.partenaires_du_gn(uuid) to anon, authenticated;
+
+-- GN où un partenaire est présent, pour sa vitrine (GN publiés ou terminés seulement)
+create or replace function public.gns_du_partenaire(v uuid)
+returns table (id uuid, slug text, nom text, sous_titre text, date_debut date, date_fin date, lieu text, statut text, presence text)
+language sql stable security definer set search_path = public
+as $$
+  select gns.id, gns.slug, gns.nom, gns.sous_titre, gns.date_debut, gns.date_fin, gns.lieu, gns.statut, l.presence
+  from public.gn_partenaires l
+  join public.gns on gns.id = l.gn_id and gns.statut in ('publie', 'archive') and gns.desactive_le is null
+  join public.partenaires p on p.id = l.partenaire_id and (p.actif or public.gere_vitrine(v) or public.is_super_admin())
+  where l.partenaire_id = v and l.statut = 'accepte' and public.module_actif(gns.id, 'partenaires')
+  order by gns.date_debut desc nulls last;
+$$;
+grant execute on function public.gns_du_partenaire(uuid) to anon, authenticated;
+
+-- ---------- Discord : salon #événements-partenaires du serveur ForgeRôle ----------
+-- Présence acceptée sur un GN publié : annoncée une fois
+create or replace function public.discord_presence_partenaire()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.statut = 'accepte' and new.discord_le is null and public.discord_forge_actif()
+     and exists (select 1 from public.gns where id = new.gn_id and statut = 'publie' and desactive_le is null) then
+    update public.gn_partenaires set discord_le = now() where gn_id = new.gn_id and partenaire_id = new.partenaire_id;
+    perform public.discord_ajouter('presence_partenaire', new.gn_id, null, jsonb_build_object('partenaire', new.partenaire_id));
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function public.discord_presence_partenaire() from public, anon, authenticated;
+drop trigger if exists discord_presence_partenaire on public.gn_partenaires;
+create trigger discord_presence_partenaire after insert or update of statut on public.gn_partenaires
+  for each row execute function public.discord_presence_partenaire();
+
+-- Événements ajoutés à une vitrine (une fois la version validée par l'admin) : chacun annoncé une fois,
+-- s'il n'est pas déjà passé (5 au plus par validation, pour ne pas inonder le salon)
+create or replace function public.discord_evenements_partenaire()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  e jsonb;
+  n int := 0;
+begin
+  if not new.actif or new.slug is null or not public.discord_forge_actif() then return null; end if;
+  for e in
+    select x from jsonb_array_elements(case when jsonb_typeof(new.contenu -> 'evenements') = 'array' then new.contenu -> 'evenements' else '[]'::jsonb end) x
+    where coalesce(x ->> 'date_fin', x ->> 'date_debut', '') >= to_char(current_date, 'YYYY-MM-DD')
+      and not exists (
+        select 1 from jsonb_array_elements(case when jsonb_typeof(old.contenu -> 'evenements') = 'array' then old.contenu -> 'evenements' else '[]'::jsonb end) y
+        where y ->> 'titre' = x ->> 'titre' and y ->> 'date_debut' = x ->> 'date_debut')
+    order by x ->> 'date_debut'
+  loop
+    exit when n >= 5;
+    perform public.discord_ajouter('evenement_partenaire', null, null, jsonb_build_object('partenaire', new.id, 'evenement', e));
+    n := n + 1;
+  end loop;
+  return null;
+end;
+$$;
+revoke execute on function public.discord_evenements_partenaire() from public, anon, authenticated;
+drop trigger if exists discord_evenements_partenaire on public.partenaires;
+create trigger discord_evenements_partenaire after update of contenu on public.partenaires
+  for each row execute function public.discord_evenements_partenaire();

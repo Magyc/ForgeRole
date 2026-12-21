@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=86';
+import { getApi } from './api.js?v=87';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,15 +8,15 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-} from './ui.js?v=86';
-import { creerOutils } from './outils.js?v=86';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=86';
-import { creerZip } from './zip.js?v=86';
-import { creerSecurite } from './securite.js?v=86';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=86';
-import { creerInscriptions } from './inscriptions.js?v=86';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=86';
-import { demanderJetonAntiRobot } from './antirobot.js?v=86';
+} from './ui.js?v=87';
+import { creerOutils } from './outils.js?v=87';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=87';
+import { creerZip } from './zip.js?v=87';
+import { creerSecurite } from './securite.js?v=87';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=87';
+import { creerInscriptions } from './inscriptions.js?v=87';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=87';
+import { demanderJetonAntiRobot } from './antirobot.js?v=87';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -149,6 +149,7 @@ const MENU_MJ = [
   ]],
   ['Pratique', [
     ['logistique', 'Logistique', 1],
+    ['partenaires-gn', 'Partenaires présents', 2],
     ['paiements', 'Paiements', 2],
     ['trombi', 'Trombinoscope', 1],
   ]],
@@ -212,6 +213,7 @@ const VUES = {
   groupes: groupesUi.vueGroupes,
   dotations: outils.vueDotations,
   materiel: vueMonMateriel,
+  'partenaires-gn': vuePartenairesGn,
 };
 // Vues qui dépendent d'un module du GN (désactivable dans « Infos du GN », onglet Apparence et modules)
 const MODULE_VUE = {
@@ -219,12 +221,13 @@ const MODULE_VUE = {
   liens: 'liens', paiements: 'paiements', logistique: 'logistique', trombi: 'trombi', retour: 'retours', retours: 'retours', souvenir: 'souvenir',
   securite: 'securite', bienetre: 'securite', charte: 'securite', groupes: 'groupes',
   'groupes-amis': 'tablees', faq: 'faq', dotations: 'dotations', materiel: 'dotations', envois: 'envois', 'documents-recus': 'envois',
+  'partenaires-gn': 'partenaires',
 };
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
 const DROIT_VUE = { 'documents-recus': 'inscriptions', attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements', import: 'inscriptions', faq: 'questions' };
 const accesVue = (cle, n = NIVEAU_VUE[cle] || 0) => (cle === 'charte' && referentBienetre) || niveau() >= n || (estMj() && DROIT_VUE[cle] && aDroit(DROIT_VUE[cle]));
-const NIVEAU_VUE = { 'documents-recus': 2, dotations: 1, 'groupes-amis': 1, import: 2, faq: 2, paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
+const NIVEAU_VUE = { 'partenaires-gn': 2, 'documents-recus': 2, dotations: 1, 'groupes-amis': 1, import: 2, faq: 2, paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
 // Pages de la plateforme, hors de tout GN : [vue, libellé, réservé au super admin], par blocs titrés
 const MENU_FORGE = [
   ['Mon compte', [
@@ -3627,7 +3630,15 @@ async function vueMaVitrine(ouverte) {
   d.contenu ||= {};
   const c = d.contenu;
   c.photos ||= [];
-  const gnsAsso = asso ? await api.gnsDeMonAsso(v.id).catch(() => []) : [];
+  const [gnsAsso, presences, gnsVisibles] = await Promise.all([
+    asso ? api.gnsDeMonAsso(v.id).catch(() => []) : [],
+    api.presencesVitrine(v.id).catch(() => []),
+    api.listGns().catch(() => []),
+  ]);
+  // GN qui accueillent des partenaires : publiés, pas passés, module coché, pas déjà liés, pas organisés par cette asso
+  const auj = new Date().toISOString().slice(0, 10);
+  const gnsOuverts = gnsVisibles.filter((g) => g.statut === 'publie' && !g.desactive_le && modulesActifs(g).partenaires
+    && (g.date_fin || g.date_debut || auj) >= auj && g.association_id !== v.id && !presences.some((l) => l.gn_id === g.id));
   const etat = brouillon ? STATUTS_VITRINE[brouillon.statut] : null;
   const options = Object.entries(CATEGORIES_PARTENAIRE).filter(([k]) => k !== 'association')
     .map(([k, l]) => `<option value="${k}"${d.categorie === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -3700,6 +3711,7 @@ async function vueMaVitrine(ouverte) {
         ${brouillon ? '<button type="button" class="lien lien-danger" id="mv-abandon">Abandonner mes modifications</button>' : ''}
       </div>
     </form>
+    ${presencesVitrineHtml(v, presences, gnsOuverts)}
     ${asso ? `
     <section class="carte">
       <h2>Nos GN sur ForgeRôle</h2>
@@ -3812,6 +3824,7 @@ async function vueMaVitrine(ouverte) {
       }, 'Modifications abandonnées.');
     };
   }
+  brancherPresencesVitrine(v, presences);
   vue.querySelectorAll('[data-publier]').forEach((b) => {
     b.onclick = () => {
       const publier = b.dataset.statut === 'publie';
@@ -3837,6 +3850,175 @@ async function vueMaVitrine(ouverte) {
   }
   // la version de travail non enregistrée (après un ajout de ligne ou d'image) remplace celle chargée
   if (vueMaVitrineLocale?.id === v.id) vueMaVitrineLocale = null;
+}
+
+// ---------- Partenaires présents sur un GN (module « partenaires ») ----------
+const STATUTS_PRESENCE = {
+  demande: ['En attente de l\'orga', 'badge-attente'],
+  invite: ['Invitation reçue', 'badge-attente'],
+  accepte: ['Présent', 'badge-valide'],
+  refuse: ['Refusé', 'badge-vide'],
+};
+
+// Section « Présence sur les GN » de « Ma vitrine »
+function presencesVitrineHtml(v, presences, gnsOuverts) {
+  const enLigne = v.actif !== false && v.slug;
+  const ligne = (l) => {
+    const g = l.gn || {};
+    const [libelle, classe] = STATUTS_PRESENCE[l.statut] || [l.statut, ''];
+    const boutons = {
+      invite: `<button type="button" class="bouton bouton-petit" data-presence="accepter" data-gn="${esc(l.gn_id)}">Accepter</button>
+        <button type="button" class="lien lien-danger" data-presence="decliner" data-gn="${esc(l.gn_id)}">Décliner</button>`,
+      demande: `<button type="button" class="lien" data-presence="texte" data-gn="${esc(l.gn_id)}">Modifier le texte</button> · <button type="button" class="lien lien-danger" data-presence="retirer" data-gn="${esc(l.gn_id)}">Annuler la demande</button>`,
+      accepte: `<button type="button" class="lien" data-presence="texte" data-gn="${esc(l.gn_id)}">Modifier le texte</button> · <button type="button" class="lien lien-danger" data-presence="retirer" data-gn="${esc(l.gn_id)}">Ne plus être présent</button>`,
+      refuse: '',
+    }[l.statut] || '';
+    return `<li class="evenement">
+      <div class="evenement-date">${esc(g.date_debut ? datesEvenement(g) : 'Date à venir')}</div>
+      <div>
+        <strong>${g.slug ? `<a href="gn.html?g=${encodeURIComponent(g.slug)}" target="_blank">${esc(g.nom)}</a>` : esc(g.nom || 'GN')}</strong>
+        <span class="badge ${classe}">${esc(libelle)}</span>
+        ${l.presence ? `<p>${esc(l.presence)}</p>` : '<p class="aide">Pas encore de texte de présence.</p>'}
+        ${l.statut === 'invite' && l.message ? `<p class="aide">Message de l'orga : ${esc(l.message)}</p>` : ''}
+        ${l.statut === 'refuse' && l.motif_refus ? `<p class="aide">Motif : ${esc(l.motif_refus)}</p>` : ''}
+        ${boutons ? `<p>${boutons}</p>` : ''}
+      </div>
+    </li>`;
+  };
+  return `
+    <section class="carte" id="presences-vitrine">
+      <h2>Présence sur les GN</h2>
+      <p class="aide">Vous tenez un stand, faites des réparations ou louez des costumes sur un GN ? Demandez à y être lié :
+        une fois accepté par l'équipe orga, vous apparaissez sur la page du GN, et le GN sur votre vitrine. Sans validation de l'admin ForgeRôle.</p>
+      ${presences.length ? `<ul class="liste-evenements">${presences.map(ligne).join('')}</ul>` : '<p class="vide">Aucun GN pour l\'instant.</p>'}
+      ${!enLigne ? '<p class="encart encart-attention">Votre vitrine doit être en ligne (validée par l\'admin ForgeRôle) pour se lier à un GN.</p>'
+        : gnsOuverts.length ? `
+      <form id="form-presence" class="formulaire grille">
+        <h3 class="pleine">Demander à être présent sur un GN</h3>
+        <div class="champ"><label for="pr-gn">GN</label><select id="pr-gn" name="gn" required>
+          ${gnsOuverts.map((g) => `<option value="${esc(g.id)}">${esc(g.nom)}${g.date_debut ? ` (${esc(datesEvenement(g))})` : ''}</option>`).join('')}</select></div>
+        <div class="champ"><label for="pr-presence">Votre présence</label><input id="pr-presence" name="presence" maxlength="200" placeholder="Ex. : stand de forge, réparations pendant le jeu"><small>Affiché sur la page du GN.</small></div>
+        <div class="champ pleine"><label for="pr-message">Message à l'équipe orga (facultatif)</label><textarea id="pr-message" name="message" rows="3" maxlength="1000"></textarea><small>Privé : seuls les orgas le lisent.</small></div>
+        <div class="actions pleine"><button class="bouton" type="submit">Envoyer la demande</button></div>
+      </form>` : '<p class="aide">Aucun autre GN n\'accueille de partenaires pour l\'instant : chaque équipe orga choisit d\'activer ou non cette possibilité. Vous pouvez aussi lui en parler : elle peut vous inviter.</p>'}
+    </section>`;
+}
+
+function brancherPresencesVitrine(v, presences) {
+  const zone = document.getElementById('presences-vitrine');
+  if (!zone) return;
+  const recharger = async () => { mesVitrines = await api.mesVitrines(); await vueMaVitrine(v.id); };
+  zone.querySelectorAll('[data-presence]').forEach((b) => {
+    const g = b.dataset.gn;
+    b.onclick = () => {
+      const quoi = b.dataset.presence;
+      if (quoi === 'accepter') {
+        const texte = prompt('Ce que vous ferez sur le GN (affiché sur sa page) :', '');
+        if (texte === null) return;
+        action(b, async () => { await api.demanderPresence(g, v.id, texte); await recharger(); }, 'Invitation acceptée : vous apparaissez sur la page du GN.');
+      } else if (quoi === 'decliner') {
+        const motif = prompt('Un mot pour l\'équipe orga (facultatif) :', '');
+        if (motif === null) return;
+        action(b, async () => { await api.refuserPresence(g, v.id, motif); await recharger(); }, 'Invitation déclinée.');
+      } else if (quoi === 'texte') {
+        const texte = prompt('Ce que vous ferez sur le GN (affiché sur sa page, 200 caractères maximum) :', presences.find((l) => l.gn_id === g)?.presence || '');
+        if (!texte) return;
+        action(b, async () => { await api.demanderPresence(g, v.id, texte); await recharger(); }, 'Texte modifié.');
+      } else if (quoi === 'retirer') {
+        if (!confirm('Retirer votre présence de ce GN ? L\'équipe orga en sera prévenue.')) return;
+        action(b, async () => { await api.retirerPresence(g, v.id); await recharger(); }, 'Présence retirée.');
+      }
+    };
+  });
+  const form = document.getElementById('form-presence');
+  if (form) {
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const f = lireFormulaire(form);
+      action(e.submitter, async () => { await api.demanderPresence(f.gn, v.id, f.presence, f.message); await recharger(); },
+        'Demande envoyée : l\'équipe orga est prévenue par e-mail.');
+    };
+  }
+}
+
+// Page orga « Partenaires présents » (ORGA+) : demandes reçues, invitations, partenaires présents
+async function vuePartenairesGn() {
+  const g = gnCourant;
+  const [liens, partenaires] = await Promise.all([api.presencesGn(g.id), api.listPartenaires()]);
+  const parId = new Map(partenaires.map((p) => [p.id, p]));
+  const auj = new Date().toISOString().slice(0, 10);
+  const ouvert = g.statut === 'publie' && !g.desactive_le && (g.date_fin || g.date_debut || auj) >= auj;
+  const invitables = partenaires.filter((p) => p.actif !== false && p.slug && p.id !== g.association_id && !liens.some((l) => l.partenaire_id === p.id));
+  const carte = (l, boutons) => {
+    const p = parId.get(l.partenaire_id) || { nom: 'Partenaire masqué' };
+    return `<article class="carte partenaire">
+      <h3>${p.slug ? `<a href="${esc(lienVitrine(p))}" target="_blank">${esc(p.nom)}</a>` : esc(p.nom)}</h3>
+      <small class="aide">${esc(p.genre === 'association' ? 'Association' : CATEGORIES_PARTENAIRE[p.categorie] || 'Partenaire')}${p.ville ? ` · ${esc(p.ville)}` : ''}</small>
+      ${l.presence ? `<p><strong>Présence :</strong> ${esc(l.presence)}</p>` : ''}
+      ${l.message ? `<p class="aide">${l.statut === 'invite' ? 'Votre message' : 'Son message'} : ${esc(l.message)}</p>` : ''}
+      ${l.motif_refus ? `<p class="aide">Motif du refus : ${esc(l.motif_refus)}</p>` : ''}
+      <p class="aide">${esc(fmtDateCourte(l.updated_at || l.created_at))}</p>
+      <p>${boutons(l.partenaire_id)}</p>
+    </article>`;
+  };
+  const bloc = (titre, statut, boutons, vide) => {
+    const l = liens.filter((x) => x.statut === statut);
+    if (!l.length && !vide) return '';
+    return `<h2>${esc(titre)} (${l.length})</h2>${l.length ? `<div class="grille-partenaires">${l.map((x) => carte(x, boutons)).join('')}</div>` : `<p class="vide">${esc(vide)}</p>`}`;
+  };
+  const b = (quoi, texte, classe = 'lien') => (id) => `<button type="button" class="${classe}" data-pp="${quoi}" data-v="${esc(id)}">${texte}</button>`;
+  vue.innerHTML = `
+    <h1>Partenaires présents</h1>
+    <p class="aide">Les artisans, costumiers et boutiques de l'annuaire ForgeRôle qui seront présents sur ${esc(g.nom)}.
+      Ils le demandent depuis leur vitrine, ou vous les invitez. Une fois accepté, ils apparaissent sur la page publique du GN
+      (bloc « Présents sur le GN »), et le GN sur leur vitrine.</p>
+    ${ouvert ? '' : '<p class="encart encart-attention">Le GN doit être publié et pas encore passé pour recevoir des demandes ou inviter des partenaires.</p>'}
+    ${bloc('Demandes à traiter', 'demande', (id) => `${b('accepter', 'Accepter', 'bouton bouton-petit')(id)} ${b('refuser', 'Refuser', 'lien lien-danger')(id)}`, 'Aucune demande en attente.')}
+    ${bloc('Présents sur le GN', 'accepte', (id) => `${b('texte', 'Modifier le texte')(id)} · ${b('retirer', 'Retirer du GN', 'lien lien-danger')(id)}`, 'Aucun partenaire pour l\'instant.')}
+    ${bloc('Invitations envoyées', 'invite', b('retirer', 'Annuler l\'invitation', 'lien lien-danger'))}
+    ${bloc('Demandes refusées', 'refuse', (id) => `${b('inviter', 'Inviter quand même')(id)} · ${b('retirer', 'Effacer', 'lien lien-danger')(id)}`)}
+    ${ouvert ? `
+    <form id="form-inviter" class="formulaire grille carte">
+      <h2 class="pleine">Inviter un partenaire</h2>
+      ${invitables.length ? `
+      <div class="champ"><label for="pp-v">Partenaire</label><select id="pp-v" name="v" required>
+        ${invitables.map((p) => `<option value="${esc(p.id)}">${esc(p.nom)} (${esc(p.genre === 'association' ? 'Association' : CATEGORIES_PARTENAIRE[p.categorie] || 'Partenaire')}${p.ville ? `, ${esc(p.ville)}` : ''})</option>`).join('')}</select>
+        <small><a href="partenaires.html" target="_blank">Voir l'annuaire</a></small></div>
+      <div class="champ"><label for="pp-presence">Sa présence</label><input id="pp-presence" name="presence" maxlength="200" placeholder="Ex. : stand de costumes, location pour les PNJ"><small>Affiché sur la page du GN ; il pourra le modifier.</small></div>
+      <div class="champ pleine"><label for="pp-message">Message (facultatif)</label><textarea id="pp-message" name="message" rows="3" maxlength="1000"></textarea><small>Envoyé par e-mail à ses gérants.</small></div>
+      <div class="actions pleine"><button class="bouton" type="submit">Inviter</button></div>`
+        : '<p class="pleine vide">Tous les partenaires de l\'annuaire sont déjà liés au GN.</p>'}
+      <p class="pleine aide">Un partenaire qui n'est pas encore sur ForgeRôle ? Proposez-lui de <a href="contact.html?motif=partenariat" target="_blank">demander sa vitrine</a>.</p>
+    </form>` : ''}`;
+  const recharger = () => vuePartenairesGn();
+  vue.querySelectorAll('[data-pp]').forEach((bt) => {
+    const v = bt.dataset.v;
+    bt.onclick = () => {
+      const quoi = bt.dataset.pp;
+      if (quoi === 'accepter' || quoi === 'inviter') {
+        action(bt, async () => { await api.inviterPartenaire(g.id, v); await recharger(); }, quoi === 'accepter' ? 'Partenaire accepté : il apparaît sur la page du GN.' : 'Invitation envoyée.');
+      } else if (quoi === 'refuser') {
+        const motif = prompt('Motif du refus (envoyé au partenaire, facultatif) :', '');
+        if (motif === null) return;
+        action(bt, async () => { await api.refuserPresence(g.id, v, motif); await recharger(); }, 'Demande refusée.');
+      } else if (quoi === 'texte') {
+        const texte = prompt('Sa présence sur le GN (affichée sur la page publique, 200 caractères maximum) :', liens.find((l) => l.partenaire_id === v)?.presence || '');
+        if (!texte) return;
+        action(bt, async () => { await api.inviterPartenaire(g.id, v, texte); await recharger(); }, 'Texte modifié.');
+      } else if (quoi === 'retirer') {
+        if (!confirm('Retirer ce partenaire du GN ?')) return;
+        action(bt, async () => { await api.retirerPresence(g.id, v); await recharger(); }, 'Retiré.');
+      }
+    };
+  });
+  const form = document.getElementById('form-inviter');
+  if (form?.v) {
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const f = lireFormulaire(form);
+      action(e.submitter, async () => { await api.inviterPartenaire(g.id, f.v, f.presence, f.message); await recharger(); }, 'Invitation envoyée par e-mail à ses gérants.');
+    };
+  }
 }
 
 // Ce qui change entre la version en ligne et la version soumise, champ par champ

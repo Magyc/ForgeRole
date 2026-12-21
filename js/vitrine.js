@@ -1,10 +1,10 @@
 // Page dédiée d'un partenaire ou d'une association (vitrine.html?v=adresse).
 // Avec &apercu=1, ses gérants (et le super admin) voient leur brouillon avant validation.
-import { getApi } from './api.js?v=86';
+import { getApi } from './api.js?v=87';
 import {
   esc, bandeauDemo, toast, texteEnParagraphes, datesEvenement, CATEGORIES_PARTENAIRE, encartActif,
   TYPES_EVENEMENT, trierEvenements, appliquerApparence,
-} from './ui.js?v=86';
+} from './ui.js?v=87';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -35,19 +35,20 @@ function evenementHtml(e) {
 }
 
 function gnHtml(g) {
-  const passe = g.statut === 'archive';
+  const passe = g.statut === 'archive' || (g.presence !== undefined && (g.date_fin || g.date_debut || '9') < new Date().toISOString().slice(0, 10));
   return `<li class="evenement">
     <div class="evenement-date">${esc(datesEvenement(g))}</div>
     <div>
       <strong><a href="gn.html?g=${encodeURIComponent(g.slug)}">${esc(g.nom)}</a></strong>
       ${passe ? `<span class="etiquette">${g.souvenir ? 'Page souvenir' : 'Terminé'}</span>` : ''}
+      ${g.presence ? `<p>${esc(g.presence)}</p>` : ''}
       ${g.sous_titre ? `<br><small class="aide">${esc(g.sous_titre)}</small>` : ''}
       ${g.lieu ? `<br><small class="aide">${esc(g.lieu)}</small>` : ''}
     </div>
   </li>`;
 }
 
-function dessiner(v, { gns = [], brouillon = null } = {}) {
+function dessiner(v, { gns = [], brouillon = null, presences = [] } = {}) {
   const c = v.contenu || {};
   const asso = v.genre === 'association';
   const sponsor = encartActif(v);
@@ -57,6 +58,9 @@ function dessiner(v, { gns = [], brouillon = null } = {}) {
   const auj = new Date().toISOString().slice(0, 10);
   const gnsAVenir = gns.filter((g) => g.statut !== 'archive' && (g.date_fin || g.date_debut || '9') >= auj).reverse();
   const gnsPasses = gns.filter((g) => !gnsAVenir.includes(g));
+  // GN où la vitrine est présente (module « Partenaires présents », accepté par l'orga)
+  const presAVenir = presences.filter((g) => g.statut !== 'archive' && (g.date_fin || g.date_debut || '9') >= auj).reverse();
+  const presPasses = presences.filter((g) => !presAVenir.includes(g));
   const infos = [
     c.zone && `<dt>Zone</dt><dd>${esc(c.zone)}</dd>`,
     v.ville && `<dt>${asso ? 'Siège' : 'Ville'}</dt><dd>${esc(v.ville)}</dd>`,
@@ -93,7 +97,13 @@ function dessiner(v, { gns = [], brouillon = null } = {}) {
             ${gnsPasses.length ? `<h3>Passés</h3><ul class="liste-evenements">${gnsPasses.map(gnHtml).join('')}</ul>` : ''}
             ${gns.length ? '' : '<p class="vide">Pas encore de GN sur ForgeRôle.</p>'}
           </section>` : ''}
-          ${(c.evenements || []).length || !asso ? `
+          ${presences.length ? `
+          <section class="bloc" id="sur-les-gn">
+            <h2>${asso ? 'Aussi présents sur' : 'Sur les GN'}</h2>
+            ${presAVenir.length ? `<ul class="liste-evenements">${presAVenir.map(gnHtml).join('')}</ul>` : ''}
+            ${presPasses.length ? `<details${presAVenir.length ? '' : ' open'}><summary>GN passés (${presPasses.length})</summary><ul class="liste-evenements">${presPasses.slice(0, 20).map(gnHtml).join('')}</ul></details>` : ''}
+          </section>` : ''}
+          ${(c.evenements || []).length || (!asso && !presences.length) ? `
           <section class="bloc" id="evenements">
             <h2>${asso ? 'Autres rendez-vous' : 'Où nous retrouver'}</h2>
             ${evAVenir.length ? `<ul class="liste-evenements">${evAVenir.map(evenementHtml).join('')}</ul>` : '<p class="vide">Pas d\'événement annoncé pour l\'instant.</p>'}
@@ -125,11 +135,14 @@ try {
   if (!v) {
     zone.innerHTML = '<main class="page"><h1>Vitrine introuvable</h1><p>Cette page n\'existe pas ou n\'est plus en ligne.</p><p><a class="bouton" href="partenaires.html">Voir les partenaires</a></p></main>';
   } else {
-    const gns = v.genre === 'association' ? await api.gnsAssociation(v.id).catch(() => []) : [];
+    const [gns, presences] = await Promise.all([
+      v.genre === 'association' ? api.gnsAssociation(v.id).catch(() => []) : [],
+      api.gnsDuPartenaire(v.id).catch(() => []),
+    ]);
     let brouillon = null;
     if (apercu && session) brouillon = await api.getBrouillonVitrine(v.id).catch(() => null);
-    if (brouillon) dessiner({ ...v, ...brouillon.donnees }, { gns, brouillon });
-    else dessiner(v, { gns });
+    if (brouillon) dessiner({ ...v, ...brouillon.donnees }, { gns, brouillon, presences });
+    else dessiner(v, { gns, presences });
     // aperçu demandé sans brouillon : on prévient que c'est la version en ligne
     if (apercu && !brouillon && session) toast('Pas de brouillon en cours : voici la version en ligne.');
   }

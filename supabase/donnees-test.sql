@@ -395,3 +395,30 @@ begin
   end if;
 end;
 $$;
+
+-- 11. Partenaires présents : module activé dans Les Ombres de Valmont, ajouté une seule fois :
+--     l'Atelier Fer & Cuir (géré par Jules) est accepté, Les Fils de Brume attendent la réponse de l'orga,
+--     La Taverne du Rôliste est invitée par l'orga.
+do $$
+declare
+  v uuid := (select id from public.gns where slug = 'ombres-de-valmont');
+  atelier uuid := (select id from public.partenaires where slug = 'atelier-fer-cuir');
+  fils uuid := (select id from public.partenaires where slug = 'les-fils-de-brume');
+  taverne uuid := (select id from public.partenaires where slug = 'la-taverne-du-roliste');
+begin
+  if v is null or atelier is null or exists (select 1 from public.gn_partenaires where gn_id = v) then
+    return;
+  end if;
+  update public.gns set modules = coalesce(modules, '{}'::jsonb) || '{"partenaires": true}'::jsonb where id = v;
+  insert into public.gn_partenaires (gn_id, partenaire_id, statut, presence, message, decide_le, discord_le) values
+    (v, atelier, 'accepte', 'Stand de cuir et de forge sur le camp, réparations pendant le jeu', null, now(), now());
+  if fils is not null then
+    insert into public.gn_partenaires (gn_id, partenaire_id, statut, presence, message, discord_le) values
+      (v, fils, 'demande', 'Location de costumes pour les PNJ', 'Bonjour ! Nous pouvons habiller vos PNJ et faire des retouches sur place.', now());
+  end if;
+  if taverne is not null then
+    insert into public.gn_partenaires (gn_id, partenaire_id, statut, presence, message, discord_le) values
+      (v, taverne, 'invite', 'Boutique : latex, maquillage, accessoires', 'On aimerait vous avoir sur le camp le samedi.', now());
+  end if;
+end;
+$$;

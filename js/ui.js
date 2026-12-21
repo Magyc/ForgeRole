@@ -475,6 +475,7 @@ export const MODULES = [
   ['retours', 'Retours après le jeu', 'Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).', false],
   ['envois', 'Documents à envoyer', 'Les orgas demandent des documents (autorisation parentale, certificat, photo…) ; chaque inscrit dépose le sien depuis son espace, l\'orga le valide ou le refuse avec un motif. Effacés 3 mois après le jeu.', false],
   ['dotations', 'Dotations de matériel', 'Le matériel remis à chacun : pour tous, par archétype, par compétence, par groupe ou faction, ou spécial. Chaque joueur le voit sur sa fiche ; les orgas ont la liste à préparer et la liste par personne, imprimables.', false],
+  ['partenaires', 'Partenaires présents', 'Artisans, costumiers, boutiques… présents sur le GN (stand, réparations, location). Ils le demandent depuis leur vitrine ou vous les invitez ; une fois acceptés, ils apparaissent sur la page du GN et le GN sur leur vitrine.', false],
   ['souvenir', 'Page souvenir', 'Une fois le GN terminé, page publique avec texte, photos et citations de joueurs.', false],
   ['discord', 'Bot Discord', 'Le bot ForgeRôle sur le Discord du GN : rôles Joueur, PNJ, Orga (et par groupe) donnés automatiquement, annonces relayées, rappels des tâches, commandes /gn, /mes-taches, /mon-perso. Se règle dans Infos du GN.', false],
 ];

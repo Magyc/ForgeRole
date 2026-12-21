@@ -302,6 +302,7 @@ const STRUCTURE: Categorie[] = [
     { cle: 'presentations', nom: 'présentations', type: 0, sujet: 'Présentez-vous : vos GN, vos persos, vos envies.' },
     { cle: 'calendrier', nom: 'calendrier-des-gn', type: 0, lecture: true, sujet: 'Les GN publiés sur ForgeRôle, annoncés automatiquement.' },
     { cle: 'partenaires', nom: 'partenaires-et-assos', type: 0, sujet: 'Artisans, costumiers, lieux, boutiques et associations du GN.' },
+    { cle: 'evenements_partenaires', nom: 'événements-partenaires', type: 0, lecture: true, sujet: 'Où retrouver les artisans, costumiers et boutiques partenaires : leurs événements et leurs présences sur les GN, publiés par le bot.' },
   ] },
   { cle: 'aide', nom: 'Aide', salons: [
     { cle: 'aide', nom: 'aide', type: 15, sujet: 'Entraide entre utilisateurs de ForgeRôle (un sujet par question). Pour une demande à l\'équipe (compte, bug, ouverture d\'un GN) : formulaire de contact du site.', tags: ['Joueur', 'Orga', 'Bug', 'Résolu'] },
@@ -621,6 +622,7 @@ async function traiter(t: any, finAvant: number) {
         fiche: { title: '📝 Fiche à valider', description: nom || 'Personnage sans nom', url: `${lien}#joueurs` },
         document: { title: '📎 Document reçu', description: nom || 'Document', url: `${lien}#documents-recus` },
         question: { title: '❓ Nouvelle question d\'un joueur', description: nom || 'Sans sujet', url: `${lien}#questions-orga` },
+        partenaire: { title: '🤝 Partenaire du GN', description: nom || 'Nouvelle demande de partenaire', url: `${lien}#partenaires-gn` },
         depart: { title: '🚪 Désinscription', description: `${nom || 'Un participant'} a quitté le GN.${Number(t.donnees.attente) > 0 ? `\nUne place se libère : ${t.donnees.attente} personne(s) en liste d'attente.` : ''}`, url: `${lien}#${Number(t.donnees.attente) > 0 ? 'attente' : 'joueurs'}` },
       };
       const e = m[t.donnees.sujet];
@@ -650,6 +652,40 @@ async function traiter(t: any, finAvant: number) {
         title: `${p.genre === 'association' ? '🤝 Nouvelle association' : '✨ Nouveau partenaire'} : ${court(p.nom, 200)}`,
         url: `${site}/vitrine.html?v=${encodeURIComponent(p.slug)}`, color: couleur(p.accent),
         description: [p.accroche, [cats[p.categorie], p.ville].filter(Boolean).join(' · ')].filter(Boolean).join('\n') || 'Découvrez sa vitrine sur ForgeRôle.',
+      }] });
+      return;
+    }
+    // lot « Partenaires présents » : présence acceptée sur un GN, et nouveaux événements des vitrines
+    case 'presence_partenaire': {
+      if (!bot.salons?.evenements_partenaires) return;
+      const [{ data: p }, { data: g }, { data: l }] = await Promise.all([
+        sb.from('partenaires').select('nom, slug, genre, categorie, accent, actif').eq('id', t.donnees.partenaire).maybeSingle(),
+        sb.from('gns').select('slug, nom, date_debut, date_fin, lieu, statut, desactive_le').eq('id', t.gn_id).maybeSingle(),
+        sb.from('gn_partenaires').select('statut, presence').eq('gn_id', t.gn_id).eq('partenaire_id', t.donnees.partenaire).maybeSingle(),
+      ]);
+      if (!p?.actif || !p.slug || !g || g.statut !== 'publie' || g.desactive_le || l?.statut !== 'accepte') return;
+      const quand = g.date_debut ? (g.date_fin && g.date_fin !== g.date_debut ? `du ${dateFr(g.date_debut)} au ${dateFr(g.date_fin)}` : `le ${dateFr(g.date_debut)}`) : '';
+      await poster(bot.salons.evenements_partenaires, { embeds: [{
+        title: `⚒️ ${court(p.nom, 120)} sera présent sur ${court(g.nom, 120)}`,
+        url: `${site}/gn.html?g=${encodeURIComponent(g.slug)}`, color: couleur(p.accent),
+        description: [l.presence ? court(l.presence, 200) : null, [quand, g.lieu].filter(Boolean).join(' · ') || null,
+          `[Voir la vitrine de ${court(p.nom, 100)}](${site}/vitrine.html?v=${encodeURIComponent(p.slug)})`].filter(Boolean).join('\n'),
+      }] });
+      return;
+    }
+    case 'evenement_partenaire': {
+      if (!bot.salons?.evenements_partenaires) return;
+      const { data: p } = await sb.from('partenaires').select('nom, slug, accent, actif').eq('id', t.donnees.partenaire).maybeSingle();
+      const e = t.donnees.evenement || {};
+      if (!p?.actif || !p.slug || !e.titre || !e.date_debut) return;
+      const types: Record<string, string> = { festival: 'Festival', gn: 'GN', salon: 'Salon', fete: 'Fête', marche: 'Marché', autre: '' };
+      const quand = e.date_fin && e.date_fin !== e.date_debut ? `Du ${dateFr(e.date_debut)} au ${dateFr(e.date_fin)}` : `Le ${dateFr(e.date_debut)}`;
+      const vitrine = `${site}/vitrine.html?v=${encodeURIComponent(p.slug)}`;
+      await poster(bot.salons.evenements_partenaires, { embeds: [{
+        title: `📍 ${court(p.nom, 100)} : ${court(e.titre, 140)}`,
+        url: /^https:\/\//.test(e.url || '') ? e.url : `${vitrine}#evenements`, color: couleur(p.accent),
+        description: [[types[e.type], `**${quand}**`, e.lieu ? court(e.lieu, 120) : null].filter(Boolean).join(' · '),
+          e.description ? court(e.description, 300) : null, `[Voir la vitrine](${vitrine})`].filter(Boolean).join('\n'),
       }] });
       return;
     }

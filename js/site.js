@@ -1,11 +1,11 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=86';
+import { getApi } from './api.js?v=87';
 import {
   esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
-  charteHtml, fmtDateCourte,
-} from './ui.js?v=86';
-import { faqHtml, estJeton } from './inscriptions.js?v=86';
+  charteHtml, fmtDateCourte, CATEGORIES_PARTENAIRE,
+} from './ui.js?v=87';
+import { faqHtml, estJeton } from './inscriptions.js?v=87';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -206,6 +206,23 @@ try {
           ${boutonsFichierHtml(i, d.nom)}
         </li>`).join('');
       brancherBoutonsFichier(ul, docs, api.documentUrl);
+    }
+  }
+
+  // Partenaires présents (module) : acceptés par l'orga ET par le partenaire, avec un lien vers leur vitrine
+  if (ev.id && mods.partenaires) {
+    const presents = await api.partenairesDuGn(ev.id).catch(() => []);
+    if (presents.length) {
+      document.getElementById('partenaires-presents').hidden = false;
+      document.getElementById('liste-partenaires-presents').innerHTML = presents.map((p) => `
+        <article class="encart-partenaire">
+          ${p.logo_url ? `<img src="${esc(p.logo_url)}" alt="" loading="lazy">` : `<span class="encart-initiale" aria-hidden="true">${esc(p.nom.slice(0, 1))}</span>`}
+          <div>
+            <strong><a href="${esc(lienVitrine(p))}">${esc(p.nom)}</a></strong>
+            <small>${esc(p.genre === 'association' ? 'Association' : CATEGORIES_PARTENAIRE[p.categorie] || 'Partenaire')}${p.ville ? ` · ${esc(p.ville)}` : ''}</small>
+            ${p.presence ? `<p>${esc(p.presence)}</p>` : p.accroche ? `<p>${esc(p.accroche)}</p>` : ''}
+          </div>
+        </article>`).join('');
     }
   }
 

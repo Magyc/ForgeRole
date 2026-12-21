@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=86';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=86';
+import { erreurMotDePasse } from './motdepasse.js?v=87';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=87';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -829,6 +829,35 @@ export async function create(url, key, { r2 = '' } = {}) {
     // GN de l'association, y compris les brouillons (pour ses gérants)
     async gnsDeMonAsso(a) {
       return check(await sb.from('gns').select('id, slug, nom, statut, date_debut, desactive_le').eq('association_id', a).order('date_debut', { ascending: false, nullsFirst: true }));
+    },
+    // ----- Partenaires présents sur un GN (module « partenaires ») -----
+    // page publique du GN : partenaires acceptés (sans le mot privé)
+    async partenairesDuGn(g) {
+      return check(await sb.rpc('partenaires_du_gn', { g })).map((p) => ({ ...p, logo_url: urlPublique(p.logo_chemin) }));
+    },
+    // vitrine publique : GN où le partenaire est présent
+    async gnsDuPartenaire(v) {
+      return check(await sb.rpc('gns_du_partenaire', { v }));
+    },
+    // liens d'un GN (orgas) ou d'une vitrine (gérants), avec demandes, invitations et refus
+    async presencesGn(g) {
+      return check(await sb.from('gn_partenaires').select('*').eq('gn_id', g).order('updated_at', { ascending: false }));
+    },
+    async presencesVitrine(v) {
+      return check(await sb.from('gn_partenaires').select('*, gns(id, slug, nom, date_debut, date_fin, lieu, statut)').eq('partenaire_id', v).order('updated_at', { ascending: false }))
+        .map(({ gns, ...l }) => ({ ...l, gn: gns }));
+    },
+    async demanderPresence(g, v, presence, message) {
+      return check(await sb.rpc('demander_presence', { g, v, presence: presence || null, message: message || null }));
+    },
+    async inviterPartenaire(g, v, presence, message) {
+      return check(await sb.rpc('inviter_partenaire', { g, v, presence: presence || null, message: message || null }));
+    },
+    async refuserPresence(g, v, motif) {
+      check(await sb.rpc('refuser_presence', { g, v, motif: motif || null }));
+    },
+    async retirerPresence(g, v) {
+      check(await sb.rpc('retirer_presence', { g, v }));
     },
     async creerGnAsso(asso, nom, slug) {
       return check(await sb.rpc('creer_gn_asso', { asso, nom, slug }));

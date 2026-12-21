@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=86';
+import { erreurMotDePasse } from './motdepasse.js?v=87';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -356,6 +356,7 @@ function donneesDeDepart() {
   db.profiles.forEach((p, i) => { if (i % 3 === 0) p.lettres_forge = true; });
   lotJ(db);
   lotL(db);
+  lotPartenairesGn(db);
   return db;
 }
 
@@ -637,6 +638,21 @@ function lotL(db) {
   }
 }
 
+// Partenaires présents sur un GN : l'Atelier tient un stand aux Brumes d'Arvel, les Fils de Brume attendent la réponse de l'orga
+function lotPartenairesGn(db) {
+  db.lotpp = true;
+  db.gn_partenaires ||= [];
+  const brumes = (db.gns || []).find((g) => g.id === BRUMES);
+  const atelier = (db.partenaires || []).find((p) => p.nom === 'Atelier Fer & Cuir');
+  const fils = (db.partenaires || []).find((p) => p.nom === 'Les Fils de Brume');
+  if (!brumes || !atelier || !fils) return;
+  brumes.modules = { ...(brumes.modules || {}), partenaires: true };
+  db.gn_partenaires.push(
+    { gn_id: BRUMES, partenaire_id: atelier.id, statut: 'accepte', presence: 'Stand de forge et de cuir sur le camp, réparations pendant le jeu', message: null, demande_par: 'demo-alice', decide_par: 'demo-mj', decide_le: maintenant(), created_at: maintenant(), updated_at: maintenant() },
+    { gn_id: BRUMES, partenaire_id: fils.id, statut: 'demande', presence: 'Location de costumes pour les PNJ', message: 'Bonjour ! Nous pouvons habiller vos PNJ et faire des retouches sur place.', demande_par: null, created_at: maintenant(), updated_at: maintenant() },
+  );
+}
+
 function lireDb() {
   try {
     const brut = localStorage.getItem(CLE_DB);
@@ -656,6 +672,10 @@ function lireDb() {
       // démo commencée avant les vitrines (lot L)
       if (!db.lotl) {
         lotL(db);
+        localStorage.setItem(CLE_DB, JSON.stringify(db));
+      }
+      if (!db.lotpp) {
+        lotPartenairesGn(db);
         localStorage.setItem(CLE_DB, JSON.stringify(db));
       }
       return db;
@@ -801,6 +821,39 @@ export function create() {
   };
   // super admin, indépendamment du GN ouvert
   const gereVitrine = (db, v) => !!(db.vitrine_gerants || []).some((x) => x.vitrine_id === v && x.user_id === moiBrut()?.id);
+  const estOrgaPlus = (db, g) => { const p = moiBrut(); return !!p && ['mjplus', 'admin'].includes(roleDe(db, p, g)); };
+  // demande d'un partenaire (de = 'partenaire') ou invitation d'un ORGA+ (de = 'orga'), comme demander_presence / inviter_partenaire
+  const lienPartenaire = (g, v, presence, message, de) => {
+    const db = lireDb();
+    const gn = db.gns.find((x) => x.id === g);
+    const p = (db.partenaires || []).find((x) => x.id === v);
+    if (de === 'partenaire' && !gereVitrine(db, v)) throw new Error('Vous ne gérez pas cette vitrine');
+    if (de === 'orga' && !estOrgaPlus(db, g)) throw new Error('Réservé aux ORGA+ du GN');
+    if (!p?.actif || !p.slug) throw new Error('Partenaire introuvable ou masqué de l\'annuaire');
+    const auj = new Date().toISOString().slice(0, 10);
+    if (!gn || gn.statut !== 'publie' || gn.desactive_le || !gn.modules?.partenaires || (gn.date_fin || gn.date_debut || auj) < auj) {
+      throw new Error(de === 'orga' ? 'Activez le module « Partenaires présents » d\'un GN publié et pas encore passé' : 'Ce GN n\'accueille pas de partenaires sur ForgeRôle (ou il est passé)');
+    }
+    if (gn.association_id === v) throw new Error('Cette association organise déjà le GN');
+    presence = (presence || '').trim().slice(0, 200) || null;
+    message = (message || '').trim().slice(0, 1000) || null;
+    db.gn_partenaires ||= [];
+    let l = db.gn_partenaires.find((x) => x.gn_id === g && x.partenaire_id === v);
+    const attendu = de === 'orga' ? 'demande' : 'invite';
+    if (!l || (de === 'orga' && l.statut === 'refuse')) {
+      if (l) db.gn_partenaires = db.gn_partenaires.filter((x) => x !== l);
+      l = { gn_id: g, partenaire_id: v, statut: de === 'orga' ? 'invite' : 'demande', presence, message, demande_par: moiBrut().id, created_at: maintenant(), updated_at: maintenant() };
+      db.gn_partenaires.push(l);
+    } else if (l.statut === 'refuse') {
+      throw new Error('L\'équipe orga a refusé votre présence sur ce GN');
+    } else if (l.statut === attendu) {
+      Object.assign(l, { statut: 'accepte', presence: presence || l.presence, decide_par: moiBrut().id, decide_le: maintenant(), updated_at: maintenant() });
+    } else {
+      Object.assign(l, { presence: presence || l.presence, message: message || l.message, updated_at: maintenant() });
+    }
+    ecrireDb(db);
+    return l.statut;
+  };
   const avecImagesVitrine = (v) => (v ? { ...v, logo_chemin: v.logo_chemin || v.logo_url || null, logo_url: v.logo_chemin || v.logo_url || null, banniere_url: v.banniere_chemin || null, photos_urls: (v.contenu?.photos || []).map((c) => ({ chemin: c, url: c })) } : v);
   const exigerSuperAdmin = () => {
     if (!moiBrut()?.super_admin) throw new Error('Réservé à l’admin ForgeRôle.');
@@ -2151,6 +2204,56 @@ export function create() {
       const db = lireDb();
       if (!gereVitrine(db, a) && !moiBrut()?.super_admin) return [];
       return copie((db.gns || []).filter((g) => g.association_id === a));
+    },
+    // ----- Partenaires présents sur un GN (module « partenaires ») -----
+    async partenairesDuGn(g) {
+      const db = lireDb();
+      const gn = db.gns.find((x) => x.id === g);
+      if (!gn || !gnVisible(db, gn) || !gn.modules?.partenaires) return [];
+      return (db.gn_partenaires || []).filter((l) => l.gn_id === g && l.statut === 'accepte')
+        .map((l) => ({ l, p: db.partenaires.find((x) => x.id === l.partenaire_id) })).filter(({ p }) => p?.actif && p.slug)
+        .map(({ l, p }) => ({ ...avecImagesVitrine(copie(p)), presence: l.presence })).sort((a, b) => a.nom.localeCompare(b.nom));
+    },
+    async gnsDuPartenaire(v) {
+      const db = lireDb();
+      return (db.gn_partenaires || []).filter((l) => l.partenaire_id === v && l.statut === 'accepte')
+        .map((l) => ({ l, g: db.gns.find((x) => x.id === l.gn_id) }))
+        .filter(({ g }) => g && ['publie', 'archive'].includes(g.statut) && !g.desactive_le && g.modules?.partenaires)
+        .map(({ l, g }) => ({ ...copie(g), presence: l.presence })).sort((a, b) => (b.date_debut || '').localeCompare(a.date_debut || ''));
+    },
+    async presencesGn(g) {
+      const db = lireDb();
+      const p = moiBrut();
+      if (!p || !['mj', 'mjplus', 'admin'].includes(roleDe(db, p, g))) return [];
+      return copie((db.gn_partenaires || []).filter((l) => l.gn_id === g));
+    },
+    async presencesVitrine(v) {
+      const db = lireDb();
+      if (!gereVitrine(db, v) && !moiBrut()?.super_admin) return [];
+      return (db.gn_partenaires || []).filter((l) => l.partenaire_id === v).map((l) => ({ ...copie(l), gn: copie(db.gns.find((g) => g.id === l.gn_id)) }));
+    },
+    async demanderPresence(g, v, presence, message) {
+      return lienPartenaire(g, v, presence, message, 'partenaire');
+    },
+    async inviterPartenaire(g, v, presence, message) {
+      return lienPartenaire(g, v, presence, message, 'orga');
+    },
+    async refuserPresence(g, v, motif) {
+      const db = lireDb();
+      const l = (db.gn_partenaires || []).find((x) => x.gn_id === g && x.partenaire_id === v);
+      if (!l) throw new Error('Demande introuvable');
+      if (l.statut === 'demande' && estOrgaPlus(db, g)) Object.assign(l, { statut: 'refuse', motif_refus: motif || null, decide_par: moiBrut().id, decide_le: maintenant(), updated_at: maintenant() });
+      else if (l.statut === 'invite' && gereVitrine(db, v)) db.gn_partenaires = db.gn_partenaires.filter((x) => x !== l);
+      else throw new Error('Vous ne pouvez pas refuser cette demande');
+      ecrireDb(db);
+    },
+    async retirerPresence(g, v) {
+      const db = lireDb();
+      const l = (db.gn_partenaires || []).find((x) => x.gn_id === g && x.partenaire_id === v);
+      if (!l) return;
+      if (!estOrgaPlus(db, g) && !(gereVitrine(db, v) && l.statut !== 'refuse')) throw new Error('Vous ne pouvez pas retirer cette présence');
+      db.gn_partenaires = db.gn_partenaires.filter((x) => x !== l);
+      ecrireDb(db);
     },
     async creerGnAsso(asso, nom, slug) {
       const db = lireDb();

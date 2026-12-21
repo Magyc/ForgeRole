@@ -16,7 +16,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=86">
+  <link rel="stylesheet" href="css/style.css?v=87">
 </head>
 <body class="forge">
   <header class="entete">
@@ -158,7 +158,7 @@
       <ol class="aide-etapes">
         <li><strong>Préparez le serveur.</strong> Activez la « communauté » dans les paramètres du serveur Discord (pour les forums et le salon d'annonces).</li>
         <li><strong>Connectez-le.</strong> <em>Réglages du site → Serveur Discord de ForgeRôle → Connecter le serveur ForgeRôle</em> (double authentification obligatoire). Laissez le droit « Administrateur » coché : le bot crée les catégories Accueil, Communauté, Aide, Espace orgas et Équipe ForgeRôle, leurs salons et forums, et les rôles Admin ForgeRôle, Modération, Orga, Association, Partenaire et Joueur.</li>
-        <li><strong>Ce qu'il fait ensuite.</strong> Il donne les rôles selon le site (Orga à qui est ORGA d'un GN, Joueur à qui est inscrit, Partenaire et Association aux gérants de vitrine, Admin ForgeRôle à l'admin), annonce chaque GN publié dans #calendrier-des-gn (et le crée dans l'onglet Événements du serveur), chaque nouveau partenaire ou nouvelle association en ligne dans #partenaires-et-assos, et chaque nouvelle demande (contact, « Mes demandes », suggestion) dans #alertes, avec seulement le motif et le sujet.</li>
+        <li><strong>Ce qu'il fait ensuite.</strong> Il donne les rôles selon le site (Orga à qui est ORGA d'un GN, Joueur à qui est inscrit, Partenaire et Association aux gérants de vitrine, Admin ForgeRôle à l'admin), annonce chaque GN publié dans #calendrier-des-gn (et le crée dans l'onglet Événements du serveur), chaque nouveau partenaire ou nouvelle association en ligne dans #partenaires-et-assos, les nouveaux événements des vitrines (une fois validés) et les partenaires acceptés sur un GN publié dans #événements-partenaires, et chaque nouvelle demande (contact, « Mes demandes », suggestion) dans #alertes, avec seulement le motif et le sujet.</li>
         <li><strong>Forums #aide et #suggestions</strong> : de l'entraide entre utilisateurs, sans lien avec le site. Un message épinglé rappelle que les demandes à l'équipe passent par le formulaire de contact et les suggestions par le bouton « Suggérer une amélioration ».</li>
         <li><strong>Annoncer une nouveauté.</strong> <em>Lettre d'infos → Où publier</em> : par e-mail, par e-mail et dans #annonces, ou dans #annonces seulement. Les serveurs des GN qui suivent #annonces reçoivent aussi l'annonce.</li>
         <li><strong>Un salon supprimé par erreur ?</strong> « Recréer les salons et rôles manquants » le remet, sans toucher au reste.</li>
@@ -356,6 +356,10 @@
           <h4>Contenu du jeu → Modèles de fiches</h4>
           <p>Les champs de la <strong>fiche de perso</strong> de votre GN (texte court, texte long, nombre, liste de choix ; obligatoires ou non), de la <strong>fiche PNJ</strong> (module PNJ) et du <strong>questionnaire de retour</strong> (module Retours). Une question décochée disparaît des pages des inscrits, mais les réponses déjà données sont gardées.</p>
         </article>
+        <article class="aide-page" id="p-partenaires-gn">
+          <h4>Pratique → Partenaires présents</h4>
+          <p>Avec le module « Partenaires présents » : les artisans, costumiers et boutiques de l'<a href="partenaires.html">annuaire ForgeRôle</a> qui seront sur votre GN (stand, réparations, location de costumes…). Un partenaire le demande depuis sa vitrine, ou vous l'invitez (il est prévenu par e-mail et accepte depuis « Ma vitrine »). Vous acceptez ou refusez chaque demande, avec un motif si vous voulez ; vous pouvez retirer un partenaire à tout moment. Une fois accepté, il apparaît dans le bloc <strong>Présents sur le GN</strong> de la page publique, avec ce qu'il y fera, et votre GN s'affiche sur sa vitrine. Le GN doit être publié et pas encore passé. Si le Discord de ForgeRôle est connecté, sa présence est annoncée dans #événements-partenaires.</p>
+        </article>
         <article class="aide-page" id="p-paiements">
           <h4>Pratique → Paiements</h4>
           <p>Qui a payé quoi : à la main, ou en important l'export de la billetterie (l'e-mail doit être celui du compte ForgeRôle, ou les mêmes prénom et nom). Le montant attendu par défaut est le tarif du GN. Chaque joueur voit son statut. Accessible aussi aux ORGA chargés des paiements.</p>
@@ -408,6 +412,11 @@
           <h4>Ma vitrine</h4>
           <p>Modifiez votre page : nom, catégorie, ville, site web, accroche, description, logo, bannière, couleur, et des blocs de contenu libres. Les partenaires ont une section <strong>Événements</strong> (salons, marchés, ateliers…). Enregistrez en brouillon, voyez l'aperçu, puis <strong>soumettez</strong> : rien n'est publié avant la validation de l'admin ForgeRôle. Vous êtes prévenu par e-mail de sa décision ; en cas de refus, vous lisez son motif, corrigez et soumettez à nouveau.</p>
         </article>
+        <article class="aide-page" id="p-presences-gn">
+          <h4>Présence sur les GN</h4>
+          <p>Vous tenez un stand, faites des réparations ou louez des costumes sur un GN ? Dans « Ma vitrine », section <strong>Présence sur les GN</strong>, choisissez le GN, dites en une phrase ce que vous y ferez, et envoyez la demande (avec un mot privé pour l'équipe orga si vous voulez). Seuls les GN dont l'orga a activé cette possibilité sont proposés. L'équipe orga peut aussi vous inviter : vous acceptez ou déclinez au même endroit. Une fois acceptée, votre présence s'affiche sur la page du GN et le GN sur votre vitrine (« Sur les GN »), sans passer par la validation de l'admin ForgeRôle. Vous pouvez modifier le texte ou retirer votre présence à tout moment ; l'orga est prévenu. Votre vitrine doit être en ligne.</p>
+          <p>Les nouveaux événements de votre section « Événements » sont aussi annoncés dans le salon #événements-partenaires du Discord de ForgeRôle, une fois votre vitrine validée.</p>
+        </article>
         <article class="aide-page" id="p-vitrine-asso">
           <h4>Pour une association</h4>
           <p>La page de l'association affiche ses GN passés et à venir. Si l'admin ForgeRôle vous en donne le droit, vous créez vous-même les GN de l'association depuis votre vitrine et les publiez quand ils sont prêts (brouillon ou publié). Vous en êtes alors ORGA+ responsable.</p>
@@ -442,6 +451,7 @@
             <tr><td>Retours après le jeu</td><td>Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).</td><td>Désactivé</td></tr>
             <tr><td>Documents à envoyer</td><td>Autorisation parentale, certificat, photo… déposés par chaque inscrit, validés ou refusés par l'orga.</td><td>Désactivé</td></tr>
             <tr><td>Dotations de matériel</td><td>Le matériel remis à chacun : pour tous, par archétype, par compétence, par groupe ou faction, ou spécial.</td><td>Désactivé</td></tr>
+            <tr><td>Partenaires présents</td><td>Artisans, costumiers, boutiques… présents sur le GN (stand, réparations, location) : ils le demandent depuis leur vitrine ou l'orga les invite ; une fois acceptés, ils apparaissent sur la page du GN et le GN sur leur vitrine.</td><td>Désactivé</td></tr>
             <tr><td>Page souvenir</td><td>Après le GN : texte, photos, citations et liens vers des albums.</td><td>Désactivé</td></tr>
             <tr><td>Bot Discord</td><td>Le bot ForgeRôle sur le Discord du GN : rôles Joueur, PNJ, Orga (et par groupe) donnés automatiquement, annonces relayées, rappels de tâches, commandes <code>/gn</code>, <code>/places</code>, <code>/mes-taches</code>, <code>/mon-perso</code>, <code>/roles</code>.</td><td>Désactivé</td></tr>
           </tbody>
@@ -550,6 +560,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=86"></script>
+  <script type="module" src="js/aide.js?v=87"></script>
 </body>
 </html>
