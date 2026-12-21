@@ -28,11 +28,11 @@ jobs:
         id: reveil
         run: |
           # la base de test se met aussi en pause après une semaine sans activité : on la réveille aussi
-          ut=$(grep -oP "URL_TEST = '\K[^']*" js/config.js || true)
-          ct=$(grep -oP "CLE_TEST = '\K[^']*" js/config.js || true)
+          ut=$(grep -oP "^const URL_TEST = '\K[^']*" js/config.js || true)
+          ct=$(grep -oP "^const CLE_TEST = '\K[^']*" js/config.js || true)
           if [ -n "$ut" ]; then curl -sS "$ut/rest/v1/gns?select=id&limit=1" -H "apikey: $ct" -o /dev/null || true; fi
-          url=$(grep -oP "URL_PROD = '\K[^']*" js/config.js || true)
-          cle=$(grep -oP "CLE_PROD = '\K[^']*" js/config.js || true)
+          url=$(grep -oP "^const URL_PROD = '\K[^']*" js/config.js || true)
+          cle=$(grep -oP "^const CLE_PROD = '\K[^']*" js/config.js || true)
           if [ -z "$url" ]; then echo "::notice::Mode démo : rien à faire."; echo "actif=non" >> "$GITHUB_OUTPUT"; exit 0; fi
           code=$(curl -sS "$url/rest/v1/gns?select=id&limit=1" -H "apikey: $cle" -o reponse.txt -w '%{http_code}')
           if [ "$code" != 200 ]; then echo "::error::Supabase répond $code : $(head -c 300 reponse.txt)"; exit 1; fi

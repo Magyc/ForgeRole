@@ -29,7 +29,7 @@ jobs:
             done
             echo "::error::$1 répond $code"; pannes="$pannes\n- $1 : réponse $code ($2)"
           }
-          url=$(grep -oP "URL_PROD = '\K[^']*" js/config.js); cle=$(grep -oP "CLE_PROD = '\K[^']*" js/config.js)
+          url=$(grep -oP "^const URL_PROD = '\K[^']*" js/config.js); cle=$(grep -oP "^const CLE_PROD = '\K[^']*" js/config.js)
           essai "Site forgerole.fr" "https://forgerole.fr/"
           essai "Espace des joueurs" "https://forgerole.fr/espace.html"
           essai "Base de données (prod)" "$url/rest/v1/gns?select=id&limit=1" "apikey: $cle"
