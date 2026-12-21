@@ -76,6 +76,103 @@ const dateFr = (d: string | null) =>
 const couleur = (hex: string | null) => (hex && /^#[0-9a-f]{6}$/i.test(hex) ? parseInt(hex.slice(1), 16) : OR);
 
 // ---------------------------------------------------------------------
+//  Markdown du site → Discord
+//  Le site utilise déjà la syntaxe de Discord (gras, italique, __souligné__, barré, spoiler, code,
+//  listes, citations, liens). On retire seulement ce que Discord n'affiche pas bien dans un embed
+//  (titres → lignes en gras, images, tableaux, HTML) et on coupe proprement, sans casser une mise en forme.
+// ---------------------------------------------------------------------
+function mdDiscord(texte: string | null | undefined, max: number): string {
+  if (!texte) return '';
+  let t = String(texte).replace(/\r\n?/g, '\n')
+    .replace(/<[^>]+>/g, '')                                   // pas de HTML
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')                      // pas d'images
+    .replace(/\[([^\]]+)\]\((?!https?:\/\/)[^)]*\)/g, '$1')    // liens non web : le texte seul
+    .replace(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/gm, '**$1**')     // titres → gras
+    .replace(/^[ \t]*\|[ \t]*:?-{3,}[-:| \t]*\n?/gm, '')                     // séparateurs de tableau
+    .replace(/^[ \t]*\|(.+)\|[ \t]*$/gm, (_m, l: string) => l.split('|').map((c) => c.trim()).filter(Boolean).join(' · '))
+    .replace(/^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$/gm, '')               // lignes horizontales
+    .replace(/\n{3,}/g, '\n\n').trim();
+  if (t.length <= max) return t;
+  // coupe à la fin d'un paragraphe, sinon d'une ligne, sinon d'un mot
+  let c = t.slice(0, max - 1);
+  const fin = Math.max(c.lastIndexOf('\n\n'), c.lastIndexOf('\n') > max * 0.6 ? c.lastIndexOf('\n') : -1);
+  if (fin > max * 0.5) c = c.slice(0, fin);
+  else if (c.lastIndexOf(' ') > max * 0.6) c = c.slice(0, c.lastIndexOf(' '));
+  c = c.replace(/\[[^\]]*$/, '').trimEnd();                    // lien coupé en deux
+  // referme les mises en forme restées ouvertes
+  for (const m of ['**', '__', '~~', '||']) if ((c.split(m).length - 1) % 2) c += m;
+  if ((c.split('`').length - 1) % 2) c += '`';
+  return `${c}…`;
+}
+
+// Adresse publique d'un fichier (bucket R2 « forge-public » ; la version de test range les siens sous test/)
+const FICHIERS = 'https://fichiers.forgerole.fr';
+const prefixeR2 = (Deno.env.get('R2_PREFIXE') ?? '').replace(/^\/+/, '');
+const urlFichier = (chemin: string | null | undefined) =>
+  chemin ? `${FICHIERS}/${prefixeR2}${chemin.split('/').map(encodeURIComponent).join('/')}` : undefined;
+
+// Heure de Paris → instant UTC (gère l'heure d'été)
+function heureParis(jour: string, heure: number): Date {
+  const approx = new Date(`${jour}T${String(heure).padStart(2, '0')}:00:00Z`);
+  const vu = new Date(approx.toLocaleString('en-US', { timeZone: 'Europe/Paris' }));
+  const ecart = vu.getTime() - new Date(approx.toLocaleString('en-US', { timeZone: 'UTC' })).getTime();
+  return new Date(approx.getTime() - ecart);
+}
+const horodatage = (d: Date, style = 'R') => `<t:${Math.floor(d.getTime() / 1000)}:${style}>`;
+
+function periodeGn(g: any): string {
+  if (!g.date_debut) return 'Dates à venir';
+  if (!g.date_fin || g.date_fin === g.date_debut) return `Le ${dateFr(g.date_debut)}`;
+  const jours = Math.round((Date.parse(g.date_fin) - Date.parse(g.date_debut)) / 86400000) + 1;
+  return `Du ${dateFr(g.date_debut)} au ${dateFr(g.date_fin)} (${jours} jours)`;
+}
+
+// Colonnes de gns utiles aux annonces
+const CHAMPS_GN = 'id, slug, nom, sous_titre, presentation, date_debut, date_fin, lieu, accent, statut, desactive_le, modules, places_max, places_pnj, prix_joueur, prix_pnj, billetterie_url, inscription_mode, age_min, logo_chemin, banniere_chemin, association_id, discord_evenement_id';
+
+// Fiche d'un GN pour Discord : annonce du calendrier et commande /gn
+async function embedGn(g: any, site: string, options: { titre?: string; extrait?: number } = {}) {
+  const page = `${site}/gn.html?g=${encodeURIComponent(g.slug)}`;
+  const { data: asso } = g.association_id
+    ? await sb.from('partenaires').select('nom, slug, logo_chemin, actif').eq('id', g.association_id).maybeSingle() : { data: null };
+  const quand = g.date_debut
+    ? `${periodeGn(g)}\n${g.date_debut >= new Date().toISOString().slice(0, 10) ? `Début ${horodatage(heureParis(g.date_debut, 10))}` : compteARebours(g)}`
+    : 'Dates à venir';
+  const tarifs = [g.prix_joueur ? `Joueur : **${court(g.prix_joueur, 80)}**` : null,
+    g.prix_pnj && g.places_pnj && g.modules?.pnj !== false ? `PNJ : **${court(g.prix_pnj, 80)}**` : null].filter(Boolean).join('\n');
+  const inscription = [g.inscription_mode === 'invitation' ? '🔑 Sur invitation des orgas' : '✅ Ouverte à tous, validée par les orgas',
+    g.age_min ? `🔞 À partir de ${g.age_min} ans` : null,
+    g.billetterie_url ? `🎟️ [Billetterie](${g.billetterie_url})` : null].filter(Boolean).join('\n');
+  const extrait = mdDiscord(g.presentation, options.extrait ?? 700);
+  const fields = [
+    { name: '📅 Quand', value: quand, inline: true },
+    { name: '📍 Où', value: court(g.lieu || 'Lieu à venir', 200), inline: true },
+    { name: '👥 Places', value: await places(g), inline: true },
+    ...(tarifs ? [{ name: '💶 Tarifs', value: tarifs, inline: true }] : []),
+    { name: '✍️ Inscription', value: inscription, inline: true },
+  ];
+  return {
+    embed: {
+      title: court(options.titre ? `${options.titre}${g.nom}` : g.nom, 256), url: page, color: couleur(g.accent),
+      author: asso?.actif && asso.slug
+        ? { name: `Organisé par ${court(asso.nom, 200)}`, url: `${site}/vitrine.html?v=${encodeURIComponent(asso.slug)}`, icon_url: urlFichier(asso.logo_chemin) }
+        : { name: 'ForgeRôle', url: `${site}/calendrier.html` },
+      description: [g.sous_titre ? `*${court(g.sous_titre, 250)}*` : null, extrait,
+        extrait.endsWith('…') ? `[Lire la suite sur ForgeRôle](${page})` : null].filter(Boolean).join('\n\n') || undefined,
+      fields,
+      thumbnail: g.logo_chemin ? { url: urlFichier(g.logo_chemin) } : undefined,
+      image: g.banniere_chemin ? { url: urlFichier(g.banniere_chemin) } : undefined,
+      footer: { text: 'ForgeRôle · le calendrier des GN' },
+    },
+    // boutons-liens sous le message
+    boutons: [{ type: 1, components: [
+      { type: 2, style: 5, label: g.inscription_mode === 'invitation' ? 'Voir le GN' : 'Voir le GN et s\'inscrire', url: page },
+      ...(g.billetterie_url ? [{ type: 2, style: 5, label: 'Billetterie', url: g.billetterie_url }] : []),
+    ] }],
+  };
+}
+
+// ---------------------------------------------------------------------
 //  Rôles d'un membre sur un serveur
 // ---------------------------------------------------------------------
 // userId vide : retire tous les rôles gérés par le bot (compte délié ou supprimé)
@@ -553,7 +650,7 @@ async function traiter(t: any, finAvant: number) {
         content: mentions.map((r: string) => `<@&${r}>`).join(' ') || undefined,
         allowed_mentions: { roles: mentions, parse: [] },
         embeds: [{
-          title: court(a.titre, 250), description: court(a.contenu, 3900), color: couleur(d.gns.accent),
+          title: court(a.titre, 250), description: mdDiscord(a.contenu, 3900), color: couleur(d.gns.accent),
           url: `${site}/espace.html?gn=${encodeURIComponent(d.gns.slug)}#accueil`,
           footer: { text: `${d.gns.nom} · annonce de l'équipe orga` }, timestamp: a.publie_le,
         }],
@@ -580,14 +677,15 @@ async function traiter(t: any, finAvant: number) {
     }
     case 'calendrier': {
       if (!bot.salons?.calendrier) return;
-      const { data: g } = await sb.from('gns').select('slug, nom, sous_titre, date_debut, date_fin, lieu, accent, statut, desactive_le').eq('id', t.gn_id).maybeSingle();
+      const { data: g } = await sb.from('gns').select(CHAMPS_GN).eq('id', t.gn_id).maybeSingle();
       if (!g || g.statut !== 'publie' || g.desactive_le) return;
-      const quand = g.date_debut ? (g.date_fin && g.date_fin !== g.date_debut ? `Du ${dateFr(g.date_debut)} au ${dateFr(g.date_fin)}` : `Le ${dateFr(g.date_debut)}`) : 'Dates à venir';
+      // l'événement Discord d'abord, pour mettre son lien sous l'annonce
+      const evenement = await evenementsGn(g.id, site, bot);
+      const { embed, boutons } = await embedGn(g, site, { titre: '🗓️ ' });
+      if (evenement && bot.guild) boutons[0].components.push({ type: 2, style: 5, label: 'Événement Discord', url: `https://discord.com/events/${bot.guild}/${evenement}` });
       await poster(bot.salons.calendrier, {
-        embeds: [{
-          title: `🗓️ ${g.nom}`, url: `${site}/gn.html?g=${encodeURIComponent(g.slug)}`, color: couleur(g.accent),
-          description: [g.sous_titre, `**${quand}**${g.lieu ? ` · ${g.lieu}` : ''}`, 'Inscriptions et présentation sur ForgeRôle.'].filter(Boolean).join('\n'),
-        }],
+        content: `✨ **Nouveau GN sur ForgeRôle** : ${court(g.nom, 150)}`, allowed_mentions: { parse: [] },
+        embeds: [{ ...embed, timestamp: new Date().toISOString() }], components: boutons,
       });
       return;
     }
@@ -630,17 +728,7 @@ async function traiter(t: any, finAvant: number) {
       return;
     }
     case 'evenement': {
-      const { data: g } = await sb.from('gns').select('id, slug, nom, sous_titre, date_debut, date_fin, lieu, statut, desactive_le, discord_evenement_id').eq('id', t.gn_id).maybeSingle();
-      if (!g) return;
-      if (bot.guild) {
-        const id = await evenementDiscord(bot.guild, g.discord_evenement_id, g.statut === 'publie' || g.statut === 'archive' ? g : null, site);
-        if (id !== g.discord_evenement_id) await sb.from('gns').update({ discord_evenement_id: id }).eq('id', g.id);
-      }
-      const d = await gnDiscord(g.id);
-      if (d?.guild_id && d.guild_id !== bot.guild) {
-        const id = await evenementDiscord(d.guild_id, d.evenement_id, d.evenement && moduleActif(d.gns) ? g : null, site);
-        if (id !== d.evenement_id) await sb.from('gn_discord').update({ evenement_id: id }).eq('gn_id', g.id);
-      }
+      await evenementsGn(t.gn_id, site, bot, t.donnees?.image === true);
       return;
     }
     case 'partenaire': {
@@ -685,7 +773,7 @@ async function traiter(t: any, finAvant: number) {
         title: `📍 ${court(p.nom, 100)} : ${court(e.titre, 140)}`,
         url: /^https:\/\//.test(e.url || '') ? e.url : `${vitrine}#evenements`, color: couleur(p.accent),
         description: [[types[e.type], `**${quand}**`, e.lieu ? court(e.lieu, 120) : null].filter(Boolean).join(' · '),
-          e.description ? court(e.description, 300) : null, `[Voir la vitrine](${vitrine})`].filter(Boolean).join('\n'),
+          e.description ? mdDiscord(e.description, 300) : null, `[Voir la vitrine](${vitrine})`].filter(Boolean).join('\n'),
       }] });
       return;
     }
@@ -716,28 +804,78 @@ async function traiter(t: any, finAvant: number) {
 // ---------------------------------------------------------------------
 //  Événements Discord (onglet « Événements » du serveur) pour un GN
 // ---------------------------------------------------------------------
-async function evenementDiscord(guild: string, existant: string | null, g: any, site: string): Promise<string | null> {
+// Met à jour l'événement du GN sur le serveur ForgeRôle et sur le Discord du GN ; renvoie celui du serveur ForgeRôle
+async function evenementsGn(gnId: string, site: string, bot: any, image = false): Promise<string | null> {
+  const { data: g } = await sb.from('gns').select(CHAMPS_GN).eq('id', gnId).maybeSingle();
+  if (!g) return null;
+  let id: string | null = g.discord_evenement_id;
+  if (bot.guild) {
+    id = await evenementDiscord(bot.guild, g.discord_evenement_id, g.statut === 'publie' || g.statut === 'archive' ? g : null, site, image);
+    if (id !== g.discord_evenement_id) await sb.from('gns').update({ discord_evenement_id: id }).eq('id', g.id);
+  }
+  const d = await gnDiscord(g.id);
+  if (d?.guild_id && d.guild_id !== bot.guild) {
+    const e = await evenementDiscord(d.guild_id, d.evenement_id, d.evenement && moduleActif(d.gns) ? g : null, site, image);
+    if (e !== d.evenement_id) await sb.from('gn_discord').update({ evenement_id: e }).eq('gn_id', g.id);
+  }
+  return id;
+}
+
+// Bannière du GN en image de couverture (Discord la veut en data URI ; on renonce au-delà de 4 Mo)
+async function imageEvenement(chemin: string | null): Promise<string | null | undefined> {
+  if (!chemin) return null;
+  try {
+    const r = await fetch(urlFichier(chemin)!);
+    const type = r.headers.get('content-type') || '';
+    if (!r.ok || !/^image\/(png|jpe?g|gif|webp)/.test(type)) return undefined;
+    const octets = new Uint8Array(await r.arrayBuffer());
+    if (octets.length > 4 * 1024 * 1024) return undefined;
+    let bin = '';
+    for (let i = 0; i < octets.length; i += 0x8000) bin += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+    return `data:${type.split(';')[0]};base64,${btoa(bin)}`;
+  } catch {
+    return undefined; // image injoignable : l'événement part sans elle
+  }
+}
+
+async function evenementDiscord(guild: string, existant: string | null, g: any, site: string, image = false): Promise<string | null> {
   const aujourdhui = new Date().toISOString().slice(0, 10);
   const supprimer = async () => { if (existant) await discord('DELETE', `/guilds/${guild}/scheduled-events/${existant}`).catch(() => null); return null; };
   if (!g || g.desactive_le || g.statut === 'brouillon' || !g.date_debut) return supprimer();
   if ((g.date_fin || g.date_debut) < aujourdhui) return existant; // GN passé : on laisse l'événement tel quel
-  // 10 h et 18 h, heure de Paris (à peu près) : ForgeRôle ne connaît que les jours
-  let debut = new Date(`${g.date_debut}T08:00:00Z`);
-  const fin = new Date(`${g.date_fin || g.date_debut}T16:00:00Z`);
+  // 10 h → 18 h, heure de Paris : ForgeRôle ne connaît que les jours
+  let debut = heureParis(g.date_debut, 10);
+  const fin = heureParis(g.date_fin || g.date_debut, 18);
   if (debut.getTime() < Date.now() + 5 * 60 * 1000) debut = new Date(Date.now() + 10 * 60 * 1000);
   if (fin <= debut) fin.setTime(debut.getTime() + 8 * 3600 * 1000);
-  const corps = {
+  const page = `${site}/gn.html?g=${encodeURIComponent(g.slug)}`;
+  const pratique = [
+    g.prix_joueur ? `💶 ${court(g.prix_joueur, 60)}` : null,
+    g.places_max ? `👥 ${g.places_max} places joueurs` : null,
+    g.age_min ? `🔞 ${g.age_min} ans et plus` : null,
+    g.inscription_mode === 'invitation' ? '🔑 Sur invitation' : null,
+  ].filter(Boolean).join(' · ');
+  const lien = `👉 Infos et inscriptions : ${page}`;
+  const tete = [g.sous_titre ? `*${court(g.sous_titre, 200)}*` : null, pratique || null].filter(Boolean).join('\n\n');
+  const place = 1000 - tete.length - lien.length - 8;
+  const corps: Record<string, unknown> = {
     name: court(g.nom, 100), privacy_level: 2, entity_type: 3,
     entity_metadata: { location: court(g.lieu || 'Lieu à venir', 100) },
     scheduled_start_time: debut.toISOString(), scheduled_end_time: fin.toISOString(),
-    description: court([g.sous_titre, `Infos et inscriptions : ${site}/gn.html?g=${encodeURIComponent(g.slug)}`].filter(Boolean).join('\n\n'), 1000),
+    description: court([tete || null, place > 80 ? mdDiscord(g.presentation, Math.min(place, 500)) || null : null, lien].filter(Boolean).join('\n\n'), 1000),
   };
+  // couverture : à la création, ou quand la bannière change (null = la retirer)
+  if (!existant || image) {
+    const img = await imageEvenement(g.banniere_chemin);
+    if (img !== undefined && (img || existant)) corps.image = img;
+  }
   if (existant) {
     try {
       await discord('PATCH', `/guilds/${guild}/scheduled-events/${existant}`, corps, 'ForgeRôle : GN modifié');
       return existant;
     } catch (e) {
       if (!(e instanceof ErreurDiscord && e.status === 404)) throw e;
+      if (!corps.image) { const img = await imageEvenement(g.banniere_chemin); if (img) corps.image = img; }
     }
   }
   try {
@@ -800,7 +938,7 @@ const texte = (t: string, prive = true) => repondre({ content: t }, prive);
 // GN concernés par le serveur où la commande est tapée (le prochain d'abord)
 async function gnsDuServeur(guild: string | undefined) {
   if (!guild) return [];
-  const { data } = await sb.from('gn_discord').select('gn_id, gns(id, slug, nom, sous_titre, date_debut, date_fin, lieu, accent, statut, modules, desactive_le, places_max, places_pnj)')
+  const { data } = await sb.from('gn_discord').select(`gn_id, gns(${CHAMPS_GN})`)
     .eq('guild_id', guild);
   const aujourdhui = new Date().toISOString().slice(0, 10);
   return (data || []).map((d: any) => d.gns).filter((g: any) => moduleActif(g))
@@ -874,12 +1012,8 @@ async function interaction(i: any) {
       return repondre({ embeds: [{ title: 'Prochains GN sur ForgeRôle', color: OR, url: `${site}/calendrier.html`,
         description: (liste || []).map((x: any) => `• [${x.nom}](${site}/gn.html?g=${encodeURIComponent(x.slug)}) · ${dateFr(x.date_debut)}${x.lieu ? ` · ${x.lieu}` : ''}`).join('\n') || 'Aucun GN annoncé pour le moment.' }] });
     }
-    const quand = g.date_debut ? (g.date_fin && g.date_fin !== g.date_debut ? `Du ${dateFr(g.date_debut)} au ${dateFr(g.date_fin)}` : `Le ${dateFr(g.date_debut)}`) : 'Dates à venir';
-    return repondre({ embeds: [{
-      title: g.nom, url: `${site}/gn.html?g=${encodeURIComponent(g.slug)}`, color: couleur(g.accent),
-      description: [g.sous_titre, `**${quand}**${g.lieu ? ` · ${g.lieu}` : ''}`, `⏳ ${compteARebours(g)}`].filter(Boolean).join('\n'),
-      fields: [{ name: 'Inscrits', value: await places(g) }],
-    }] });
+    const { embed, boutons } = await embedGn(g, site, { extrait: 400 });
+    return repondre({ embeds: [embed], components: boutons });
   }
   if (nom === 'places') {
     if (!g) return texte('Aucun GN n\'est relié à ce serveur Discord.');

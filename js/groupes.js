@@ -2,7 +2,7 @@
 // et des factions (camp, clan, guilde…), y placent joueurs et PNJ, puis réservent
 // des annonces, des documents et des tâches à un ou plusieurs groupes.
 // À ne pas confondre avec les « groupes d'amis » de l'inscription (tablées, lot O).
-import { esc, toast, action, texteEnParagraphes, lireFormulaire, boutonsFichierHtml, brancherBoutonsFichier } from './ui.js?v=92';
+import { esc, toast, action, texteEnParagraphes, lireFormulaire, boutonsFichierHtml, brancherBoutonsFichier } from './ui.js?v=93';
 
 export const GENRES_GROUPE = { groupe: 'Groupe', faction: 'Faction' };
 const COULEUR_DEFAUT = '#8a9ba8';
@@ -120,7 +120,7 @@ export function creerGroupes(ctx) {
           <input type="hidden" name="gid">
           <div class="champ"><label for="gr-nom">Nom <span class="requis">*</span></label><input id="gr-nom" name="nom" required maxlength="80" placeholder="Ex. : La Maison Valmont"></div>
           <div class="champ"><label for="gr-genre">Type</label><select id="gr-genre" name="genre">${Object.entries(GENRES_GROUPE).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
-          <div class="champ pleine"><label for="gr-desc">Description <small class="aide">(visible des joueurs qui voient le groupe)</small></label><textarea id="gr-desc" name="description" rows="3" maxlength="5000"></textarea></div>
+          <div class="champ pleine"><label for="gr-desc">Description <small class="aide">(visible des joueurs qui voient le groupe)</small></label><textarea data-md id="gr-desc" name="description" rows="3" maxlength="5000"></textarea></div>
           <div class="champ"><label for="gr-couleur">Couleur</label><input id="gr-couleur" name="couleur" type="color" value="${COULEUR_DEFAUT}"></div>
           <div class="champ"><label for="gr-ordre">Ordre d'affichage</label><input id="gr-ordre" name="ordre" type="number" value="${Math.max(0, ...groupes.map((g) => g.ordre || 0)) + 1}"></div>
           <div class="champ pleine cases">

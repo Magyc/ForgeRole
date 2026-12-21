@@ -5,9 +5,9 @@ import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage,
-} from './ui.js?v=92';
-import { creerLogistique } from './logistique.js?v=92';
-import { creerDotations } from './dotations.js?v=92';
+} from './ui.js?v=93';
+import { creerLogistique } from './logistique.js?v=93';
+import { creerDotations } from './dotations.js?v=93';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -651,7 +651,7 @@ export function creerOutils(ctx) {
         ${s.publie && gnTermine(ev) ? `<a href="${esc(adresse)}" target="_blank" rel="noopener">Voir la page ↗</a>` : ''}</p>
       ${s.publie && !gnTermine(ev) ? '<p class="encart encart-discret">Publiée, mais visible seulement après le dernier jour du GN.</p>' : ''}
       <form id="form-souvenir" class="formulaire carte">
-        <div class="champ"><label for="sv-texte">Le mot de l'orga</label><textarea id="sv-texte" name="texte" rows="6" placeholder="Merci à toutes et à tous pour ce week-end…">${esc(s.texte || '')}</textarea></div>
+        <div class="champ"><label for="sv-texte">Le mot de l'orga</label><textarea data-md id="sv-texte" name="texte" rows="6" placeholder="Merci à toutes et à tous pour ce week-end…">${esc(s.texte || '')}</textarea></div>
         <label class="case"><input type="checkbox" name="publie"${s.publie ? ' checked' : ''}> Publier la page souvenir</label>
         <div class="actions"><button class="bouton" type="submit">Enregistrer</button></div>
       </form>

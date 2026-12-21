@@ -1,6 +1,6 @@
 // Documents demandés aux inscrits (lot W, module « envois ») : autorisation parentale, certificat, photo…
 // L'orga dit ce qu'il attend ; chaque inscrit dépose son fichier ; l'orga le valide ou le refuse avec un motif.
-import { esc, action, toast, texteEnParagraphes, fmtDateCourte, nomComplet, age, peutVisionner, visionner, ouvrirFichier } from './ui.js?v=92';
+import { esc, action, toast, texteEnParagraphes, fmtDateCourte, nomComplet, age, peutVisionner, visionner, ouvrirFichier } from './ui.js?v=93';
 
 const POUR = { joueurs: 'Joueurs', pnj: 'PNJ', tous: 'Tous les inscrits', mineurs: 'Mineurs le jour du jeu' };
 const STATUTS = {
@@ -116,7 +116,7 @@ export function creerEnvois({ api, vue, moi, aDroit, mod, gn, participants }) {
             <div class="champ"><label for="dd-t-${i}">Document <span class="requis">*</span></label><input id="dd-t-${i}" name="titre" maxlength="120" required value="${esc(d?.titre || '')}" placeholder="Autorisation parentale, certificat médical…"></div>
             <div class="champ"><label for="dd-p-${i}">Qui doit l'envoyer ?</label><select id="dd-p-${i}" name="pour">${Object.entries(POUR).map(([k, l]) => `<option value="${k}"${(d?.pour || 'joueurs') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
           </div>
-          <div class="champ"><label for="dd-c-${i}">Consigne <small>(facultatif)</small></label><textarea id="dd-c-${i}" name="consigne" rows="3" maxlength="2000" placeholder="Ex. : modèle à télécharger dans les documents publics, à faire signer par un parent.">${esc(d?.consigne || '')}</textarea></div>
+          <div class="champ"><label for="dd-c-${i}">Consigne <small>(facultatif)</small></label><textarea data-md id="dd-c-${i}" name="consigne" rows="3" maxlength="2000" placeholder="Ex. : modèle à télécharger dans les documents publics, à faire signer par un parent.">${esc(d?.consigne || '')}</textarea></div>
           <div class="grille-2">
             <div class="champ"><label for="dd-e-${i}">À envoyer avant le <small>(facultatif)</small></label><input id="dd-e-${i}" name="echeance" type="date" value="${esc(d?.echeance || '')}"></div>
             <label class="case"><input type="checkbox" name="obligatoire"${d?.obligatoire === false ? '' : ' checked'}> Obligatoire</label>

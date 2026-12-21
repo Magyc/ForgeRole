@@ -1,4 +1,5 @@
 // Petits outils partagés par toutes les pages.
+import { markdownHtml } from './markdown.js?v=93';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -83,8 +84,9 @@ export function lireFormulaire(form) {
   return d;
 }
 
+// Textes longs : mise en forme Markdown façon Discord (voir js/markdown.js), sans HTML brut.
 export function texteEnParagraphes(t) {
-  return esc(t || '').split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+  return markdownHtml(t || '');
 }
 
 // Les 12 comptes fictifs de supabase/donnees-test.sql (mot de passe commun TestForge2026)
@@ -381,7 +383,7 @@ export function carteMembreHtml(m) {
   const initiales = m.nom.split(/\s+/).map((x) => x[0] || '').join('').slice(0, 2).toUpperCase();
   return `<div class="membre-photo">${m.photo_url ? `<img src="${esc(m.photo_url)}" alt="">` : `<span>${esc(initiales)}</span>`}</div>
     <h3>${esc(m.nom)}</h3>${m.role_orga ? `<p class="membre-role">${esc(m.role_orga)}</p>` : ''}
-    ${m.bio ? `<p class="membre-bio">${esc(m.bio)}</p>` : ''}`;
+    ${m.bio ? `<div class="membre-bio texte">${texteEnParagraphes(m.bio)}</div>` : ''}`;
 }
 
 // ---------------------------------------------------------------------

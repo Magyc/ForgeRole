@@ -16,7 +16,7 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=92">
+  <link rel="stylesheet" href="css/style.css?v=93">
 </head>
 <body class="forge">
   <header class="entete">
@@ -55,6 +55,7 @@
         <li><a href="#tuto-joueur">Tuto joueur : de l'inscription au jeu</a></li>
         <li><a href="#tuto-orga">Tuto orga : préparer son GN pas à pas</a></li>
         <li><a href="#tuto-discord">Le bot Discord ForgeRôle</a></li>
+        <li><a href="#mise-en-forme">Mettre en forme ses textes</a></li>
         <li><a href="#guides">Guides par rôle</a></li>
         <li><a href="#modules">Les modules d'un GN</a></li>
         <li><a href="#faq">Questions fréquentes</a></li>
@@ -140,7 +141,7 @@
         <li><strong>Liez votre compte.</strong> <em>Mon profil → Compte Discord → Lier mon compte Discord</em>, puis acceptez sur Discord. ForgeRôle ne garde que votre identifiant et votre pseudo Discord.</li>
         <li><strong>Rejoignez les serveurs.</strong> Celui de votre GN (lien sur l'accueil de votre espace) et, si vous voulez, celui de ForgeRôle (lien sur l'accueil du site).</li>
         <li><strong>Recevez vos rôles.</strong> Ils arrivent tout seuls dans la minute. Si vous avez rejoint le serveur après avoir lié votre compte, cliquez sur <strong>Recevoir mes rôles</strong> dans le salon d'accueil, ou tapez <code>/roles</code>. Un joueur ou un PNJ reçoit son rôle une fois son inscription validée (pas en liste d'attente).</li>
-        <li><strong>Utilisez les commandes.</strong> <code>/gn</code> (dates, lieu, compte à rebours, inscrits), <code>/places</code> (places restantes), <code>/mes-taches</code> et <code>/mon-perso</code> (réponse visible de vous seul), <code>/roles</code>.</li>
+        <li><strong>Utilisez les commandes.</strong> <code>/gn</code> (fiche du GN : présentation, dates, lieu, places, tarifs, inscription, avec un bouton vers la page du GN), <code>/places</code> (places restantes), <code>/mes-taches</code> et <code>/mon-perso</code> (réponse visible de vous seul), <code>/roles</code>.</li>
         <li><strong>Messages privés.</strong> Si votre GN les active, le bot vous écrit quand votre inscription est validée, quand un document vous est demandé ou refusé, quand votre fiche est validée et quand votre BG est disponible. Ne répondez pas à ces messages automatiques : passez par le site. Pour ne plus en recevoir, décochez la case dans <em>Mon profil → Compte Discord</em>.</li>
         <li><strong>Pour arrêter</strong>, cliquez sur « Délier » dans <em>Mon profil</em> : le bot vous retire les rôles qu'il vous avait donnés.</li>
       </ol>
@@ -150,7 +151,7 @@
         <li><strong>Placez le rôle du bot.</strong> Sur Discord, <em>Paramètres du serveur → Rôles</em> : glissez le rôle du bot <strong>au-dessus</strong> des rôles Joueur, PNJ, Orga et des groupes, sinon il ne peut pas les donner.</li>
         <li><strong>Choisissez les salons.</strong> Annonces (chaque annonce pour tout le GN y est postée à son heure de publication), rappels (chaque matin, les tâches dont l'échéance est dans 3 jours), accueil (message avec le bouton « Recevoir mes rôles »). Le bot doit pouvoir écrire dans ces salons.</li>
         <li><strong>Options.</strong> Un rôle par groupe ou faction (jamais pour les groupes secrets), mention de @Joueur et @PNJ dans les annonces et rappels. « Mettre à jour les rôles de tout le monde » refait le point pour tous les inscrits.</li>
-        <li><strong>Alertes et messages.</strong> Choisissez un <strong>salon des orgas</strong> (que seuls les orgas voient) : le bot y signale chaque fiche à valider, document reçu et nouvelle question d'un joueur. Avec « Messages privés aux joueurs », chacun reçoit un message quand son inscription est validée, quand un document lui est demandé ou refusé (avec le motif), quand sa fiche est validée et quand son BG est disponible. Ces messages automatiques rappellent qu'il ne faut pas y répondre, et chacun peut les refuser dans <em>Mon profil → Compte Discord</em>. Avec « Événement Discord du GN », le GN apparaît dans l'onglet Événements du serveur, tenu à jour (dates, lieu). Un bot connecté avant cette nouveauté doit être reconnecté pour avoir le droit de créer l'événement.</li>
+        <li><strong>Alertes et messages.</strong> Choisissez un <strong>salon des orgas</strong> (que seuls les orgas voient) : le bot y signale chaque fiche à valider, document reçu et nouvelle question d'un joueur. Avec « Messages privés aux joueurs », chacun reçoit un message quand son inscription est validée, quand un document lui est demandé ou refusé (avec le motif), quand sa fiche est validée et quand son BG est disponible. Ces messages automatiques rappellent qu'il ne faut pas y répondre, et chacun peut les refuser dans <em>Mon profil → Compte Discord</em>. Avec « Événement Discord du GN », le GN apparaît dans l'onglet Événements du serveur, tenu à jour (dates, lieu, sous-titre, début de la présentation, tarif joueur, places, âge minimum, lien d'inscription), avec la bannière du GN en couverture (image de moins de 4 Mo ; format conseillé 800 × 320). Un bot connecté avant cette nouveauté doit être reconnecté pour avoir le droit de créer l'événement.</li>
         <li><strong>Salons des groupes et factions (si vous le voulez).</strong> Dans le même bloc, « Créer le salon » à côté d'un groupe (ou « Créer les salons manquants ») crée un salon privé dans une catégorie « Groupes et factions ». Seuls les membres du groupe qui ont lié leur compte Discord et les orgas le voient ; pour un groupe secret, les autres ne voient même pas qu'il existe. Le salon suit le groupe (membres, nom) et il est archivé, pas effacé, si le groupe est supprimé. Rien n'est créé sans votre clic.</li>
         <li><strong>Ce qui ne va jamais sur Discord</strong> : les annonces réservées à des groupes, les rôles des groupes secrets, les infos personnelles. « Déconnecter le bot » arrête tout ; les rôles déjà créés restent sur Discord.</li>
       </ol>
@@ -158,11 +159,35 @@
       <ol class="aide-etapes">
         <li><strong>Préparez le serveur.</strong> Activez la « communauté » dans les paramètres du serveur Discord (pour les forums et le salon d'annonces).</li>
         <li><strong>Connectez-le.</strong> <em>Réglages du site → Serveur Discord de ForgeRôle → Connecter le serveur ForgeRôle</em> (double authentification obligatoire). Laissez le droit « Administrateur » coché : le bot crée les catégories Accueil, Communauté, Aide, Espace orgas et Équipe ForgeRôle, leurs salons et forums, et les rôles Admin ForgeRôle, Modération, Orga, Association, Partenaire et Joueur.</li>
-        <li><strong>Ce qu'il fait ensuite.</strong> Il donne les rôles selon le site (Orga à qui est ORGA d'un GN, Joueur à qui est inscrit, Partenaire et Association aux gérants de vitrine, Admin ForgeRôle à l'admin), annonce chaque GN publié dans #calendrier-des-gn (et le crée dans l'onglet Événements du serveur), chaque nouveau partenaire ou nouvelle association en ligne dans #partenaires-et-assos, les nouveaux événements des vitrines (une fois validés) et les partenaires acceptés sur un GN publié dans #événements-partenaires, et chaque nouvelle demande (contact, « Mes demandes », suggestion) dans #alertes, avec seulement le motif et le sujet.</li>
+        <li><strong>Ce qu'il fait ensuite.</strong> Il donne les rôles selon le site (Orga à qui est ORGA d'un GN, Joueur à qui est inscrit, Partenaire et Association aux gérants de vitrine, Admin ForgeRôle à l'admin), annonce chaque GN publié dans #calendrier-des-gn par une fiche soignée aux couleurs du GN (bannière, logo, association organisatrice, début de la présentation avec sa mise en forme, dates et compte à rebours, lieu, places, tarifs, mode d'inscription, et des boutons « Voir le GN et s'inscrire », « Billetterie » et « Événement Discord ») et le crée dans l'onglet Événements du serveur, chaque nouveau partenaire ou nouvelle association en ligne dans #partenaires-et-assos, les nouveaux événements des vitrines (une fois validés) et les partenaires acceptés sur un GN publié dans #événements-partenaires, et chaque nouvelle demande (contact, « Mes demandes », suggestion) dans #alertes, avec seulement le motif et le sujet.</li>
         <li><strong>Forums #aide et #suggestions</strong> : de l'entraide entre utilisateurs, sans lien avec le site. Un message épinglé rappelle que les demandes à l'équipe passent par le formulaire de contact et les suggestions par le bouton « Suggérer une amélioration ».</li>
         <li><strong>Annoncer une nouveauté.</strong> <em>Lettre d'infos → Où publier</em> : par e-mail, par e-mail et dans #annonces, ou dans #annonces seulement. Les serveurs des GN qui suivent #annonces reçoivent aussi l'annonce.</li>
         <li><strong>Un salon supprimé par erreur ?</strong> « Recréer les salons et rôles manquants » le remet, sans toucher au reste.</li>
       </ol>
+    </section>
+
+    <!-- ================================================================== -->
+    <section class="aide-section" id="mise-en-forme">
+      <h2>Mettre en forme ses textes</h2>
+      <p>Les grandes zones de texte (présentation et infos pratiques du GN, annonces, lettres d'infos, FAQ, charte, présentation d'une vitrine ou d'un membre de l'équipe, mot de l'orga, descriptions de groupes, consignes des documents à envoyer, message des ORGA au joueur) ont une <strong>barre de boutons</strong> : gras, italique, souligné, barré, titre, listes, citation, lien et spoiler. Sélectionnez du texte puis cliquez sur un bouton ; recliquez pour enlever la mise en forme. <strong>Aperçu</strong> montre le résultat avant d'enregistrer, <strong>Modifier</strong> revient à l'écriture. Raccourcis : Ctrl+B (gras), Ctrl+I (italique), Ctrl+U (souligné).</p>
+      <p>Vous pouvez aussi taper les symboles vous-même : c'est la même écriture que sur <strong>Discord</strong> (le « Markdown »), donc un texte copié depuis Discord ou vers Discord garde sa mise en forme.</p>
+      <div class="tableau-conteneur"><table class="tableau aide-md">
+        <thead><tr><th>Vous tapez</th><th>Résultat</th></tr></thead>
+        <tbody>
+          <tr><td><code>**texte**</code></td><td><strong>texte</strong></td></tr>
+          <tr><td><code>*texte*</code> ou <code>_texte_</code></td><td><em>texte</em></td></tr>
+          <tr><td><code>__texte__</code></td><td><u>texte</u></td></tr>
+          <tr><td><code>~~texte~~</code></td><td><s>texte</s></td></tr>
+          <tr><td><code>||texte||</code></td><td><span class="md-spoiler" tabindex="0" title="Spoiler : cliquez pour afficher">texte</span> (caché tant qu'on ne clique pas)</td></tr>
+          <tr><td><code># Titre</code>, <code>## Sous-titre</code>, <code>### Petit titre</code></td><td>Un titre, en début de ligne, suivi d'une espace</td></tr>
+          <tr><td><code>- élément</code> (une ligne par élément)</td><td>Liste à puces</td></tr>
+          <tr><td><code>1. élément</code></td><td>Liste numérotée</td></tr>
+          <tr><td><code>&gt; texte</code></td><td>Citation (une ligne) ; <code>&gt;&gt;&gt; </code> cite tout ce qui suit</td></tr>
+          <tr><td><code>[le site](https://forgerole.fr)</code></td><td><a href="https://forgerole.fr">le site</a> (les adresses https nues deviennent aussi des liens)</td></tr>
+          <tr><td><code>`code`</code></td><td><code>code</code></td></tr>
+        </tbody>
+      </table></div>
+      <p>Un retour à la ligne reste un retour à la ligne, et une ligne vide commence un nouveau paragraphe. Les images, tableaux et balises HTML ne sont pas pris en compte (ils s'affichent tels quels, par sécurité). Les e-mails envoyés par ForgeRôle reprennent la même mise en forme.</p>
     </section>
 
     <!-- ================================================================== -->
@@ -569,6 +594,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=92"></script>
+  <script type="module" src="js/aide.js?v=93"></script>
 </body>
 </html>

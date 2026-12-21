@@ -1,6 +1,7 @@
 // Annuaire public des partenaires : artisans, costumiers, lieux, boutiques, associations…
-import { getApi } from './api.js?v=92';
-import { esc, bandeauDemo, completerPied, toast, CATEGORIES_PARTENAIRE, lienPartenaire, lienVitrine, trierEvenements, datesEvenement } from './ui.js?v=92';
+import { getApi } from './api.js?v=93';
+import { esc, bandeauDemo, completerPied, toast, CATEGORIES_PARTENAIRE, lienPartenaire, lienVitrine, trierEvenements, datesEvenement } from './ui.js?v=93';
+import { markdownEnTexte } from './markdown.js?v=93';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -20,7 +21,7 @@ function carte(p) {
         </div>
       </a>
       ${p.accroche ? `<p><strong>${esc(p.accroche)}</strong></p>` : ''}
-      ${p.description ? `<p>${esc(p.description.length > 220 ? p.description.slice(0, 220).trim() + '…' : p.description)}</p>` : ''}
+      ${p.description ? `<p>${esc(((t) => (t.length > 220 ? t.slice(0, 220).trim() + '…' : t))(markdownEnTexte(p.description).replace(/\s+/g, ' ').trim()))}</p>` : ''}
       ${prochain ? `<p><small>Prochain rendez-vous : <strong>${esc(prochain.titre)}</strong>, ${esc(datesEvenement(prochain).replace(/^./, (c) => c.toLowerCase()))}</small></p>` : ''}
       <p class="lien-site"><a href="${esc(lienVitrine(p))}">Voir la page</a>${p.site_url ? ' · ' + lienPartenaire(p, 'Site ↗') : ''}</p>
     </article>`;

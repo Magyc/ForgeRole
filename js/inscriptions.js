@@ -1,6 +1,6 @@
 // Inscriptions (lot O) : groupes d'amis invités par un lien, FAQ du GN, import d'une liste de joueurs.
 // (« tablées » dans la base, pour ne pas confondre avec les groupes et factions en jeu)
-import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj } from './ui.js?v=92';
+import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj } from './ui.js?v=93';
 
 // Jeton d'un lien (groupe d'amis ou invitation) : un identifiant, rien d'autre
 export const estJeton = (t) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t || '');
@@ -269,7 +269,7 @@ export function creerInscriptions(ctx) {
           <div class="champ"><label for="faq-q-${i}">Question <span class="requis">*</span></label><input id="faq-q-${i}" name="question" maxlength="500" required value="${esc(q?.question || '')}"></div>
           <div class="champ"><label for="faq-r-${i}">Rubrique <small>(facultatif)</small></label><input id="faq-r-${i}" name="rubrique" maxlength="80" list="faq-rubriques" value="${esc(q?.rubrique || '')}" placeholder="Inscription, Sur place, Costumes…"></div>
         </div>
-        <div class="champ"><label for="faq-t-${i}">Réponse</label><textarea id="faq-t-${i}" name="reponse" rows="4" maxlength="5000">${esc(q?.reponse || '')}</textarea></div>
+        <div class="champ"><label for="faq-t-${i}">Réponse</label><textarea data-md id="faq-t-${i}" name="reponse" rows="4" maxlength="5000">${esc(q?.reponse || '')}</textarea></div>
         <div class="actions">
           ${q ? `<button type="button" class="lien" data-monter${i === 0 ? ' disabled' : ''} title="Monter">↑</button><button type="button" class="lien" data-descendre${i === liste.length - 1 ? ' disabled' : ''} title="Descendre">↓</button>
             <button type="button" class="lien lien-danger" data-supprimer>Supprimer</button>` : ''}
