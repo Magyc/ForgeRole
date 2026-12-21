@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=94';
+import { getApi } from './api.js?v=95';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -9,15 +9,15 @@ import {
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
   jaugeDonsHtml, euros, etatAbonnement, tarifsPour, POUR_TARIF,
-} from './ui.js?v=94';
-import { creerOutils } from './outils.js?v=94';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=94';
-import { creerZip } from './zip.js?v=94';
-import { creerSecurite } from './securite.js?v=94';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=94';
-import { creerInscriptions } from './inscriptions.js?v=94';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=94';
-import { demanderJetonAntiRobot } from './antirobot.js?v=94';
+} from './ui.js?v=95';
+import { creerOutils } from './outils.js?v=95';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=95';
+import { creerZip } from './zip.js?v=95';
+import { creerSecurite } from './securite.js?v=95';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=95';
+import { creerInscriptions } from './inscriptions.js?v=95';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=95';
+import { demanderJetonAntiRobot } from './antirobot.js?v=95';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -4856,6 +4856,7 @@ async function vueMesDemandes(ouverte, { gn: g = null } = {}) {
     const messages = await api.listMessagesDemande(d.id);
     const quand = (t) => new Date(t).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
     const zone = document.getElementById('dm-detail');
+    if (!zone) return; // page quittée pendant le chargement des messages
     zone.innerHTML = `
       <div class="dm-entete"><div><h2>${esc(d.sujet || MOTIFS_DEMANDE[d.motif])}</h2>
         <p class="aide">${g ? '' : `${esc(MOTIFS_DEMANDE[d.motif])} · `}envoyée le ${esc(quand(d.created_at))}</p></div>

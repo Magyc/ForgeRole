@@ -2,7 +2,7 @@
 // connexion, la création de compte et le mot de passe oublié. Active seulement quand une clé de site
 // est réglée dans js/config.js ET que la protection est activée dans Supabase (Authentication >
 // Attack Protection > Captcha, avec la clé secrète). Sans clé : rien ne s'affiche.
-import { TURNSTILE_SITE_KEY } from './config.js?v=94';
+import { TURNSTILE_SITE_KEY } from './config.js?v=95';
 
 let script = null;
 function chargerScript() {
