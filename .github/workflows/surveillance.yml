@@ -23,7 +23,7 @@ jobs:
           pannes=""
           essai() { # nom, adresse, [en-tête]
             for i in 1 2 3; do
-              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 ${3:+-H "$3"} "$2" || echo 000)
+              code=$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 20 ${3:+-H "$3"} "$2" || echo 000)
               [ "$code" = 200 ] && { echo "OK  $1 ($code)"; return; }
               sleep 20
             done
