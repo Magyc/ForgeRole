@@ -2,7 +2,7 @@
 // et des factions (camp, clan, guilde…), y placent joueurs et PNJ, puis réservent
 // des annonces, des documents et des tâches à un ou plusieurs groupes.
 // À ne pas confondre avec les « groupes d'amis » de l'inscription (tablées, lot O).
-import { esc, toast, action, texteEnParagraphes, lireFormulaire, boutonsFichierHtml, brancherBoutonsFichier } from './ui.js?v=109';
+import { esc, toast, action, texteEnParagraphes, lireFormulaire, boutonsFichierHtml, brancherBoutonsFichier } from './ui.js?v=110';
 
 export const GENRES_GROUPE = { groupe: 'Groupe', faction: 'Faction' };
 const COULEUR_DEFAUT = '#8a9ba8';

@@ -5,13 +5,13 @@ import {
   recrutePnj, DROITS_IMAGE, gnTermine, badgeStatut, badgeRole, avatarHtml, estOrgaRole, telechargerCsv, champsFiche, SEXES, libelleDroitImage,
   lireFormulaire, champsProfilHtml, boutonsFichierHtml, brancherBoutonsFichier, champsPersoHtml, donneesPerso, champsFichePnj, champsHtml,
   lireChamps, joursAvant, enCsv,
-} from './ui.js?v=109';
-import { documentsManquants } from './envois.js?v=109';
-import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=109';
-import { creerZip } from './zip.js?v=109';
+} from './ui.js?v=110';
+import { documentsManquants } from './envois.js?v=110';
+import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=110';
+import { creerZip } from './zip.js?v=110';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=109';
+export const VERSION = '?v=110';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -59,7 +59,7 @@ async function carteGnPretHtml(ev, suivi) {
   const replie = !restent.length || localStorage.getItem(cleMasque) === '1';
   return `<details class="carte gn-pret"${replie ? '' : ' open'} data-gn-pret="${esc(cleMasque)}">
       <summary><h2>Votre GN est-il prêt ? <small class="aide">${points.length - restent.length} / ${points.length}</small></h2></summary>
-      ${publie ? '' : '<p class="encart encart-attention">Le GN est encore en brouillon : il n\'apparaît pas sur ForgeRôle. Une fois prêt, demandez à l\'Admin ForgeRôle de le publier (ou publiez-le depuis « Ma vitrine » si votre association en a le droit).</p>'}
+      ${publie ? '' : '<p class="encart encart-attention">Le GN est encore en brouillon : il n\'apparaît pas sur ForgeRôle. Une fois prêt, ' + (etat.reglagesForge.beta ? 'publiez-le vous-même dans <a href="#jeux">Mes jeux</a>.' : 'demandez à l\'Admin ForgeRôle de le publier (ou publiez-le depuis « Ma vitrine » si votre association en a le droit).') + '</p>'}
       <ul class="etapes-avancement">${points.map(([libelle, ok, lien]) => `<li class="${ok ? 'fait' : ''}">
         <span class="coche" aria-hidden="true">${ok ? '✔' : '○'}</span>
         ${ok ? esc(libelle) : `<a href="${lien}">${esc(libelle)}</a>`}

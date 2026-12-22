@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=109';
-import { debutEnregistrement } from './saisie.js?v=109';
+import { markdownHtml } from './markdown.js?v=110';
+import { debutEnregistrement } from './saisie.js?v=110';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -197,7 +197,12 @@ export function bandeauDemo(api) {
     t.innerHTML = '<span>Version de test de ForgeRôle : données fictives, tout peut être effacé. Le vrai site est forgerole.fr.</span>';
     if (api.peutChangerCompte) api.peutChangerCompte().then((oui) => { if (oui) t.append(selecteurComptesTest(api)); }).catch(() => {});
     reglagesPublics ||= api.getReglages().catch(() => ({}));
-    reglagesPublics.then((r) => { if (r.beta) t.querySelector('span').innerHTML = bandeauBetaHtml(r); });
+    reglagesPublics.then((r) => {
+      if (!r.beta) return;
+      t.querySelector('span').innerHTML = bandeauBetaHtml(r);
+      // textes qui changent pendant la bêta (chacun crée et publie ses GN)
+      document.querySelectorAll('[data-beta], [data-hors-beta]').forEach((el) => { el.hidden = !('beta' in el.dataset); });
+    });
     queueMicrotask(() => document.body.prepend(t));
   }
   if (api.mode !== 'demo') return;
