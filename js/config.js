@@ -34,7 +34,8 @@ export const R2_PUBLIC_URL = VERSION_TEST ? `${FICHIERS}/test` : FICHIERS;
 // Adresses où le site reste en MODE DÉMO même si Supabase est configuré :
 // la copie GitHub Pages sert de bac à sable.
 export const DEMO_SUR = ['github.io', 'localhost', '127.0.0.1'];
-export const TURNSTILE_SITE_KEY = VERSION_TEST ? '' : TURNSTILE_PROD;
+// (ni sur la version de test, ni en démo : pas de vrai compte à protéger)
+export const TURNSTILE_SITE_KEY = VERSION_TEST || DEMO_SUR.some((h) => location.hostname === h || location.hostname.endsWith(`.${h}`)) ? '' : TURNSTILE_PROD;
 export const DISCORD_APP_ID = VERSION_TEST ? DISCORD_APP_TEST : DISCORD_APP_PROD;
 // Droits demandés à l'invitation du bot : sur le Discord d'un GN, voir les salons, écrire, intégrer des liens,
 // lire l'historique, mentionner les rôles, gérer les rôles, gérer et créer les événements ;

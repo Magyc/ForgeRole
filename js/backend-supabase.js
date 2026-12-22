@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=95';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=95';
+import { erreurMotDePasse } from './motdepasse.js?v=96';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=96';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -163,6 +163,7 @@ export async function create(url, key, { r2 = '' } = {}) {
   // Le GN affiché est relu plusieurs fois par page : on le garde en mémoire
   // jusqu'à ce qu'il change (choix d'un autre GN, modification).
   let evCache = null;
+  const photosSignees = new Map();
   const oublierEvent = () => { evCache = null; };
   // Dépose un fichier puis enregistre sa ligne ; si l'enregistrement échoue, on retire le fichier
   const deposer = async (bucket, chemin, fichier, enregistrer, options) => {
@@ -620,13 +621,17 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.from('profiles').update({ photo_chemin: null }).eq('id', joueurId));
     },
     // Renvoie { id du profil: adresse de la photo } pour une liste de profils
+    // (adresses signées valables 1 h, gardées 50 min : pas redemandées ni les images rechargées à chaque page)
     async photoUrls(profils) {
       const avec = profils.filter((p) => p.photo_chemin);
-      if (!avec.length) return {};
-      const liens = check(await stockage.from('photos').createSignedUrls(avec.map((p) => p.photo_chemin), 3600));
-      const r = {};
-      avec.forEach((p, i) => { if (liens[i]?.signedUrl) r[p.id] = liens[i].signedUrl; });
-      return r;
+      const maintenant = Date.now();
+      const connue = (p) => { const x = photosSignees.get(p.photo_chemin); return x && x.fin > maintenant ? x.url : null; };
+      const manquantes = avec.filter((p) => !connue(p));
+      if (manquantes.length) {
+        const liens = check(await stockage.from('photos').createSignedUrls(manquantes.map((p) => p.photo_chemin), 3600));
+        manquantes.forEach((p, i) => { if (liens[i]?.signedUrl) photosSignees.set(p.photo_chemin, { url: liens[i].signedUrl, fin: maintenant + 50 * 60 * 1000 }); });
+      }
+      return Object.fromEntries(avec.map((p) => [p.id, connue(p)]).filter(([, url]) => url));
     },
     async listReferents() {
       return check(await sb.from('referents').select('*').eq('gn_id', G()));
@@ -826,6 +831,11 @@ export async function create(url, key, { r2 = '' } = {}) {
       return chemin;
     },
     // brouillons soumis, avec la version en ligne pour comparer (super admin)
+    async nbVitrinesAValider() {
+      const { count, error } = await sb.from('vitrine_brouillons').select('vitrine_id', { count: 'exact', head: true }).eq('statut', 'soumis');
+      check({ error });
+      return count || 0;
+    },
     async listVitrinesAValider() {
       const brouillons = check(await sb.from('vitrine_brouillons').select('*').eq('statut', 'soumis').order('soumis_le'));
       if (!brouillons.length) return [];
@@ -981,6 +991,14 @@ export async function create(url, key, { r2 = '' } = {}) {
       return check(await sb.rpc('envoyer_demande', { motif, nom, email, sujet: sujet || null, message, details, gn }));
     },
     // Demandes à traiter : celles de ForgeRôle (super admin) ou les questions d'un GN (gn)
+    // Seulement le nombre, pour la pastille du menu
+    async nbDemandesNouvelles({ gn = null } = {}) {
+      let q = sb.from('demandes').select('id', { count: 'exact', head: true }).eq('statut', 'nouvelle');
+      q = gn ? q.eq('gn_id', gn) : q.is('gn_id', null);
+      const { count, error } = await q;
+      check({ error });
+      return count || 0;
+    },
     async listDemandes({ gn = null } = {}) {
       let q = sb.from('demandes').select('*, demande_messages(count)').order('created_at', { ascending: false });
       q = gn ? q.eq('gn_id', gn) : q.is('gn_id', null);
@@ -1001,7 +1019,7 @@ export async function create(url, key, { r2 = '' } = {}) {
       ['statut', 'notes_internes', 'gn_cree'].forEach((k) => { if (k in d) maj[k] = d[k]; });
       check(await sb.from('demandes').update({ ...maj, updated_at: new Date().toISOString() }).eq('id', demandeId));
     },
-    // La réponse est gardée dans l'historique ; l'envoi par e-mail sera branché avec le passage en mode réel
+    // La réponse est gardée dans l'historique ; la base envoie aussi l'e-mail
     async repondreDemande(demandeId, texte, { deLaForge = true } = {}) {
       const { data: { session } } = await sb.auth.getSession();
       check(await sb.from('demande_messages').insert({ demande_id: demandeId, auteur: session.user.id, texte: texte.trim(), de_la_forge: deLaForge }));

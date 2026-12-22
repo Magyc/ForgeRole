@@ -1,5 +1,5 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=95';
+import { markdownHtml } from './markdown.js?v=96';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,6 +41,8 @@ export function compteARebours(ev) {
   if (j > 1) return `J-${j}`;
   if (j === 1) return 'C\'est demain !';
   if (j === 0) return 'C\'est aujourd\'hui !';
+  // GN de plusieurs jours : il n'est passé qu'après le dernier
+  if (joursAvant(ev.date_fin) >= 0 && ev.date_fin) return 'C\'est en ce moment !';
   return 'Événement passé';
 }
 
@@ -60,10 +62,14 @@ export function toast(message, type = 'ok') {
 }
 
 // Exécute une action en affichant les erreurs proprement
+// (l'événement « forge-action » prévient l'espace : une action qui finit après un changement de page ne doit pas
+// redessiner l'ancienne page par-dessus la nouvelle)
 export async function action(bouton, fn, messageOk) {
   if (bouton) bouton.disabled = true;
   try {
-    const r = await fn();
+    const travail = fn();
+    document.dispatchEvent(new CustomEvent('forge-action', { detail: Promise.resolve(travail).catch(() => {}) }));
+    const r = await travail;
     if (messageOk) toast(messageOk);
     return r;
   } catch (e) {
@@ -84,12 +90,34 @@ export function lireFormulaire(form) {
   return d;
 }
 
+// Case d'un export tableur : un texte qui commence par = + - ou @ serait exécuté comme une formule à l'ouverture
+// (n'importe quel inscrit peut l'écrire dans son profil). Les numéros (+33 6…) et les nombres négatifs passent tels quels.
+export function celluleCsv(v) {
+  let t = String(v ?? '');
+  if (/^[=@\t\r]/.test(t) || (/^[+-]/.test(t) && !/^[+-][\d\s.,()/-]*$/.test(t))) t = `'${t}`;
+  return `"${t.replace(/"/g, '""')}"`;
+}
+// lignes : tableau de tableaux → texte CSV pour Excel ou LibreOffice (points-virgules)
+export const enCsv = (lignes) => lignes.map((l) => l.map(celluleCsv).join(';')).join('\r\n');
+export function telechargerCsv(lignes, nomFichier) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + enCsv(lignes)], { type: 'text/csv;charset=utf-8' }));
+  a.download = nomFichier;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// Lit un fichier texte ou CSV : UTF-8, sinon l'encodage qu'Excel utilise en français (les accents seraient perdus)
+export async function lireFichierTexte(fichier) {
+  const octets = await fichier.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(octets); } catch { return new TextDecoder('windows-1252').decode(octets); }
+}
+
 // Textes longs : mise en forme Markdown façon Discord (voir js/markdown.js), sans HTML brut.
 export function texteEnParagraphes(t) {
   return markdownHtml(t || '');
 }
 
-// Les 12 comptes fictifs de supabase/donnees-test.sql (mot de passe commun TestForge2026)
+// Les comptes fictifs de supabase/donnees-test.sql (mot de passe commun TestForge2026)
 const COMPTES_TEST = [
   ['Camille Durand', 'camille.durand', 'ORGA+ des Ombres de Valmont et des Cendres du Nord (brouillon), gère l\'asso Les Compagnons de Valmont'],
   ['Lucas Martin', 'lucas.martin', 'ORGA de Valmont (voit tous les joueurs, annonces, questions), référent bien-être'],

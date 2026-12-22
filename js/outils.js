@@ -4,26 +4,17 @@
 import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
-  TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage,
-} from './ui.js?v=95';
-import { creerLogistique } from './logistique.js?v=95';
-import { creerDotations } from './dotations.js?v=95';
+  TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage, telechargerCsv, lireFichierTexte,
+} from './ui.js?v=96';
+import { creerLogistique } from './logistique.js?v=96';
+import { creerDotations } from './dotations.js?v=96';
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
-  const { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn } = ctx;
+  const { api, vue, moi, aDroit, mod, gn } = ctx;
   const sansAccent = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const euros = (n) => (n == null || n === '' ? '—' : `${Number(n).toLocaleString('fr-FR', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })} €`);
   const nomDe = (x) => `${x.prenom || ''} ${x.nom || ''}`.trim() || 'Sans nom';
-
-  function telechargerCsv(lignes, nom) {
-    const csv = lignes.map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = nom;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
 
   // ===================================================================
   //  Export PDF des fiches : page imprimable, « Enregistrer en PDF » dans la fenêtre d'impression
@@ -362,7 +353,7 @@ export function creerOutils(ctx) {
       const f = fichier.files[0];
       if (!f) return;
       fichier.value = '';
-      try { apercuImport(lireCsv(await f.text()), avec, filtre); } catch (e) { toast(e.message, 'erreur'); }
+      try { apercuImport(lireCsv(await lireFichierTexte(f)), avec, filtre); } catch (e) { toast(e.message, 'erreur'); }
     };
   }
 

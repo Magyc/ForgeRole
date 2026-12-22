@@ -297,7 +297,7 @@ textarea { resize: vertical; }
 .tableau-droits td:not(:first-child), .tableau-droits th:not(:first-child) { text-align: center; width: 5.5rem; }
 .actions-ligne .lien { display: block; margin-bottom: .35rem; white-space: nowrap; }
 .choix-role { width: auto; }
-.barre-outils select, .barre-outils .bouton { width: auto; flex: 0 0 auto; }
+.barre-outils select, .barre-outils .bouton { width: auto; max-width: 100%; flex: 0 0 auto; }
 .actions-ligne .lien { text-align: left; }
 
 /* ---------- Compétences ---------- */

@@ -50,25 +50,36 @@ async function envoyerCourriels(bilan: Record<string, number>) {
   if (!reglages?.email_expediteur) return;
   const { data: lot, error } = await sb.rpc('reserver_courriels', { n: 50 });
   if (error) throw error;
+  // un e-mail raté garde sa réservation : il est retenté au plus tôt 10 minutes plus tard (5 essais au plus).
+  // Libéré tout de suite, il brûlait ses 5 essais en quelques secondes pendant une panne de Brevo.
+  const rate = async (c: Courriel, erreur: string) => {
+    await sb.from('courriels').update({ erreur: erreur.slice(0, 300) }).eq('id', c.id);
+    bilan.erreurs++;
+  };
   for (const c of (lot || []) as Courriel[]) {
-    const { html, texte } = mise_en_page(c, reglages);
-    const rep = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: { 'api-key': BREVO, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        sender: { email: reglages.email_expediteur, name: reglages.nom_expediteur || 'ForgeRôle' },
-        to: [{ email: c.destinataire }],
-        subject: c.sujet,
-        htmlContent: html,
-        textContent: texte,
-      }),
-    });
-    if (rep.ok) {
+    try {
+      const { html, texte } = mise_en_page(c, reglages);
+      const rep = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: { 'api-key': BREVO, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          sender: { email: reglages.email_expediteur, name: reglages.nom_expediteur || 'ForgeRôle' },
+          to: [{ email: c.destinataire }],
+          subject: c.sujet,
+          htmlContent: html,
+          textContent: texte,
+        }),
+      });
+      if (!rep.ok) {
+        await rate(c, `${rep.status} ${await rep.text()}`);
+        continue;
+      }
       await sb.from('courriels').update({ envoye_le: new Date().toISOString(), erreur: null }).eq('id', c.id);
       bilan.envoyes++;
-    } else {
-      await sb.from('courriels').update({ erreur: `${rep.status} ${(await rep.text()).slice(0, 300)}`, reserve_le: null }).eq('id', c.id);
-      bilan.erreurs++;
+    } catch (e) {
+      // un e-mail impossible à préparer ou une coupure réseau n'arrête pas les suivants
+      console.error('E-mail non envoyé', c.id, e);
+      await rate(c, String(e));
     }
   }
 }
@@ -120,13 +131,15 @@ Deno.serve(async (req) => {
   const { data: s } = await sb.from('forge_secrets').select('valeur').eq('cle', 'jeton_service').single();
   if (!s?.valeur || req.headers.get('x-forge-jeton') !== s.valeur) return new Response('Accès refusé', { status: 401 });
   const bilan = { envoyes: 0, erreurs: 0, fichiers: 0, verifies: 0 };
-  try {
-    await envoyerCourriels(bilan);
-    await purgerFichiers(bilan);
-    await verifierStockage(bilan);
-  } catch (e) {
-    console.error(e);
-    return Response.json({ ...bilan, erreur: String(e) }, { status: 500 });
+  // chaque travail à part : une panne des e-mails n'empêche pas d'effacer les fichiers supprimés
+  const erreurs: string[] = [];
+  for (const travail of [envoyerCourriels, purgerFichiers, verifierStockage]) {
+    try {
+      await travail(bilan);
+    } catch (e) {
+      console.error(e);
+      erreurs.push(String(e));
+    }
   }
-  return Response.json(bilan);
+  return Response.json(erreurs.length ? { ...bilan, erreur: erreurs.join(' ; ') } : bilan, { status: erreurs.length ? 500 : 200 });
 });

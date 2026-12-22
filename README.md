@@ -147,7 +147,7 @@ Deux versions du site tournent en même temps, chacune avec sa propre base Supab
 | Production | https://forgerole.fr | `main` | projet « forgerole » (secret `SUPABASE_DB_URL`) |
 | Test | https://test.forgerole.fr | `test` | projet « forgerole-test » (secret `SUPABASE_DB_URL_TEST`) |
 
-Chaque nouveauté est d'abord poussée sur `test`. On l'essaie sur test.forgerole.fr (bandeau violet « Version de test »), puis on la pousse sur `main` une fois validée. `js/config.js` choisit la base d'après l'adresse du site ; le workflow `supabase.yml` met à jour la base qui correspond à la branche. Les fichiers de test sont rangés sous `test/` dans les mêmes buckets R2. La base de test reçoit aussi des données fictives (`supabase/donnees-test.sql` : 12 comptes en `@forgerole-test.invalid`, mot de passe `TestForge2026`, GN « Les Ombres de Valmont » et « Les Cendres du Nord ») ; aucun e-mail n'est envoyé aux adresses en `.invalid`.
+Chaque nouveauté est d'abord poussée sur `test`. On l'essaie sur test.forgerole.fr (bandeau violet « Version de test »), puis on la pousse sur `main` une fois validée. `js/config.js` choisit la base d'après l'adresse du site ; le workflow `supabase.yml` met à jour la base qui correspond à la branche. Les fichiers de test sont rangés sous `test/` dans les mêmes buckets R2. La base de test reçoit aussi des données fictives (`supabase/donnees-test.sql` : 20 comptes en `@forgerole-test.invalid`, mot de passe `TestForge2026`, 5 GN et 6 vitrines ; pour les remettre à zéro, augmenter `version`) ; aucun e-mail n'est envoyé aux adresses en `.invalid`.
 
 ## Organisation des fichiers
 

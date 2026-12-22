@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=95';
+import { getApi } from './api.js?v=96';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
@@ -8,16 +8,16 @@ import {
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
   demanderMotDePasse, SEXES, CATEGORIES_PARTENAIRE, encartActif, CHAMPS_RETOUR_DEFAUT, champsRetour, gnTermine,
   GENRES_VITRINE, TYPES_EVENEMENT, lienVitrine, choixDroitImageHtml, badgeDroitImage, libelleDroitImage, DROITS_IMAGE,
-  jaugeDonsHtml, euros, etatAbonnement, tarifsPour, POUR_TARIF,
-} from './ui.js?v=95';
-import { creerOutils } from './outils.js?v=95';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=95';
-import { creerZip } from './zip.js?v=95';
-import { creerSecurite } from './securite.js?v=95';
-import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=95';
-import { creerInscriptions } from './inscriptions.js?v=95';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=95';
-import { demanderJetonAntiRobot } from './antirobot.js?v=95';
+  jaugeDonsHtml, euros, etatAbonnement, tarifsPour, POUR_TARIF, enCsv, telechargerCsv,
+} from './ui.js?v=96';
+import { creerOutils } from './outils.js?v=96';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=96';
+import { creerZip } from './zip.js?v=96';
+import { creerSecurite } from './securite.js?v=96';
+import { creerGroupes, champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour, pastilleGroupeHtml } from './groupes.js?v=96';
+import { creerInscriptions } from './inscriptions.js?v=96';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=96';
+import { demanderJetonAntiRobot } from './antirobot.js?v=96';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -408,8 +408,49 @@ function ouvrirSuggestion(cle, libelle) {
 // Numéro de la navigation en cours : une page encore en chargement quand on en ouvre une autre
 // (ex. « Mes jeux » cliqué pendant le tableau de bord) ne doit pas afficher son erreur par-dessus.
 let tourRouteur = 0;
+// Toutes les pages s'écrivent dans le même bloc « vue ». Une page lente quittée en route finissait par s'afficher
+// par-dessus la suivante : on attend donc qu'elle ait fini (5 s au plus) avant de dessiner la nouvelle.
+let vueEnCours = null; // page en train de se dessiner
+let premierBloc = null; // premier élément de la page affichée, pour voir si une autre l'a remplacée
+async function finirPageQuittee(tour) {
+  const avant = vueEnCours;
+  if (!avant) return;
+  vue.innerHTML = '<p class="chargement">Chargement…</p>';
+  let finie = false;
+  await Promise.race([avant.then(() => { finie = true; }), new Promise((ok) => { setTimeout(ok, 5000); })]);
+  // toujours pas finie : on passe outre, et on redessinera la page ouverte si l'autre revient l'écraser
+  if (!finie) avant.then(() => { if (tour === tourRouteur) routerSur(); });
+  if (tour === tourRouteur) vue.innerHTML = '<p class="chargement">Chargement…</p>';
+}
+async function dessinerVue(tour, dessiner) {
+  vue.innerHTML = '<p class="chargement">Chargement…</p>';
+  const travail = dessiner();
+  const attente = travail.catch(() => {}).then(() => {
+    if (vueEnCours === attente) vueEnCours = null;
+    if (tour === tourRouteur) premierBloc = vue.firstElementChild;
+  });
+  vueEnCours = attente;
+  try {
+    await travail;
+  } catch (e) {
+    if (tour !== tourRouteur) return;
+    console.error(e);
+    vue.innerHTML = `<div class="encart encart-erreur">Erreur : ${esc(e.message)}</div>`;
+  }
+}
+// Action (enregistrer, supprimer…) qui finit après un changement de page : si elle a redessiné l'ancienne page, on remet la bonne
+document.addEventListener('forge-action', (e) => {
+  const tour = tourRouteur;
+  e.detail.then(() => {
+    if (tour === tourRouteur) premierBloc = vue.firstElementChild;
+    else if (vueEnCours || vue.firstElementChild !== premierBloc) routerSur();
+  });
+});
+
 async function router() {
   const tour = ++tourRouteur;
+  await finirPageQuittee(tour);
+  if (tour !== tourRouteur) return;
   let [nom, param] = (location.hash.slice(1) || (gnCourant ? 'accueil' : 'jeux')).split('/');
   // anciennes adresses des modèles de fiches
   if (nom === 'fiche' || nom === 'config-pnj') [nom, param] = ['fiches', nom === 'fiche' ? 'perso' : 'pnj'];
@@ -426,20 +467,13 @@ async function router() {
     if (cle === 'ma-vitrine' && !mesVitrines.length) cle = 'jeux';
     if (estSuperAdmin()) {
       [nbDemandesNouvelles, nbVitrinesAValider] = await Promise.all([
-        api.listDemandes().then((l) => l.filter((d) => d.statut === 'nouvelle').length).catch(() => 0),
-        api.listVitrinesAValider().then((l) => l.length).catch(() => 0),
+        api.nbDemandesNouvelles().catch(() => 0),
+        api.nbVitrinesAValider().catch(() => 0),
       ]);
     }
     if (tour !== tourRouteur) return;
     dessinerMenu(cle);
-    vue.innerHTML = '<p class="chargement">Chargement…</p>';
-    try {
-      await VUES_FORGE[cle](param ? decodeURIComponent(param) : undefined);
-    } catch (e) {
-      if (tour !== tourRouteur) return;
-      console.error(e);
-      vue.innerHTML = `<div class="encart encart-erreur">Erreur : ${esc(e.message)}</div>`;
-    }
+    await dessinerVue(tour, async () => VUES_FORGE[cle](param ? decodeURIComponent(param) : undefined));
     return;
   }
   let cle = VUES[nom] ? nom : 'accueil';
@@ -454,7 +488,7 @@ async function router() {
     securiteActive ? api.traiteBienetre().catch(() => false) : false,
     securiteActive ? api.referentsBienetre().then((l) => l.some((r) => r.user_id === moi().id)).catch(() => false) : false,
     estMj() && aDroit('questions')
-      ? api.listDemandes({ gn: gnCourant.id }).then((l) => l.filter((d) => d.statut === 'nouvelle').length).catch(() => 0) : null,
+      ? api.nbDemandesNouvelles({ gn: gnCourant.id }).catch(() => 0) : null,
     !estMj() && mod('groupes') ? api.listGroupes().then((l) => l.length).catch(() => 0) : 0,
   ]);
   if (nbQ !== null) nbQuestionsNouvelles = nbQ;
@@ -462,28 +496,23 @@ async function router() {
   if (!accesVue(cle)) cle = 'accueil';
   if (MODULE_VUE[cle] && !mod(MODULE_VUE[cle])) cle = 'accueil';
   if (cle === 'bienetre' && !traiteBienetre) cle = 'accueil';
-  [nbSignalementsNouveaux] = await Promise.all([
-    traiteBienetre ? api.signalementsGn().then((l) => l.filter((x) => x.statut === 'nouveau').length).catch(() => 0) : 0,
-    compterNouveautes(cle),
-  ]);
   // un PNJ n'a ni fiche perso ni BG ; un joueur n'a pas de fiche PNJ
   if (!estMj() && moi().role === 'pnj' && (cle === 'personnage' || cle === 'bg')) cle = 'ma-fiche-pnj';
   if (cle === 'ma-fiche-pnj' && moi().role !== 'pnj') cle = 'accueil';
-  if (tour !== tourRouteur) return;
   dessinerMenu(cle);
-  vue.innerHTML = '<p class="chargement">Chargement…</p>';
-  try {
+  // les autres pastilles du menu arrivent pendant que la page se dessine
+  compterNouveautes(cle).then((change) => {
+    if (change && tour === tourRouteur && !document.getElementById('menu').contains(document.activeElement)) dessinerMenu(cle);
+  }).catch(() => {});
+  await dessinerVue(tour, async () => {
     await VUES[cle](param ? decodeURIComponent(param) : undefined);
+    if (tour !== tourRouteur) return;
     // charte mise à jour depuis la dernière acceptation : alerte sur l'accueil des joueurs et PNJ
     if (cle === 'accueil' && !estMj() && mod('securite')) await securite.bandeauCharte().catch(() => {});
     // le retour sur le jeu s'écrit justement une fois le GN terminé ; un signalement reste possible après le jeu
     if (gnCourant?.statut === 'archive') marquerLectureSeule(['retour', 'securite', 'bienetre'].includes(cle));
-  } catch (e) {
-    if (tour !== tourRouteur) return;
-    console.error(e);
-    vue.innerHTML = `<div class="encart encart-erreur">Erreur : ${esc(e.message)}</div>`;
-  }
-  vue.focus({ preventScroll: true });
+  });
+  if (tour === tourRouteur) vue.focus({ preventScroll: true });
 }
 
 // GN terminé : bandeau, et formulaires désactivés pour tous sauf les ORGA+
@@ -510,8 +539,11 @@ document.getElementById('deconnexion').onclick = async () => {
 
 async function rafraichirSession() {
   session = await api.getSession();
-  const urls = await api.photoUrls([moi()]).catch(() => ({}));
-  document.getElementById('qui').innerHTML = `${avatarHtml(urls[moi().id], nomComplet(moi()))} <span class="qui-nom">${esc(nomComplet(moi()))}${badgeRole(moi().role) ? ' ' + badgeRole(moi().role) : ''}</span>`;
+  // la photo arrive ensuite (serveur de fichiers) : la page ne l'attend pas
+  const p = moi();
+  const dessinerQui = (url) => { document.getElementById('qui').innerHTML = `${avatarHtml(url, nomComplet(p))} <span class="qui-nom">${esc(nomComplet(p))}${badgeRole(p.role) ? ' ' + badgeRole(p.role) : ''}</span>`; };
+  dessinerQui();
+  api.photoUrls([p]).then((urls) => { if (urls[p.id] && moi() === p) dessinerQui(urls[p.id]); }).catch(() => {});
   document.getElementById('qui').title = nomComplet(moi());
   // lot W : admin ForgeRôle sans double authentification → droits en pause, on le lui dit partout
   document.getElementById('bandeau-mfa')?.remove();
@@ -774,19 +806,24 @@ async function carteGnPretHtml(ev, suivi) {
 }
 
 // Pastilles du menu (lot X) : BG arrivés depuis la dernière visite, documents à envoyer ou à vérifier
+// Renvoie vrai si un nombre a changé (le menu est alors à redessiner)
 async function compterNouveautes(cle) {
-  nbBgNouveaux = 0;
-  nbDocumentsAFaire = 0;
-  nbDocumentsAVerifier = 0;
+  const g = gnCourant;
   const joueur = !estMj() && !moi().liste_attente;
-  const [bgs, demandes, recus] = await Promise.all([
+  const documents = mod('envois') && (joueur || aDroit('inscriptions'));
+  const [bgs, demandes, recus, signalements] = await Promise.all([
     joueur && moi().role === 'joueur' && mod('bg') && cle !== 'bg' ? api.listBg(moi().id).catch(() => []) : [],
-    mod('envois') && (joueur || aDroit('inscriptions')) ? api.listDocumentsDemandes().catch(() => []) : [],
-    mod('envois') && (joueur || aDroit('inscriptions')) ? api.listDocumentsRecus().catch(() => []) : [],
+    documents ? api.listDocumentsDemandes().catch(() => []) : [],
+    documents ? api.listDocumentsRecus().catch(() => []) : [],
+    traiteBienetre ? api.signalementsGn().catch(() => []) : [],
   ]);
+  if (gnCourant !== g) return false;
+  const avant = [nbBgNouveaux, nbDocumentsAFaire, nbDocumentsAVerifier, nbSignalementsNouveaux].join();
   nbBgNouveaux = bgs.filter((b) => estNouveau(dateBgVisible(b), 'bg')).length;
-  if (joueur) nbDocumentsAFaire = documentsManquants(demandes, recus, moi(), gnCourant).length;
-  else if (estMj()) nbDocumentsAVerifier = recus.filter((r) => r.statut === 'recu').length;
+  nbDocumentsAFaire = joueur ? documentsManquants(demandes, recus, moi(), g).length : 0;
+  nbDocumentsAVerifier = !joueur && estMj() ? recus.filter((r) => r.statut === 'recu').length : 0;
+  nbSignalementsNouveaux = signalements.filter((x) => x.statut === 'nouveau').length;
+  return avant !== [nbBgNouveaux, nbDocumentsAFaire, nbDocumentsAVerifier, nbSignalementsNouveaux].join();
 }
 
 // Lien vers le Discord du GN (réglé par l'ORGA+ dans « Infos du GN »)
@@ -1723,7 +1760,7 @@ async function vueJoueurs(filtreInitial) {
 }
 
 function exporterCsv(joueurs) {
-  telechargerCsv(csvJoueurs(joueurs), 'joueurs');
+  telechargerCsv(lignesCsvJoueurs(joueurs), `joueurs-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 // Cellule « Suivi » des listes Joueurs et PNJ : paiement, logistique, liens, trombinoscope
 function suiviCelluleHtml(j, suivi) {
@@ -1737,7 +1774,7 @@ function suiviCelluleHtml(j, suivi) {
   return `<small class="suivi">${morceaux.join('<br>')}</small>`;
 }
 
-function csvJoueurs(joueurs) {
+function lignesCsvJoueurs(joueurs) {
   const cols = [
     ['Prénom', (j) => j.prenom], ['Nom', (j) => j.nom], ['Email', (j) => j.email], ['Téléphone', (j) => j.telephone], ['Discord', (j) => j.discord],
     ['Date de naissance', (j) => j.date_naissance], ['Contact urgence', (j) => j.urgence_nom],
@@ -1754,8 +1791,7 @@ function csvJoueurs(joueurs) {
     ...(joueurs.some((j) => j.charte) ? [['Charte (version acceptée)', (j) => j.charte?.version ?? 'aucune'], ['Charte à jour', (j) => (j.charte?.etat === 'ok' ? 'oui' : 'non')], ['Charte acceptée le', (j) => (j.charte?.le ? fmtDateCourte(j.charte.le) : '')]] : []),
     ...(mod('droit_image') ? [['Droit à l\'image', (j) => libelleDroitImage(j.droit_image)], ['Droit à l\'image choisi le', (j) => (j.droit_image_le ? fmtDateCourte(j.droit_image_le) : '')]] : []),
   ];
-  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  return [cols.map(([t]) => cell(t)).join(';'), ...joueurs.map((j) => cols.map(([, f]) => cell(f(j))).join(';'))].join('\r\n');
+  return [cols.map(([t]) => t), ...joueurs.map((j) => cols.map(([, f]) => f(j)))];
 }
 
 // Boutons de double validation (référent puis ORGA+) pour un objet (fiche ou BG)
@@ -2250,10 +2286,11 @@ function brancherOnglets(racine = vue) {
   };
   barre.querySelectorAll('[data-onglet]').forEach((b) => { b.onclick = () => montrer(b.dataset.onglet); });
   // un champ obligatoire vide dans un onglet caché : on ouvre son onglet
-  racine.addEventListener('invalid', (e) => {
+  // (écouté sur chaque formulaire, redessiné avec la page : rien ne s'accumule sur « vue », qui reste en place)
+  racine.querySelectorAll('form').forEach((f) => f.addEventListener('invalid', (e) => {
     const p = e.target.closest('.panneau');
     if (p && p.hidden) montrer(p.dataset.panneau.split(' ')[0]);
-  }, true);
+  }, true));
   montrer(barre.querySelector('.actif').dataset.onglet);
 }
 
@@ -2645,7 +2682,6 @@ async function vueTaches() {
     faites: new Set(faites.filter((f) => f.joueur_id === j.id).map((f) => f.tache_id)),
   });
   const ctxs = joueurs.map((j) => [j, ctxDe(j)]);
-  const n = joueurs.length;
 
   vue.innerHTML = `
     <h1>Tâches des joueurs</h1>
@@ -2922,7 +2958,7 @@ async function vueMaFichePnj() {
 //  Fin du GN (ORGA+) : statut final des persos, export complet, clôture
 // ---------------------------------------------------------------------
 async function vueCloture() {
-  const [{ joueurs }, ev] = await Promise.all([chargerTout(), api.getEvent()]);
+  const [{ joueurs, pnjs }, ev] = await Promise.all([chargerTout(), api.getEvent()]);
   const avecPerso = joueurs.filter((j) => j.perso).sort((a, b) => (a.perso.nom || '').localeCompare(b.perso.nom || ''));
   const clos = ev.statut === 'archive';
   const fini = joursAvant(ev.date_fin || ev.date_debut) < 0;
@@ -2967,7 +3003,7 @@ async function vueCloture() {
       j.perso.vivant = sel.value !== 'non';
     }, `${sel.value === 'non' ? 'Mort' : 'Vivant'} : enregistré.`);
   });
-  document.getElementById('export-zip').onclick = (e) => action(e.target, () => exporterGn(joueurs, ev, document.getElementById('export-etat')), 'Export prêt.');
+  document.getElementById('export-zip').onclick = (e) => action(e.target, () => exporterGn([...joueurs, ...pnjs], ev, document.getElementById('export-etat')), 'Export prêt.');
   const btn = document.getElementById('cloturer');
   if (btn) {
     btn.onclick = () => {
@@ -2985,22 +3021,23 @@ async function vueCloture() {
 }
 
 // Rassemble tout le GN dans un ZIP : tableur, données en JSON et fichiers
-async function exporterGn(joueurs, ev, etat) {
+// inscrits : joueurs et PNJ
+async function exporterGn(inscrits, ev, etat) {
   const sur = (t) => String(t || 'sans-nom').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 80);
+  const nomDe = (id) => nomComplet(inscrits.find((j) => j.id === id) || {}) || id;
   etat.textContent = 'Préparation des données…';
-  const [pnjs, fiches, docs, mjDocs, bgs, comps, archs, taches, equipe, annonces, groupes, membresGroupes] = await Promise.all([
-    Promise.resolve(joueurs.filter((j) => j.role === 'pnj')), api.listFichesPnj().catch(() => []), api.listDocuments(), api.listMjFichiers(),
+  const [fiches, docs, mjDocs, bgs, comps, archs, taches, equipe, annonces, groupes, membresGroupes] = await Promise.all([
+    api.listFichesPnj().catch(() => []), api.listDocuments(), api.listMjFichiers(),
     api.listBg(), api.listCompetences(), api.listArchetypes(), api.listTaches().catch(() => []), api.listEquipe(), api.listAnnonces(),
     api.listGroupes().catch(() => []), api.listGroupeMembres().catch(() => []),
   ]);
   const fichiers = [
-    { nom: 'joueurs.csv', contenu: '\ufeff' + csvJoueurs(joueurs.filter((j) => j.role !== 'pnj')) },
+    { nom: 'joueurs.csv', contenu: '\ufeff' + enCsv(lignesCsvJoueurs(inscrits.filter((j) => j.role !== 'pnj'))) },
     { nom: 'gn.json', contenu: JSON.stringify({ exporte_le: new Date().toISOString(), gn: ev, archetypes: archs, competences: comps, taches, equipe, annonces,
-      groupes: groupes.map((g) => ({ ...g, membres: membresGroupes.filter((m) => m.groupe_id === g.id).map((m) => nomComplet(joueurs.find((j) => j.id === m.user_id) || {}) || m.user_id) })) }, null, 2) },
-    { nom: 'joueurs.json', contenu: JSON.stringify(joueurs.map(({ referents, ...j }) => ({ ...j, referents: (referents || []).map(nomComplet) })), null, 2) },
-    { nom: 'fiches-pnj.json', contenu: JSON.stringify(fiches.map((f) => ({ ...f, nom: nomComplet(pnjs.find((p) => p.id === f.user_id) || {}) })), null, 2) },
+      groupes: groupes.map((g) => ({ ...g, membres: membresGroupes.filter((m) => m.groupe_id === g.id).map((m) => nomDe(m.user_id)) })) }, null, 2) },
+    { nom: 'joueurs.json', contenu: JSON.stringify(inscrits.map(({ referents, ...j }) => ({ ...j, referents: (referents || []).map(nomComplet) })), null, 2) },
+    { nom: 'fiches-pnj.json', contenu: JSON.stringify(fiches.map((f) => ({ ...f, nom: nomDe(f.user_id) })), null, 2) },
   ];
-  const nomDe = (id) => nomComplet(joueurs.find((j) => j.id === id) || {}) || id;
   const lots = [
     ...bgs.map((b) => ({ dossier: `bg/${sur(nomDe(b.joueur_id))}`, item: b, url: () => api.bgUrl(b) })),
     ...docs.map((d) => ({ dossier: 'documents-publics', item: d, url: () => api.documentUrl(d) })),
@@ -3443,6 +3480,8 @@ async function vueSite() {
 
   document.getElementById('rgpd').onclick = (e) => action(e.target, async () => {
     const r = await api.entretienQuotidien();
+    const enErreur = Object.keys(r).filter((k) => r[k]?.erreur);
+    if (enErreur.length) { console.error(r); throw new Error(`Entretien fait en partie. Étapes en échec : ${enErreur.join(', ').replaceAll('_', ' ')}.`); }
     const bilan = [r.rappels_taches && `${r.rappels_taches} rappel(s) de tâche`, r.profils_nettoyes && `${r.profils_nettoyes} profil(s) nettoyé(s)`, r.relances && `${r.relances} rappel(s) d'inactivité`, r.suppressions && `${r.suppressions} compte(s) inactif(s) supprimé(s)`].filter(Boolean);
     toast(bilan.length ? `${bilan.join(', ')}.` : 'Rien à faire pour l\'instant.');
   });
@@ -4058,8 +4097,9 @@ async function vueMaVitrine(ouverte) {
       if (onglet) onglet.location.href = `${lienPage}&apercu=1`;
       mesVitrines = await api.mesVitrines();
       await vueMaVitrine(v.id);
+      return true;
     }, { brouillon: 'Brouillon enregistré.', apercu: 'Brouillon enregistré : aperçu ouvert dans un nouvel onglet.', soumettre: 'Envoyé à la validation. Vous serez prévenu par e-mail.' }[mode])
-      .then((r) => { if (r === undefined && onglet && onglet.location.href === 'about:blank') onglet.close(); });
+      .then((r) => { if (!r && onglet) onglet.close(); });
   };
   const abandon = document.getElementById('mv-abandon');
   if (abandon) {
@@ -4699,7 +4739,7 @@ async function vueDemandes(ouverte, { gn: g = null } = {}) {
     <h1>${g ? 'Questions des joueurs' : 'Demandes'} <span class="compteur">${demandes.length}</span></h1>
     <p class="aide">${g
     ? 'Les questions posées par les joueurs et PNJ de ce GN depuis leur espace (« Questions aux orgas »). Votre réponse s\'affiche dans leur espace ; s\'ils répondent, la question repasse en « Nouvelle ».'
-    : `Les messages envoyés depuis la page <a href="contact.html" target="_blank">Contact</a> et les demandes des personnes connectées (« Mes demandes »). Répondez ici : la réponse est gardée dans l'historique${api.mode === 'demo' ? ' (en mode réel, elle partira aussi par e-mail)' : ' et sera envoyée par e-mail dès que l\'envoi sera branché'}.`}</p>
+    : `Les messages envoyés depuis la page <a href="contact.html" target="_blank">Contact</a> et les demandes des personnes connectées (« Mes demandes »). Répondez ici : la réponse est gardée dans l'historique${api.mode === 'demo' ? ' (en mode réel, elle partira aussi par e-mail)' : ' et part aussi par e-mail'}.`}</p>
     <div class="filtres">
       <select id="dm-statut" aria-label="Statut"><option value="actives">Nouvelles et en cours</option>${Object.entries(STATUTS_DEMANDE).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}<option value="">Toutes</option></select>
       ${g ? '' : `<select id="dm-motif" aria-label="Motif"><option value="">Tous les motifs</option>${Object.entries(MOTIFS_DEMANDE).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`}
@@ -5031,20 +5071,9 @@ async function vueAdmin(recherche) {
   champRecherche.oninput = dessiner;
   filtre.onchange = dessiner;
   document.getElementById('export-comptes').onclick = () => {
-    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lignes = [['Prénom', 'Nom', 'Email', 'GN et rôles', 'Admin ForgeRôle', 'Inscrit le', 'Dernière connexion'].map(cell).join(';'),
-      ...comptes.map((c) => [c.prenom, c.nom, c.email, gnsDe(c).map((x) => `${nomGn(x.gn_id)} (${ROLES_GN[x.role]})`).join(', '), c.super_admin ? 'oui' : '', fmtDateCourte(c.created_at), dateHeure(c.last_sign_in_at)].map(cell).join(';'))];
-    telechargerCsv(lignes.join('\r\n'), 'comptes');
+    telechargerCsv([['Prénom', 'Nom', 'Email', 'GN et rôles', 'Admin ForgeRôle', 'Inscrit le', 'Dernière connexion'],
+      ...comptes.map((c) => [c.prenom, c.nom, c.email, gnsDe(c).map((x) => `${nomGn(x.gn_id)} (${ROLES_GN[x.role]})`).join(', '), c.super_admin ? 'oui' : '', fmtDateCourte(c.created_at), dateHeure(c.last_sign_in_at)])], `comptes-${new Date().toISOString().slice(0, 10)}.csv`);
   };
-}
-
-function telechargerCsv(csv, nom) {
-  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${nom}-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 // ---------------------------------------------------------------------
@@ -5137,11 +5166,16 @@ if (brutInscrire) {
     if (deja) api.choisirGn(aInscrire);
   } catch (e) {
     toast(e.message, 'erreur');
+    // compte tout neuf et GN avec un âge minimum : on garde la demande, elle repart une fois la date de naissance remplie
+    if (/date de naissance/.test(e.message) && !demande.reessai) {
+      localStorage.setItem('forge-inscrire', JSON.stringify({ ...demande, reessai: true }));
+      location.hash = 'profil';
+    }
   }
 }
 
-let gns = await api.listGns();
-mesVitrines = await api.mesVitrines().catch(() => []);
+let gns;
+[gns, mesVitrines] = await Promise.all([api.listGns(), api.mesVitrines().catch(() => [])]);
 const miens = gns.filter((g) => g.mon_role);
 // lien vers un GN précis (espace.html?gn=<adresse>#…), par exemple depuis un e-mail
 const gnDuLien = new URLSearchParams(location.search).get('gn');

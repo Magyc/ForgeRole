@@ -1,6 +1,6 @@
 // Inscriptions (lot O) : groupes d'amis invités par un lien, FAQ du GN, import d'une liste de joueurs.
 // (« tablées » dans la base, pour ne pas confondre avec les groupes et factions en jeu)
-import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj } from './ui.js?v=95';
+import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj, telechargerCsv, lireFichierTexte } from './ui.js?v=96';
 
 // Jeton d'un lien (groupe d'amis ou invitation) : un identifiant, rien d'autre
 export const estJeton = (t) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t || '');
@@ -217,11 +217,7 @@ export function creerInscriptions(ctx) {
     const exp = document.getElementById('export-groupes');
     if (exp) exp.onclick = () => {
       const lignes = [['Groupe', 'Prénom', 'Nom', 'Rôle', 'Note de l\'orga'], ...liste.flatMap((t) => t.membres.map((m) => [t.nom, m.prenom, m.nom, ROLES_GN[m.role] || m.role, t.note_orga || '']))];
-      const csv = lignes.map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
-      a.download = `groupes-amis-${gn().slug || 'gn'}.csv`;
-      a.click();
+      telechargerCsv(lignes, `groupes-amis-${gn().slug || 'gn'}.csv`);
     };
     vue.querySelectorAll('.groupe-amis').forEach((carte) => {
       const tid = carte.dataset.id;
@@ -365,7 +361,7 @@ export function creerInscriptions(ctx) {
     const texte = document.getElementById('import-texte');
     const lire = async () => {
       const f = fichier.files[0];
-      if (f) return /\.xlsx$/i.test(f.name) ? lireXlsx(await f.arrayBuffer()) : lireCsv(await f.text());
+      if (f) return /\.xlsx$/i.test(f.name) ? lireXlsx(await f.arrayBuffer()) : lireCsv(await lireFichierTexte(f));
       return lireCsv(texte.value);
     };
     document.getElementById('import-lire').onclick = (e) => action(e.target, async () => {
@@ -445,7 +441,7 @@ export function creerInscriptions(ctx) {
     zone.querySelector('#import-annuler').onclick = () => { zone.innerHTML = ''; };
     form.onsubmit = (e) => {
       e.preventDefault();
-      const ok = lignesValides().filter((x) => !x.probleme).map(({ probleme, ...x }) => x);
+      const ok = lignesValides().filter((x) => !x.probleme).map(({ email, prenom, nom, role }) => ({ email, prenom, nom, role }));
       if (!confirm(`Inviter ${ok.length} personne(s) à ${g.nom} ?${g.statut === 'publie' ? ' Chacune recevra un e-mail.' : ''}`)) return;
       action(e.submitter, async () => {
         const b = await api.importerJoueurs(ok, form.valider.checked);

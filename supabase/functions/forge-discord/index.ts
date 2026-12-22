@@ -911,7 +911,8 @@ async function traiterFile() {
         bilan.faits++;
       } catch (e) {
         console.error('Discord', t.quoi, e);
-        await sb.from('discord_file').update({ erreur: String(e).slice(0, 500), reserve_le: null }).eq('id', t.id);
+        // la réservation reste : nouvel essai au plus tôt 5 minutes plus tard, pas 5 essais d'affilée
+        await sb.from('discord_file').update({ erreur: String(e).slice(0, 500) }).eq('id', t.id);
         bilan.erreurs++;
       }
     }

@@ -1,8 +1,8 @@
 // Page de connexion / inscription.
-import { getApi } from './api.js?v=95';
-import { esc, action, toast, bandeauDemo, completerPied } from './ui.js?v=95';
-import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=95';
-import { brancherAntiRobot } from './antirobot.js?v=95';
+import { getApi } from './api.js?v=96';
+import { esc, action, toast, bandeauDemo, completerPied } from './ui.js?v=96';
+import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=96';
+import { brancherAntiRobot } from './antirobot.js?v=96';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -49,10 +49,19 @@ const retour = demande.startsWith('#') ? `espace.html#${demande.slice(1)}`
 if (params.has('nouveau')) {
   formC.hidden = true;
   document.querySelector('.onglets').hidden = true;
-  formN.hidden = false;
+  // lien reçu par e-mail expiré ou déjà utilisé : pas de session, le nouveau mot de passe serait refusé
+  // Compte à double authentification : Supabase veut le code avant de changer le mot de passe.
+  if (!(await api.getSession())) location.replace('connexion.html?lien-expire');
+  else if (await codeRequis()) demanderCode();
+  else formN.hidden = false;
 } else if (await api.getSession()) {
   if (await codeRequis()) demanderCode();
   else location.replace(retour);
+} else if (params.has('lien-expire')) {
+  const note = document.createElement('p');
+  note.className = 'encart encart-attention';
+  note.textContent = 'Ce lien a expiré ou a déjà servi. Saisissez votre email puis cliquez sur « Mot de passe oublié » pour en recevoir un nouveau.';
+  document.querySelector('.onglets').before(note);
 } else if (params.has('inscription')) {
   // venu du bouton « S'inscrire à ce GN » : on propose de créer un compte
   montrer('inscription');
@@ -75,6 +84,11 @@ formCode.onsubmit = (e) => {
   e.preventDefault();
   action(formCode.querySelector('[type=submit]'), async () => {
     await api.mfaValiderConnexion(formCode.code.value);
+    if (params.has('nouveau')) {
+      formCode.hidden = true;
+      formN.hidden = false;
+      return;
+    }
     location.href = retour;
   });
 };

@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=95';
+import { erreurMotDePasse } from './motdepasse.js?v=96';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -1963,6 +1963,9 @@ export function create() {
       return d.id;
     },
     // Demandes à traiter : celles adressées à ForgeRôle (super admin) ou les questions d'un GN (gn)
+    async nbDemandesNouvelles({ gn: g = null } = {}) {
+      return (await this.listDemandes({ gn: g })).filter((d) => d.statut === 'nouvelle').length;
+    },
     async listDemandes({ gn: g = null } = {}) {
       if (g) { if (gn !== g || !aDroit('questions')) throw new Error('Réservé aux orgas chargés des questions.'); } else exigerSuperAdmin();
       const db = lireDb();
@@ -2201,6 +2204,9 @@ export function create() {
     async deposerImageVitrine(v, image) {
       if (!gereVitrine(lireDb(), v) && !moiBrut()?.super_admin) throw new Error('Accès refusé.');
       return lireFichier(image);
+    },
+    async nbVitrinesAValider() {
+      return (await this.listVitrinesAValider()).length;
     },
     async listVitrinesAValider() {
       exigerSuperAdmin();

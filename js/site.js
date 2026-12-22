@@ -1,11 +1,11 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=95';
+import { getApi } from './api.js?v=96';
 import {
-  esc, datesEvenement, compteARebours, texteEnParagraphes, bandeauDemo, completerPied, toast, boutonsFichierHtml, brancherBoutonsFichier,
+  esc, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, bandeauDemo, completerPied, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
   charteHtml, fmtDateCourte, CATEGORIES_PARTENAIRE,
-} from './ui.js?v=95';
-import { faqHtml, estJeton } from './inscriptions.js?v=95';
+} from './ui.js?v=96';
+import { faqHtml, estJeton } from './inscriptions.js?v=96';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -242,7 +242,7 @@ try {
   }
 
   // Inscription : bouton en haut et en bas de la page
-  if (ev.id && ev.statut === 'publie' && compte !== 'Événement passé') {
+  if (ev.id && ev.statut === 'publie' && !gnTermine(ev)) {
     const boutons = [document.getElementById('btn-inscription'), document.getElementById('btn-inscription-bas')];
     const statut = document.getElementById('hero-statut');
     const complet = ev.places_max && nb >= ev.places_max;
@@ -275,6 +275,10 @@ try {
         };
       }
       if (invitOk) montrerEncart('Vous êtes déjà inscrit à ce GN : rien de plus à faire.');
+    } else if (joursAvant(ev.date_debut) < 0) {
+      statut.textContent = 'Le jeu est en cours : les inscriptions sont closes.';
+      boutons[0].hidden = true;
+      document.getElementById('cta-bas').hidden = true;
     } else {
       const attente = modulesActifs(ev).attente;
       // invité par l'orga (import) : place gardée, même complet
@@ -311,7 +315,7 @@ try {
     }
   }
   // arrivée directe sur une ancre (#equipe…) une fois la page remplie
-  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+  if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
 } catch (e) {
   if (e.introuvable) {
     document.title = 'GN introuvable · ForgeRôle';

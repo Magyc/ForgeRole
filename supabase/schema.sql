@@ -364,7 +364,10 @@ begin
            is distinct from
            (old.date_naissance, old.telephone, old.urgence_nom, old.urgence_telephone, old.regime, old.sante, old.remarques, old.discord) then
       update public.participations set inscription_valide_le = null, inscription_valide_par = null
-        where user_id = new.id and not public.is_mjplus(gn_id);
+        where user_id = new.id and inscription_valide_le is not null and not public.is_mjplus(gn_id)
+          -- un GN terminé garde son historique : il n'y a plus rien à revalider
+          and exists (select 1 from public.gns g where g.id = gn_id and g.statut <> 'archive'
+                      and coalesce(g.date_fin, g.date_debut, current_date) >= current_date);
     end if;
   end if;
   new.updated_at := now();
@@ -737,6 +740,12 @@ begin
     new.updated_at := now();
     return new;
   end if;
+  -- « ajouter ou modifier » (upsert) sur une fiche déjà là : ce déclencheur passe d'abord en INSERT puis en
+  -- UPDATE. On ne contrôle que l'UPDATE, qui connaît la fiche d'avant (sinon l'archétype paraissait vide et
+  -- les compétences réservées à un archétype étaient refusées au joueur).
+  if tg_op = 'INSERT' and exists (select 1 from public.personnages where gn_id = new.gn_id and joueur_id = new.joueur_id) then
+    return new;
+  end if;
   if tg_op = 'UPDATE' and (new.gn_id <> old.gn_id or new.joueur_id <> old.joueur_id) then
     raise exception 'Modification interdite';
   end if;
@@ -784,6 +793,13 @@ begin
   elsif new.statut = 'valide' then
     new.statut := 'soumis';
   end if;
+  new.updated_at := now();
+
+  -- Compétences et budget : contrôlés seulement quand ils changent. Une fiche qu'un ORGA+ a laissée dépasser
+  -- le budget peut ainsi être validée ou commentée par un ORGA, et son texte corrigé par le joueur.
+  if tg_op = 'UPDATE' and new.competences is not distinct from old.competences and new.archetype_id is not distinct from old.archetype_id then
+    return new;
+  end if;
 
   select coalesce(array_agg(distinct x::uuid), '{}') into ids
     from jsonb_array_elements_text(coalesce(new.competences, '[]'::jsonb)) x;
@@ -804,8 +820,6 @@ begin
   if total > coalesce(budget, 10) and not public.is_mjplus(new.gn_id) then
     raise exception 'Trop de points dépensés (% sur %). Seul un ORGA+ peut dépasser le budget.', total, budget;
   end if;
-
-  new.updated_at := now();
   return new;
 end;
 $$;
@@ -1115,6 +1129,9 @@ begin
   if not exists (select 1 from public.gns where id = g and statut = 'publie' and desactive_le is null) then
     raise exception 'Ce GN n''est pas ouvert aux inscriptions';
   end if;
+  if exists (select 1 from public.gns where id = g and coalesce(date_fin, date_debut) < current_date) then
+    raise exception 'Ce GN est passé : les inscriptions sont fermées';
+  end if;
   -- âge minimum le premier jour du jeu
   if exists (select 1 from public.gns where id = g and age_min is not null) then
     select date_naissance into naissance from public.coordonnees where id = auth.uid();
@@ -1138,6 +1155,8 @@ begin
       and a.version = (select max(ch.version) from public.chartes ch where ch.gn_id = g)) then
     raise exception 'Lisez et acceptez la charte du GN avant de vous inscrire';
   end if;
+  -- une inscription à la fois par GN : deux personnes ne prennent pas ensemble la dernière place
+  perform pg_advisory_xact_lock(hashtext('forge-inscription-' || g::text));
   perform set_config('forge.rejoindre', auth.uid()::text, true);
   if inv_id is not null then
     perform set_config('forge.code_ok', g::text, true);
@@ -1210,7 +1229,8 @@ declare
   d1 uuid := public.dossier_uuid(chemin, 1);
   d2 uuid := public.dossier_uuid(chemin, 2);
 begin
-  if chemin is null or chemin like '%..%' then
+  -- jamais de dossier vide, « . » ou « .. » : l'adresse serait simplifiée et viserait un autre dossier que celui contrôlé
+  if chemin is null or chemin like '%..%' or chemin ~ '(^|/)\.?(/|$)' then
     return false;
   end if;
   return coalesce(case b
@@ -1436,6 +1456,8 @@ begin
     and not exists (
       select 1 from public.participations p join public.gns g on g.id = p.gn_id
       where p.user_id = c.id
+        -- un GN désactivé depuis 3 mois ne justifie plus de garder ces infos
+        and (g.desactive_le is null or g.desactive_le >= now() - interval '3 months')
         and g.statut <> 'archive' and (coalesce(g.date_fin, g.date_debut) is null or coalesce(g.date_fin, g.date_debut) >= current_date - interval '3 months')
     )
     and not exists (
@@ -1563,30 +1585,48 @@ revoke execute on function public.nettoyage_comptes_inactifs() from public, anon
 grant execute on function public.nettoyage_comptes_inactifs() to authenticated;
 
 -- Tâche de nuit : tout l'entretien RGPD en un appel
+-- Une étape de l'entretien : si elle échoue, les autres passent quand même et l'erreur est dans le bilan
+create or replace function public.etape_entretien(etape text)
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  r jsonb;
+begin
+  execute format('select to_jsonb(public.%I())', etape) into r;
+  return r;
+exception when others then
+  raise warning 'Entretien, étape % : %', etape, sqlerrm;
+  return jsonb_build_object('erreur', sqlerrm);
+end;
+$$;
+revoke execute on function public.etape_entretien(text) from public, anon, authenticated;
+
 create or replace function public.entretien_quotidien()
 returns jsonb
 language plpgsql security definer set search_path = public
 as $$
 declare
-  n int;
+  comptes jsonb;
 begin
   if auth.uid() is not null and not public.is_super_admin() then
     raise exception 'Réservé à l’admin ForgeRôle';
   end if;
-  n := public.nettoyage_rgpd();
   -- demandes de contact et journal des orgas : pas gardés plus longtemps qu'utile
   delete from public.demandes where updated_at < now() - interval '2 years';
   delete from public.journal where created_at < now() - interval '1 year';
-  return public.nettoyage_comptes_inactifs() || jsonb_build_object('profils_nettoyes', n, 'rappels_taches', public.rappels_echeances(),
-    'alerte_stockage', public.alerte_stockage())
-    -- lot N : signalements bien-être
-    || jsonb_build_object('signalements_effaces', public.nettoyage_signalements())
-    -- lot O : invitations des imports de joueurs
-    || jsonb_build_object('invitations_effacees', public.nettoyage_invitations())
-    -- lot W : documents déposés par les inscrits
-    || jsonb_build_object('documents_effaces', public.nettoyage_documents_recus())
-    -- abonnements des vitrines : rappel 30 jours avant la fin (fonction plus bas)
-    || jsonb_build_object('rappels_abonnements', public.rappels_abonnements());
+  comptes := public.etape_entretien('nettoyage_comptes_inactifs');
+  if comptes ? 'erreur' then
+    comptes := jsonb_build_object('comptes_inactifs', comptes);
+  end if;
+  return comptes || jsonb_build_object(
+    'profils_nettoyes', public.etape_entretien('nettoyage_rgpd'),
+    'rappels_taches', public.etape_entretien('rappels_echeances'),
+    'alerte_stockage', public.etape_entretien('alerte_stockage'),
+    'signalements_effaces', public.etape_entretien('nettoyage_signalements'),    -- lot N
+    'invitations_effacees', public.etape_entretien('nettoyage_invitations'),     -- lot O
+    'documents_effaces', public.etape_entretien('nettoyage_documents_recus'),    -- lot W
+    'rappels_abonnements', public.etape_entretien('rappels_abonnements'));       -- 30 jours avant la fin
 end;
 $$;
 revoke execute on function public.entretien_quotidien() from public, anon;
@@ -1675,8 +1715,9 @@ begin
   if source = cible then
     raise exception 'Le GN source et le GN cible sont identiques';
   end if;
-  update public.gns set points_competences = s.points_competences, champs_fiche = s.champs_fiche
-    from (select points_competences, champs_fiche from public.gns where id = source) s where id = cible;
+  update public.gns set points_competences = s.points_competences, champs_fiche = s.champs_fiche,
+      champs_pnj = s.champs_pnj, champs_retour = s.champs_retour
+    from (select points_competences, champs_fiche, champs_pnj, champs_retour from public.gns where id = source) s where id = cible;
   for a in select * from public.archetypes where gn_id = source loop
     insert into public.archetypes (gn_id, nom, description) values (cible, a.nom, a.description)
       on conflict (gn_id, nom) do update set description = excluded.description
@@ -1881,6 +1922,23 @@ create policy "demande_messages: écriture" on public.demande_messages for inser
       and ((de_la_forge and public.traite_demande(x.gn_id)) or (not de_la_forge and x.user_id = auth.uid()))
   )
 );
+
+-- Limite : 20 messages par jour et par demande pour la personne qui l'a envoyée (chacun part aussi par e-mail à l'équipe)
+create or replace function public.limiter_messages_demande()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is not null and not new.de_la_forge
+     and (select count(*) from public.demande_messages m where m.demande_id = new.demande_id and not m.de_la_forge
+          and m.created_at > now() - interval '1 day') >= 20 then
+    raise exception 'Vous avez envoyé beaucoup de messages aujourd''hui : attendez la réponse.';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists limiter_messages_demande on public.demande_messages;
+create trigger limiter_messages_demande before insert on public.demande_messages for each row execute function public.limiter_messages_demande();
 
 -- Une réponse fait avancer le statut : l'équipe répond → en cours ; le demandeur relance → nouvelle
 create or replace function public.suivi_demande()
@@ -2292,6 +2350,9 @@ begin
       join public.participations pa on pa.gn_id = t.gn_id and pa.role = 'joueur' and not pa.liste_attente
     where t.echeance = current_date + 3
       and coalesce((g.modules ->> 'taches')::boolean, true)
+      -- pas de rappel au joueur pour ce que seuls les orgas peuvent faire (valider, donner le BG), ni pour un module éteint
+      and t.verification not in ('inscription_validee', 'fiche_validee', 'bg_recu')
+      and (t.verification <> 'logistique_remplie' or coalesce((g.modules ->> 'logistique')::boolean, false))
       and public.cible_pour(t.gn_id, t.cible_groupes, pa.user_id)
   loop
     if not public.tache_faite(r.t, r.user_id) then
@@ -2591,7 +2652,8 @@ begin
   -- lot X : annonces programmées arrivées à leur heure (et leur e-mail éventuel)
   begin
     perform public.publier_annonces_programmees();
-  exception when undefined_function then null;
+  -- une annonce en erreur n'arrête pas les autres envois
+  exception when others then raise warning 'Annonces programmées : %', sqlerrm;
   end;
   -- Discord : annonces arrivées à leur heure, travail du bot en attente ou en échec
   begin
@@ -2599,7 +2661,7 @@ begin
     if exists (select 1 from public.discord_file where essais < 5) then
       perform public.appeler_fonction('forge-discord', '{"file": true}'::jsonb);
     end if;
-  exception when undefined_function or undefined_table then null;
+  exception when others then raise warning 'Discord : %', sqlerrm;
   end;
   if exists (select 1 from public.courriels where envoye_le is null and essais < 5)
      or exists (select 1 from public.fichiers_a_supprimer)
@@ -4009,6 +4071,11 @@ begin
   insert into public.signalements_bienetre (gn_id, auteur, anonyme, moment, message)
     values (g, case when anonyme then null else auth.uid() end, coalesce(anonyme, false), moment, message)
     returning * into s;
+  -- signalements anonymes en rafale : tous enregistrés, mais les référents ne reçoivent pas plus de 10 e-mails par jour
+  if s.anonyme and (select count(*) from public.signalements_bienetre x where x.gn_id = g and x.anonyme
+                    and x.created_at > now() - interval '1 day') > 10 then
+    return s.id;
+  end if;
   perform public.prevenir_bienetre(s, 'Nouveau signalement bien-être · ' || (select nom from public.gns where id = g),
     'Un signalement confidentiel vient d''être envoyé' || case when s.anonyme then ' (anonyme)' else '' end
     || '. Pour protéger la personne, son message n''est pas recopié dans cet e-mail : lisez-le sur ForgeRôle.');
@@ -5445,9 +5512,11 @@ declare
   a record;
   n int := 0;
 begin
-  for a in select * from public.annonces
-           where email_cible is not null and email_envoye_le is null and publie_le <= now()
-           order by publie_le limit 20 loop
+  -- GN supprimé (désactivé) : rien ne part ; s'il est rétabli bien plus tard, on n'envoie pas une vieille annonce
+  for a in select an.* from public.annonces an join public.gns g on g.id = an.gn_id and g.desactive_le is null
+           where an.email_cible is not null and an.email_envoye_le is null and an.publie_le <= now()
+             and an.publie_le > now() - interval '7 days'
+           order by an.publie_le limit 20 loop
     -- marquée d'abord : jamais deux envois, même si la lettre échoue (limite du jour…)
     update public.annonces set email_envoye_le = now() where id = a.id;
     begin
@@ -6908,3 +6977,23 @@ end;
 $$;
 revoke execute on function public.rappels_abonnements() from public, anon, authenticated;
 
+-- ---------- Index des clés étrangères (revue du 22/12) ----------
+-- Sans eux, supprimer un compte, un groupe, une compétence ou un archétype relit chaque table en entier.
+create index if not exists competences_archetype on public.competences(archetype_id);
+create index if not exists competences_prerequis on public.competences(prerequis_id);
+create index if not exists personnages_archetype on public.personnages(archetype_id);
+create index if not exists personnages_importe_de on public.personnages(importe_de);
+create index if not exists groupe_membres_user on public.groupe_membres(user_id);
+create index if not exists dotations_competence on public.dotations(competence_id);
+create index if not exists dotations_archetype on public.dotations(archetype_id);
+create index if not exists dotations_groupe on public.dotations(groupe_id);
+create index if not exists dotations_user on public.dotations(user_id);
+create index if not exists dotations_remises_user on public.dotations_remises(user_id);
+create index if not exists documents_recus_user on public.documents_recus(user_id);
+create index if not exists charte_acceptations_user on public.charte_acceptations(user_id);
+create index if not exists tablee_membres_tablee on public.tablee_membres(tablee_id);
+create index if not exists signalements_bienetre_auteur on public.signalements_bienetre(auteur);
+create index if not exists invitations_utilisee_par on public.invitations_gn(utilisee_par);
+create index if not exists journal_auteur on public.journal(auteur);
+create index if not exists discord_file_gn on public.discord_file(gn_id);
+create index if not exists discord_etats_user on public.discord_etats(user_id);

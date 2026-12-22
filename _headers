@@ -10,3 +10,14 @@
 # Fichiers techniques du dépôt : pas besoin de les servir
 /supabase/*
   X-Robots-Tag: noindex
+
+# Mémoire du navigateur. Les scripts et le style portent un numéro de version (?v=…) à augmenter à chaque changement ;
+# une journée seulement, pour qu'un oubli se corrige tout seul. Polices et images changent très rarement.
+/js/*
+  Cache-Control: public, max-age=86400
+/css/style.css
+  Cache-Control: public, max-age=86400
+/css/polices/*
+  Cache-Control: public, max-age=31536000, immutable
+/img/*
+  Cache-Control: public, max-age=604800
