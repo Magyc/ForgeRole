@@ -60,8 +60,10 @@ jobs:
       - name: Mettre à jour la base (en une seule transaction)
         if: steps.conf.outputs.pret == 'oui'
         run: |
-          docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 \
-            sh -c 'psql "$DB_URL" -v ON_ERROR_STOP=1 -q -1 -f /s/schema.sql'
+          # en un seul envoi : la base n'est verrouillée que quelques secondes (voir supabase/appliquer.py)
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install --quiet psycopg2-binary==2.9.10
+          /tmp/venv/bin/python supabase/appliquer.py supabase/schema.sql
           # adresse du projet, pour que la base puisse appeler la fonction forge-envoi
           docker run --rm postgres:17 psql "$DB_URL" -v ON_ERROR_STOP=1 -q \
             -c "insert into public.forge_secrets (cle, valeur) values ('url_projet', 'https://${{ steps.conf.outputs.ref }}.supabase.co') on conflict (cle) do update set valeur = excluded.valeur"

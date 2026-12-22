@@ -170,6 +170,7 @@ Chaque nouveauté est d'abord poussée sur `test`. On l'essaie sur test.forgerol
 | `_headers` | En-têtes de sécurité pour Cloudflare Pages |
 | `css/style.css` | Couleurs et mise en page (variables en haut du fichier) |
 | `supabase/schema.sql` | Base de données et règles de sécurité |
+| `supabase/appliquer.py` | Applique le schéma en un seul envoi (la base n'est verrouillée que quelques secondes) |
 
 ## Pour plus tard
 
