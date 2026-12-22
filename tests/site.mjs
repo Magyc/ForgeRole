@@ -276,7 +276,6 @@ async function parcoursAdmin() {
   console.log('  ok  Admin : double authentification activée, menus ouverts');
   await allerA(s, 'site', 'ForgeRôle');
   verifier('Admin : carte « Bêta-test » dans les réglages', await s.page.locator('#form-beta #b-code').count() === 1, 'carte absente');
-  verifier('Admin : « Changer de compte » visible', await s.page.locator('.comptes-test').count() === 1, 'menu absent');
   await parcourir(s, { gnsMax: 0 });
   await s.contexte.close();
   // nouvelle connexion : le code est demandé (un code ne sert qu'une fois : on attend le suivant)
@@ -288,6 +287,21 @@ async function parcoursAdmin() {
   await t.page.click('#form-code [type=submit]');
   await menuPret(t.page, 'comptes');
   console.log('  ok  Admin : connexion avec le code');
+  // « Changer de compte » : vers un compte fictif, vers un autre, puis retour avec tous ses droits
+  const versCompte = async (selecteur) => {
+    await t.page.click('.comptes-test summary');
+    await Promise.all([t.page.waitForEvent('load', { timeout: 30000 }), t.page.click(`.comptes-test-liste ${selecteur}`)]);
+    await menuPret(t.page, 'jeux');
+    await vuePrete(t);
+  };
+  t.ou = 'Admin > Changer de compte';
+  for (const [i, nom] of [[0, 'Camille Durand'], [1, 'Lucas Martin']]) {
+    await versCompte(`[data-i="${i}"]`);
+    verifier(`Admin : passe sur le compte de ${nom}`, (await t.page.textContent('.entete')).includes(nom) && !(await t.page.locator('#menu-contenu a[href="#comptes"]').count()), 'autre compte affiché');
+  }
+  await versCompte('[data-perso]');
+  await menuPret(t.page, 'comptes');
+  console.log('  ok  Admin : revient à son compte, menus Admin ouverts');
   await t.contexte.close();
 }
 
