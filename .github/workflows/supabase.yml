@@ -187,6 +187,7 @@ jobs:
           serveur=$(requete "select discord_bot ->> 'guild' from public.forge_reglages where id = 1")
           bienvenue=$(requete "select discord_bot -> 'salons' ->> 'bienvenue' from public.forge_reglages where id = 1")
           lire() { curl -sS -H "Authorization: Bot $DISCORD_BOT_TOKEN" "https://discord.com/api/v10$1"; }
+          lire "/guilds/$serveur/channels" | jq -c '[sort_by(.position)[] | select(.type != 4 and (.permission_overwrites | all(.deny != "1024"))) | .name]'
           lire "/guilds/$serveur/onboarding" | jq -c '{accueil: .enabled, salons_par_defaut: (.default_channel_ids | length), questions: [.prompts[] | {title, in_onboarding, choix: (.options | length)}]}'
           lire "/guilds/$serveur/auto-moderation/rules" | jq -c '[.[] | {name, enabled}]'
           lire "/guilds/$serveur/welcome-screen" | jq -c '{bienvenue: (.welcome_channels // [] | length)}'
