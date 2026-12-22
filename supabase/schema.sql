@@ -962,7 +962,7 @@ language sql stable security definer set search_path = public
 as $$
   select exists (
     select 1 from public.bg_fichiers
-    where chemin = chemin_fichier and joueur_id = auth.uid()
+    where chemin = chemin_fichier and joueur_id = auth.uid() and public.participe(gn_id, joueur_id)
       and valide_referent_le is not null and valide_mjplus_le is not null
   );
 $$;
@@ -975,7 +975,8 @@ drop policy if exists "bg: suppression MJ+" on public.bg_fichiers;
 create policy "bg: lecture" on public.bg_fichiers
   for select using (
     public.peut_gerer(gn_id, joueur_id)
-    or (joueur_id = auth.uid() and valide_referent_le is not null and valide_mjplus_le is not null)
+    -- plus d'accès pour qui a quitté le GN ou en a été retiré
+    or (joueur_id = auth.uid() and valide_referent_le is not null and valide_mjplus_le is not null and public.participe(gn_id, joueur_id))
   );
 create policy "bg: ajout MJ" on public.bg_fichiers
   for insert with check (
@@ -2090,6 +2091,8 @@ alter table public.forge_reglages add column if not exists asso_rna text;
 alter table public.forge_reglages add column if not exists asso_email text check (asso_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$');
 alter table public.forge_reglages add column if not exists directeur_publication text;
 alter table public.forge_reglages add column if not exists asso_telephone text;
+-- tant que l'association n'existe pas : personne responsable des données, nommée dans la page Confidentialité
+alter table public.forge_reglages add column if not exists responsable_donnees text;
 
 -- ---------- Secrets internes (jamais lisibles depuis le site) ----------
 create table if not exists public.forge_secrets (

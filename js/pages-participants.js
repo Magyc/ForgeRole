@@ -5,13 +5,13 @@ import {
   recrutePnj, DROITS_IMAGE, gnTermine, badgeStatut, badgeRole, avatarHtml, estOrgaRole, telechargerCsv, champsFiche, SEXES, libelleDroitImage,
   lireFormulaire, champsProfilHtml, boutonsFichierHtml, brancherBoutonsFichier, champsPersoHtml, donneesPerso, champsFichePnj, champsHtml,
   lireChamps, joursAvant, enCsv,
-} from './ui.js?v=110';
-import { documentsManquants } from './envois.js?v=110';
-import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=110';
-import { creerZip } from './zip.js?v=110';
+} from './ui.js?v=111';
+import { documentsManquants } from './envois.js?v=111';
+import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=111';
+import { creerZip } from './zip.js?v=111';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=110';
+export const VERSION = '?v=111';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let

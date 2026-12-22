@@ -3,11 +3,11 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=110';
-import { demanderJetonAntiRobot } from './antirobot.js?v=110';
+} from './ui.js?v=111';
+import { demanderJetonAntiRobot } from './antirobot.js?v=111';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=110';
+export const VERSION = '?v=111';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri, ongletsHtml, brancherOnglets;
@@ -176,6 +176,7 @@ async function vueSite() {
         ${champReglage('asso_adresse', 'Adresse du siège', '', '')}
         ${champReglage('asso_email', 'E-mail de contact (et données personnelles)', 'type="email"')}
         ${champReglage('asso_telephone', 'Téléphone de l\'association', 'type="tel"', 'Obligatoire dans les mentions légales d\'une association.')}
+        ${champReglage('responsable_donnees', 'Responsable des données (tant que l\'association n\'existe pas)', 'maxlength="100" autocomplete="off"', 'Prénom et nom, affichés dans la page Confidentialité (demandé par le RGPD). N\'est plus affiché une fois l\'association créée.')}
         ${champReglage('directeur_publication', 'Directeur ou directrice de la publication', 'placeholder="Nom du ou de la président(e)"')}
         <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
       </form>

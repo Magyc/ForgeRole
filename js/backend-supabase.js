@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=110';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=110';
+import { erreurMotDePasse } from './motdepasse.js?v=111';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=111';
 
 // Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
 const CLE_ADMIN_TEST = 'forge-test-admin';
@@ -44,7 +44,7 @@ const CHAMPS_PUBLICS = ['prenom', 'nom', 'pseudo', 'afficher_pseudo'];
 const CLE_GN = 'forge-gn';
 const CHAMPS_PERSO = ['lettres_gn', 'lettres_forge', 'date_naissance', 'telephone', 'discord', 'urgence_nom', 'urgence_telephone', 'regime', 'sante', 'remarques', 'consentement_sante_le', 'accord_parental_le'];
 // Réglages de ForgeRôle modifiables par le super admin
-const CHAMPS_REGLAGES = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication',
+const CHAMPS_REGLAGES = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication', 'responsable_donnees',
   'dons_actifs', 'dons_couts', 'dons_recus', 'dons_periode', 'dons_maj_le', 'dons_merci', 'dons_donateurs', 'abonnements_actifs', 'tarifs', 'tarifs_texte'];
 // valeurs non textuelles des réglages (interrupteurs, listes, montant) : gardées telles quelles, jamais remplacées par null
 const valeurReglage = (k, v) => {

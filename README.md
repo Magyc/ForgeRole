@@ -187,7 +187,7 @@ Les navigateurs gardent les anciens fichiers en mémoire. Après chaque modifica
 
 ## Tests automatiques
 
-Joués à chaque publication sur `test` et `main` par `.github/workflows/tests.yml`. Un échec envoie un e-mail à `ALERTE_EMAIL` ; il ne bloque pas la mise en ligne, donc regarder le résultat sur `test` avant de passer en production.
+Joués à chaque publication sur `test` et `main` par `.github/workflows/tests.yml`. Un échec confirmé par un deuxième essai envoie un e-mail à `ALERTE_EMAIL`, avec PROD ou TEST dans l'objet (de même pour la surveillance du site, avec 10 minutes entre les deux essais, et la sauvegarde nocturne, 5 minutes) ; il ne bloque pas la mise en ligne, donc regarder le résultat sur `test` avant de passer en production.
 
 - **Fichiers** (`npm run --prefix tests fichiers`) : syntaxe, numéro `?v=` unique, imports, noms inconnus, contrat « partage » entre `espace.js` et les `pages-*.js`, liens internes, copie du Markdown des e-mails.
 - **Base** (`tests/base/verifier.sh`, Postgres local et vide) : `schema.sql` joué deux fois, données fictives, puis `droits.sql` (qui peut lire et modifier quoi) et `beta.sql` (règles de la bêta). Ajouter une ligne à `droits.sql` à chaque nouvelle règle d'accès.
