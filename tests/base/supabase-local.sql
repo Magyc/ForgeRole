@@ -4,6 +4,7 @@ do $$ begin
   create role anon nologin;
   create role authenticated nologin;
   create role service_role nologin bypassrls;
+  create role supabase_auth_admin nologin bypassrls;
 exception when duplicate_object then null; end $$;
 create schema auth;
 create schema storage;

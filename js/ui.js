@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=103';
-import { debutEnregistrement } from './saisie.js?v=103';
+import { markdownHtml } from './markdown.js?v=104';
+import { debutEnregistrement } from './saisie.js?v=104';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -123,7 +123,7 @@ export function texteEnParagraphes(t) {
   return markdownHtml(t || '');
 }
 
-// Les comptes fictifs de supabase/donnees-test.sql (mot de passe commun TestForge2026)
+// Les comptes fictifs de supabase/donnees-test.sql (sans mot de passe connu : seul l'Admin ForgeRôle les ouvre)
 const COMPTES_TEST = [
   ['Camille Durand', 'camille.durand', 'ORGA+ des Ombres de Valmont et des Cendres du Nord (brouillon), gère l\'asso Les Compagnons de Valmont'],
   ['Lucas Martin', 'lucas.martin', 'ORGA de Valmont (voit tous les joueurs, annonces, questions), référent bien-être'],
@@ -168,8 +168,7 @@ function selecteurComptesTest(api) {
         <button type="button" class="compte-test${c.email === actuel ? ' actuel' : ''}" data-i="${i}" ${c.email === actuel ? 'disabled' : ''}>
           <strong>${esc(c.nom)}</strong><span>${esc(c.role)}</span>
         </button>`).join('')}
-      <p class="aide">${enPerso ? 'Votre compte est gardé : un bouton permettra d\'y revenir sans mot de passe.'
-        : 'Mot de passe commun des comptes fictifs : TestForge2026.'}</p>`;
+      <p class="aide">Menu visible de l'Admin ForgeRôle seulement. Votre compte est gardé : un bouton permet d'y revenir sans mot de passe.</p>`;
     liste.querySelector('[data-perso]')?.addEventListener('click', (e) => aller(e.currentTarget, () => api.revenirCompteTestPerso()));
     liste.querySelectorAll('[data-i]').forEach((b) => {
       b.onclick = () => aller(b, () => api.changerCompteTest(COMPTES_TEST[b.dataset.i].email));
@@ -180,13 +179,25 @@ function selecteurComptesTest(api) {
   return d;
 }
 
+// Bêta (version de test) : ce que chaque testeur doit savoir, sur toutes les pages
+const dateFr = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+export const lienDiscord = (r) => (/^https:\/\//.test(r?.discord_url || '') ? r.discord_url : null);
+function bandeauBetaHtml(r) {
+  const discord = lienDiscord(r);
+  return `Site de bêta-test, jusqu'au ${esc(dateFr(r.beta.fin))} : tout sera ensuite effacé.
+    <strong>N'entrez pas de vraies infos de santé ni de vrai contact d'urgence.</strong>
+    <a href="aide.html#beta">En savoir plus</a>${discord ? ` · <a href="${esc(discord)}" target="_blank" rel="noopener">Donner mon avis sur Discord</a>` : ''}`;
+}
+
 export function bandeauDemo(api) {
   // version de test (test.forgerole.fr) : bandeau permanent, tout en haut, pour ne jamais la confondre avec la vraie
   if (/^(test|forgerole-test)\./.test(location.hostname)) {
     const t = document.createElement('div');
     t.className = 'bandeau-demo bandeau-test';
     t.innerHTML = '<span>Version de test de ForgeRôle : données fictives, tout peut être effacé. Le vrai site est forgerole.fr.</span>';
-    if (api.changerCompteTest) t.append(selecteurComptesTest(api));
+    if (api.peutChangerCompte) api.peutChangerCompte().then((oui) => { if (oui) t.append(selecteurComptesTest(api)); }).catch(() => {});
+    reglagesPublics ||= api.getReglages().catch(() => ({}));
+    reglagesPublics.then((r) => { if (r.beta) t.querySelector('span').innerHTML = bandeauBetaHtml(r); });
     queueMicrotask(() => document.body.prepend(t));
   }
   if (api.mode !== 'demo') return;

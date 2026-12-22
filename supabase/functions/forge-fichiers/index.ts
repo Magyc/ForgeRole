@@ -12,6 +12,19 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const ESPACES = ['bg', 'documents', 'mj', 'photos'];
+// Type donné à chaque fichier, d'après son extension. Tout le reste est un simple téléchargement :
+// aucun fichier déposé ne peut s'ouvrir comme une page web sur l'adresse des fichiers de ForgeRôle.
+const TYPES: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', heic: 'image/heic',
+  pdf: 'application/pdf', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8',
+  mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', mp4: 'video/mp4', webm: 'video/webm',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', zip: 'application/zip',
+};
+const REFUSES = /\.(html?|xhtml?|xht|shtml|mht|mhtml|svgz?|xml|xsl|xslt|m?js|css|swf|hta|php)$/i;
+const typeDe = (chemin: string) => TYPES[chemin.split('/').pop()!.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? ''] ?? 'application/octet-stream';
 const OPERATION: Record<string, string> = { lire: 'lire', televerser: 'ecrire', supprimer: 'supprimer' };
 
 const reponse = (corps: unknown, status = 200) =>
@@ -24,6 +37,9 @@ Deno.serve(async (req) => {
     const { action, bucket, chemins, tailles, nom } = await req.json();
     if (!OPERATION[action] || !ESPACES.includes(bucket) || !Array.isArray(chemins) || !chemins.length || chemins.length > 200) {
       return reponse({ error: 'Demande invalide.' }, 400);
+    }
+    if (action === 'televerser' && chemins.some((c) => typeof c !== 'string' || REFUSES.test(c))) {
+      return reponse({ error: 'Ce type de fichier n’est pas accepté (page web, SVG, script). Envoyez plutôt un PDF, une image ou un document.' }, 400);
     }
     // client « au nom de » la personne connectée : les règles de la base s'appliquent
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
@@ -58,8 +74,8 @@ Deno.serve(async (req) => {
     }
     const urls = await Promise.all(chemins.map((c: string, i: number) => (!droits[i] ? null : action === 'lire'
       ? signer(objet(bucket, c), 'GET', 3600, nom || undefined)
-      : signer(objet(bucket, c), 'PUT', 600))));
-    return reponse({ urls });
+      : signer(objet(bucket, c), 'PUT', 600, undefined, typeDe(c)))));
+    return reponse(action === 'televerser' ? { urls, types: chemins.map(typeDe) } : { urls });
   } catch (e) {
     console.error(e);
     return reponse({ error: 'Erreur du serveur de fichiers.' }, 500);

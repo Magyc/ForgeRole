@@ -1,8 +1,8 @@
 // Page de connexion / inscription.
-import { getApi } from './api.js?v=103';
-import { esc, action, toast, bandeauDemo, completerPied, champsPseudoHtml, brancherPseudo } from './ui.js?v=103';
-import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=103';
-import { brancherAntiRobot } from './antirobot.js?v=103';
+import { getApi } from './api.js?v=104';
+import { esc, action, toast, bandeauDemo, completerPied, champsPseudoHtml, brancherPseudo, lienDiscord } from './ui.js?v=104';
+import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=104';
+import { brancherAntiRobot } from './antirobot.js?v=104';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -17,6 +17,18 @@ const pseudoAffiche = brancherPseudo(formI);
 // anti-robots (si activé dans la configuration) : un jeton par envoi
 const jetonConnexion = brancherAntiRobot(formC);
 const jetonInscription = brancherAntiRobot(formI);
+
+// Bêta (version de test) : un code est demandé pour créer un compte
+const reglages = await api.getReglages().catch(() => ({}));
+if (reglages.beta) {
+  const discord = lienDiscord(reglages);
+  const bloc = document.createElement('div');
+  bloc.className = 'panneau';
+  bloc.innerHTML = `<p class="encart encart-attention">Site de <strong>bêta-test</strong> : comptes et GN seront effacés après la bêta. N'entrez pas de vraies infos de santé ni de vrai contact d'urgence.</p>
+    <div class="champ"><label for="i-code-beta">Code bêta</label><input id="i-code-beta" name="code_beta" maxlength="40" autocomplete="off" required>
+    <small class="aide">Donné par l'équipe de ForgeRôle${discord ? ` (<a href="${esc(discord)}" target="_blank" rel="noopener">Discord de la bêta</a>)` : ''}.</small></div>`;
+  formI.prepend(bloc);
+}
 
 // Double authentification : après le mot de passe, le code de l'application
 function demanderCode() {
@@ -118,6 +130,7 @@ formI.onsubmit = (e) => {
     const r = await api.signUp(formI.email.value, formI.password.value, {
       nom: formI.nom.value.trim(), prenom: formI.prenom.value.trim(), pseudo: formI.pseudo.value.trim(), afficherPseudo: pseudoAffiche(),
       lettresForge: formI.lettres_forge.checked, captchaToken: await jetonInscription(),
+      ...(reglages.beta ? { codeBeta: formI.code_beta.value.trim() } : {}),
     });
     if (r.needsConfirmation) {
       formI.innerHTML = '<p class="encart">Compte créé ! Un email de confirmation vient de vous être envoyé. Cliquez sur le lien qu\'il contient, puis revenez vous connecter.</p>';

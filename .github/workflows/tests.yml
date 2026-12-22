@@ -75,17 +75,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: tests/attendre.sh
+      - name: Ouvrir les comptes fictifs aux tests
+        id: jeton
+        run: |
+          jeton=$(openssl rand -hex 32)
+          echo "::add-mask::$jeton"
+          echo "JETON_TESTS=$jeton" >> "$GITHUB_ENV"
+          docker run --rm -e DB_URL -e jeton="$jeton" postgres:17 sh -c "psql \"\$DB_URL\" -v ON_ERROR_STOP=1 -q -c \"insert into public.forge_secrets (cle, valeur) values ('jeton_tests', '\$jeton') on conflict (cle) do update set valeur = excluded.valeur\""
       - name: Pages de chaque rôle
         run: node tests/site.mjs test
       - name: Ouvrir le compte admin fictif
         id: admin
         if: ${{ !cancelled() }}
         run: |
-          mdp="$(openssl rand -hex 24)Aa1"
-          echo "::add-mask::$mdp"
-          echo "ADMIN_MDP=$mdp" >> "$GITHUB_ENV"
-          docker run --rm -e DB_URL -e mdp="$mdp" -v "$PWD/tests/base:/s:ro" postgres:17 \
-            sh -c 'psql "$DB_URL" -q -v mdp="$mdp" -f /s/admin-fictif-ouvrir.sql'
+          docker run --rm -e DB_URL -v "$PWD/tests/base:/s:ro" postgres:17 \
+            sh -c 'psql "$DB_URL" -q -f /s/admin-fictif-ouvrir.sql'
       - name: Écrans Admin ForgeRôle
         if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
         run: node tests/site.mjs test admin
@@ -94,6 +98,11 @@ jobs:
         run: |
           docker run --rm -e DB_URL -v "$PWD/tests/base:/s:ro" postgres:17 \
             sh -c 'psql "$DB_URL" -q -f /s/admin-fictif-fermer.sql'
+
+      - name: Refermer les comptes fictifs
+        if: ${{ always() && steps.jeton.outcome != 'skipped' }}
+        run: |
+          docker run --rm -e DB_URL postgres:17 sh -c "psql \"\$DB_URL\" -v ON_ERROR_STOP=1 -q -c \"delete from public.forge_secrets where cle = 'jeton_tests'\""
 
   prevenir:
     name: Prévenir en cas d'échec

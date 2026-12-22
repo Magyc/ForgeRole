@@ -6,7 +6,8 @@
 --  À chaque nouvelle version, le workflow efface d'abord les publications du bot sur les serveurs
 --  Discord de test (donnees-test/discord.py), dépose les images (donnees-test/images.tsv) sur R2
 --  sous test/, puis ce script efface l'ancien jeu (purge.sql) et installe le nouveau (jeu.sql).
---  Comptes : mot de passe TestForge2026, adresses en @forgerole-test.invalid (aucun e-mail envoyé).
+--  Pendant la bêta (des testeurs inscrits), le workflow refuse la remise à zéro.
+--  Comptes : adresses en @forgerole-test.invalid (aucun e-mail envoyé), sans mot de passe connu.
 -- =====================================================================
 \set version '2'
 select coalesce((select valeur from public.forge_secrets where cle = 'donnees_test_version'), '') = :'version' as a_jour \gset

@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      DB_URL_TEST: ${{ secrets.SUPABASE_DB_URL_TEST }}
       PHRASE: ${{ secrets.SAUVEGARDE_MOT_DE_PASSE }}
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -43,7 +44,7 @@ jobs:
           echo "actif=oui" >> "$GITHUB_OUTPUT"
 
       - name: Sauvegarde chiffrée vers R2
-        if: steps.reveil.outputs.actif == 'oui' && env.DB_URL != '' && env.R2_ACCOUNT_ID != ''
+        if: github.ref_name == 'main' && steps.reveil.outputs.actif == 'oui' && env.DB_URL != '' && env.R2_ACCOUNT_ID != ''
         run: |
           set -euo pipefail
           if [ -z "$PHRASE" ]; then echo "::error::Ajoutez le secret SAUVEGARDE_MOT_DE_PASSE (les sauvegardes sont toujours chiffrées)."; exit 1; fi
@@ -71,6 +72,19 @@ jobs:
           # place prise par les sauvegardes : comptée dans la jauge de stockage du site
           docker run --rm -e DB_URL postgres:17 psql "$DB_URL" -v ON_ERROR_STOP=1 -q \
             -c "insert into public.forge_secrets (cle, valeur) values ('sauvegardes_octets', '$total') on conflict (cle) do update set valeur = excluded.valeur"
+
+      # base de test (bêta) : même bucket, même chiffrement, même nettoyage ci-dessus (30 jours, 1 Go en tout)
+      - name: Sauvegarde chiffrée de la base de test
+        if: ${{ !cancelled() && env.DB_URL_TEST != '' && env.R2_ACCOUNT_ID != '' && env.PHRASE != '' }}
+        run: |
+          set -euo pipefail
+          f="test-forgerole-$(date -u +%F).sql.gz.gpg"
+          docker run --rm -e DB_URL_TEST postgres:17 sh -c 'pg_dump "$DB_URL_TEST" --no-owner --no-privileges --schema=public --schema=auth' \
+            | gzip -9 \
+            | gpg --batch --yes --pinentry-mode loopback --passphrase "$PHRASE" --symmetric --cipher-algo AES256 -o "$f"
+          ls -la "$f"
+          if [ "$R2_JURIDICTION" = "aucune" ]; then ep="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"; else ep="https://$R2_ACCOUNT_ID.eu.r2.cloudflarestorage.com"; fi
+          aws s3 cp "$f" "s3://forge-sauvegardes/$f" --endpoint-url "$ep"
 
       - name: Prévenir l'admin en cas d'échec
         if: failure()

@@ -11,6 +11,9 @@ sql -f tests/base/supabase-local.sql
 "${PYTHON:-python3}" supabase/appliquer.py supabase/schema.sql
 sql -1 -f supabase/donnees-test.sql
 sql -f tests/base/droits.sql
-for i in 1 2; do sql -v mdp=essai -f tests/base/admin-fictif-ouvrir.sql; sql -f tests/base/admin-fictif-fermer.sql; done
+sql -f supabase/donnees-test/beta.sql
+sql -f supabase/donnees-test/beta.sql
+sql -f tests/base/beta.sql
+for i in 1 2; do sql -f tests/base/admin-fictif-ouvrir.sql; sql -f tests/base/admin-fictif-fermer.sql; done
 test "$(sql -Atc "select count(*) from public.profiles where super_admin")" = 0 || { echo "::error::Le compte admin fictif garde ses droits après les tests."; exit 1; }
 echo "Base : tout est bon."

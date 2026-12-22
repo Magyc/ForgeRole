@@ -148,7 +148,9 @@ Deux versions du site tournent en même temps, chacune avec sa propre base Supab
 | Production | https://forgerole.fr | `main` | projet « forgerole » (secret `SUPABASE_DB_URL`) |
 | Test | https://test.forgerole.fr | `test` | projet « forgerole-test » (secret `SUPABASE_DB_URL_TEST`) |
 
-Chaque nouveauté est d'abord poussée sur `test`. On l'essaie sur test.forgerole.fr (bandeau violet « Version de test »), puis on la pousse sur `main` une fois validée. `js/config.js` choisit la base d'après l'adresse du site ; le workflow `supabase.yml` met à jour la base qui correspond à la branche. Les fichiers de test sont rangés sous `test/` dans les mêmes buckets R2. La base de test reçoit aussi des données fictives (`supabase/donnees-test.sql` : 20 comptes en `@forgerole-test.invalid`, mot de passe `TestForge2026`, 5 GN et 6 vitrines ; pour les remettre à zéro, augmenter `version`) ; aucun e-mail n'est envoyé aux adresses en `.invalid`.
+Chaque nouveauté est d'abord poussée sur `test`. On l'essaie sur test.forgerole.fr (bandeau violet « Version de test »), puis on la pousse sur `main` une fois validée. `js/config.js` choisit la base d'après l'adresse du site ; le workflow `supabase.yml` met à jour la base qui correspond à la branche. Les fichiers de test sont rangés sous `test/` dans les mêmes buckets R2. La base de test reçoit aussi des données fictives (`supabase/donnees-test.sql` : 20 comptes en `@forgerole-test.invalid`, 5 GN et 6 vitrines ; pour les remettre à zéro, augmenter `version`, ce qui est refusé tant que des testeurs de la bêta sont inscrits) ; aucun e-mail n'est envoyé aux adresses en `.invalid`. Ces comptes n'ont pas de mot de passe connu : l'Admin ForgeRôle les ouvre par « Changer de compte » (fonction `forge-comptes-test`, déployée sur la version de test seulement).
+
+**Bêta** : `forge_reglages.beta` (vide sur le vrai site) est rempli par `supabase/donnees-test/beta.sql`. Tant qu'il l'est : comptes sur code, GN créés par les testeurs, e-mails vers les comptes de la version de test seulement, 500 Mo de fichiers, effacement une semaine après la date de fin. Code, date et nombre de comptes se règlent dans « Réglages du site ».
 
 ## Organisation des fichiers
 
@@ -188,8 +190,9 @@ Les navigateurs gardent les anciens fichiers en mémoire. Après chaque modifica
 Joués à chaque publication sur `test` et `main` par `.github/workflows/tests.yml`. Un échec envoie un e-mail à `ALERTE_EMAIL` ; il ne bloque pas la mise en ligne, donc regarder le résultat sur `test` avant de passer en production.
 
 - **Fichiers** (`npm run --prefix tests fichiers`) : syntaxe, numéro `?v=` unique, imports, noms inconnus, contrat « partage » entre `espace.js` et les `pages-*.js`, liens internes, copie du Markdown des e-mails.
-- **Base** (`tests/base/verifier.sh`, Postgres local et vide) : `schema.sql` joué deux fois, données fictives, puis `droits.sql` (qui peut lire et modifier quoi). Ajouter une ligne à `droits.sql` à chaque nouvelle règle d'accès.
+- **Base** (`tests/base/verifier.sh`, Postgres local et vide) : `schema.sql` joué deux fois, données fictives, puis `droits.sql` (qui peut lire et modifier quoi) et `beta.sql` (règles de la bêta). Ajouter une ligne à `droits.sql` à chaque nouvelle règle d'accès.
 - **Site** (`node tests/site.mjs demo` ou `test`) : toutes les pages du menu de chaque rôle, sur les fichiers du dépôt en mode démo puis sur test.forgerole.fr.
-- **Admin ForgeRôle** : un compte admin fictif est ouvert sur la base de test le temps du passage (`admin-fictif-ouvrir.sql`), avec un mot de passe tiré au sort et la double authentification, puis verrouillé. Il n'est pas dans « Changer de compte » et aucun mot de passe n'est gardé.
+- **Admin ForgeRôle** : un compte admin fictif est ouvert sur la base de test le temps du passage (`admin-fictif-ouvrir.sql`), avec la double authentification, puis verrouillé. Il n'est pas dans « Changer de compte ».
+- Sur test.forgerole.fr, les tests ouvrent les comptes fictifs avec un jeton tiré au sort par le workflow et retiré à la fin (`JETON_TESTS`) : `site.mjs test` ne se lance donc que depuis GitHub Actions.
 
 **Texte non enregistré** (`js/saisie.js`) : les formulaires avec un bouton d'envoi sont suivis automatiquement ; `action()` les considère enregistrés quand elle réussit. `data-sans-alerte` exclut un champ ou un formulaire. Un bouton qui remplit un formulaire déjà affiché se déclare dans `REMPLACEMENTS`.

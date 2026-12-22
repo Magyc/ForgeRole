@@ -1,7 +1,8 @@
 // Parcourt le site comme un visiteur et signale les pages en erreur, puis essaie l'alerte « texte non enregistré ».
 //   node tests/site.mjs demo                          fichiers du dépôt, en mode démo (aucune base)
-//   node tests/site.mjs test                          test.forgerole.fr, avec les comptes fictifs
-//   ADMIN_MDP=… node tests/site.mjs test admin        test.forgerole.fr, écrans Admin ForgeRôle (compte admin fictif ouvert avant)
+//   JETON_TESTS=… node tests/site.mjs test            test.forgerole.fr, avec les comptes fictifs
+//   JETON_TESTS=… node tests/site.mjs test admin      test.forgerole.fr, écrans Admin ForgeRôle (compte admin fictif ouvert avant)
+// Les comptes fictifs n'ont pas de mot de passe connu : JETON_TESTS, tiré au sort par le workflow le temps des tests, les ouvre.
 // Les journaux GitHub sont publics : on n'y écrit que des noms de page et des messages d'erreur, adresses e-mail masquées.
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
@@ -14,7 +15,9 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [cible = 'demo', partie = 'tout'] = process.argv.slice(2);
 const DEMO = cible === 'demo';
-const MDP_FICTIF = 'TestForge2026'; // comptes fictifs du site de test (public, voir supabase/donnees-test.sql)
+const config = readFileSync(join(racine, 'js/config.js'), 'utf8');
+const BASE_TEST = config.match(/^const URL_TEST = '([^']*)'/m)[1];
+const CLE_TEST = config.match(/^const CLE_TEST = '([^']*)'/m)[1];
 
 const erreurs = [];
 let pagesVues = 0;
@@ -46,7 +49,7 @@ async function ouvrirSession(nom) {
   const page = await contexte.newPage();
   const s = { nom, page, ou: nom, contexte, dialogues: [], reponse: true };
   page.on('pageerror', (e) => echec(s.ou, `erreur de script : ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) echec(s.ou, `console : ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/challenges\.cloudflare\.com|Turnstile/i.test(`${m.text()} ${m.location().url}`) && !/Failed to load resource/.test(m.text())) echec(s.ou, `console : ${m.text()}`); });
   page.on('response', (r) => { if (r.status() >= 400 && (r.url().startsWith(base) || /supabase\.co/.test(r.url()))) echec(s.ou, `réponse ${r.status()} pour ${new URL(r.url()).pathname}`); });
   page.on('dialog', (d) => { s.dialogues.push(d.message() || d.type()); (s.reponse ? d.accept() : d.dismiss()).catch(() => {}); });
   return s;
@@ -79,6 +82,26 @@ async function visiterMenu(s, contexte) {
   return liens;
 }
 
+const appelTest = (chemin, corps, entetes = {}) => fetch(`${BASE_TEST}${chemin}`, {
+  method: 'POST', headers: { apikey: CLE_TEST, 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(corps),
+});
+// Version de test : session ouverte sans mot de passe, comme « Changer de compte »
+async function ouvrirCompteFictif(email) {
+  const r = await appelTest('/functions/v1/forge-comptes-test', { email }, { 'x-forge-tests': process.env.JETON_TESTS || '' });
+  if (!r.ok) throw new Error(`compte fictif non ouvert (${r.status})`);
+  const v = await appelTest('/auth/v1/verify', { type: 'magiclink', token_hash: (await r.json()).token_hash });
+  if (!v.ok) throw new Error(`session refusée (${v.status})`);
+  return v.json();
+}
+async function connecterFictif(s, email) {
+  s.ou = `${s.nom} > connexion`;
+  const session = await ouvrirCompteFictif(email);
+  session.expires_at ??= Math.floor(Date.now() / 1000) + session.expires_in;
+  await s.page.goto(`${base}/404.html`);
+  await s.page.evaluate(([cle, v]) => localStorage.setItem(cle, v), [`sb-${new URL(BASE_TEST).hostname.split('.')[0]}-auth-token`, JSON.stringify(session)]);
+  await s.page.goto(`${base}/connexion.html`);
+  return session;
+}
 async function connecter(s, email, mdp) {
   s.ou = `${s.nom} > connexion`;
   await s.page.goto(`${base}/connexion.html`);
@@ -122,6 +145,35 @@ async function pagesPubliques() {
   if (!gn) echec('Visiteur > accueil', 'aucun lien vers un GN');
   else { await s.page.goto(gn, { waitUntil: 'networkidle' }); pagesVues += 1; if (!(await s.page.locator('h1').first().textContent())?.trim()) echec(s.ou, 'pas de titre'); }
   await s.contexte.close();
+}
+
+// ---------- Bêta et fichiers (version de test) : ce que le serveur doit refuser ----------
+async function protections() {
+  const essai = 'personne@forgerole-test.invalid';
+  const mdp = await appelTest('/auth/v1/token?grant_type=password', { email: 'camille.durand@forgerole-test.invalid', password: 'TestForge2026' });
+  verifier('compte fictif : ancien mot de passe refusé', !mdp.ok, 'connexion acceptée');
+  const sans = await appelTest('/functions/v1/forge-comptes-test', { email: 'camille.durand@forgerole-test.invalid' });
+  verifier('compte fictif : fermé aux visiteurs', sans.status === 403, `réponse ${sans.status}`);
+  const refus = await (await appelTest('/rest/v1/rpc/beta_refus', { code: 'mauvais-code' })).json();
+  verifier('bêta : mauvais code refusé', /incorrect/.test(refus || ''), 'code accepté');
+  const compte = await appelTest('/auth/v1/signup', { email: essai, password: `Aa1${'x'.repeat(20)}`, data: { code_beta: 'mauvais-code' } });
+  verifier('bêta : pas de compte sans le code', !compte.ok, 'compte créé');
+
+  const { access_token: jeton } = await ouvrirCompteFictif('camille.durand@forgerole-test.invalid');
+  const auth = { Authorization: `Bearer ${jeton}` };
+  const joueur = await appelTest('/functions/v1/forge-comptes-test', { email: 'lucas.martin@forgerole-test.invalid' }, auth);
+  verifier('compte fictif : fermé aux comptes non admin', joueur.status === 403, `réponse ${joueur.status}`);
+  const fichiers = (corps) => appelTest('/functions/v1/forge-fichiers', { bucket: 'documents', ...corps }, auth);
+  const dossier = `b0000000-0000-4000-8000-000000000001/essai-automatique-${Date.now()}`;
+  const page = await fichiers({ action: 'televerser', chemins: [`${dossier}.html`], tailles: [10] });
+  verifier('fichiers : page web refusée', page.status === 400, `réponse ${page.status}`);
+  const image = await fichiers({ action: 'televerser', chemins: [`${dossier}.png`], tailles: [10] });
+  if (!image.ok) { echec('fichiers : image', `réponse ${image.status}`); return; }
+  const { urls, types } = await image.json();
+  const envoyer = (type) => fetch(urls[0], { method: 'PUT', headers: { 'Content-Type': type }, body: '0123456789' });
+  verifier('fichiers : autre type que celui du serveur refusé', (await envoyer('text/html')).status === 403, 'dépôt accepté');
+  verifier('fichiers : image acceptée', (await envoyer(types[0])).ok, 'dépôt refusé');
+  await fichiers({ action: 'supprimer', chemins: [`${dossier}.png`] });
 }
 
 // ---------- Alerte avant de perdre un texte (compte ORGA+ déjà dans un GN) ----------
@@ -209,7 +261,7 @@ function codeTotp(secret, t = Date.now()) {
 async function parcoursAdmin() {
   const email = 'admin.fictif@forgerole-test.invalid';
   const s = await ouvrirSession('Admin');
-  await connecter(s, email, process.env.ADMIN_MDP);
+  await connecterFictif(s, email);
   await menuPret(s.page, 'jeux');
   verifier('Admin sans double authentification : menus fermés', !(await s.page.locator('#menu-contenu a[href="#comptes"]').count()), 'les pages Admin sont ouvertes sans le code');
   await allerA(s, 'profil', 'ForgeRôle');
@@ -222,12 +274,15 @@ async function parcoursAdmin() {
   await s.page.waitForSelector('#mfa-retirer', { timeout: 20000 });
   await menuPret(s.page, 'comptes');
   console.log('  ok  Admin : double authentification activée, menus ouverts');
+  await allerA(s, 'site', 'ForgeRôle');
+  verifier('Admin : carte « Bêta-test » dans les réglages', await s.page.locator('#form-beta #b-code').count() === 1, 'carte absente');
+  verifier('Admin : « Changer de compte » visible', await s.page.locator('.comptes-test').count() === 1, 'menu absent');
   await parcourir(s, { gnsMax: 0 });
   await s.contexte.close();
   // nouvelle connexion : le code est demandé (un code ne sert qu'une fois : on attend le suivant)
   while (codeTotp(secret) === premier) await new Promise((ok) => { setTimeout(ok, 1000); });
   const t = await ouvrirSession('Admin, nouvelle connexion');
-  await connecter(t, email, process.env.ADMIN_MDP);
+  await connecterFictif(t, email);
   await t.page.waitForSelector('#form-code:not([hidden]) #code-mfa', { timeout: 20000 });
   await t.page.fill('#code-mfa', codeTotp(secret));
   await t.page.click('#form-code [type=submit]');
@@ -247,6 +302,7 @@ const essayer = async (nom, fn) => {
 if (partie === 'admin') await essayer('Écrans Admin ForgeRôle', parcoursAdmin);
 else {
   await essayer('Pages publiques', pagesPubliques);
+  if (!DEMO) await essayer('Protections', protections);
   // quatre comptes à la fois
   const aFaire = [...COMPTES.entries()];
   const file = async () => { for (let c = aFaire.shift(); c; c = aFaire.shift()) await compte(...c); };
@@ -255,8 +311,10 @@ else {
 async function compte(i, [nom, email]) {
     await essayer(nom, async () => {
       const s = await ouvrirSession(nom);
-      await connecter(s, email, DEMO ? 'demo' : MDP_FICTIF);
+      if (DEMO) await connecter(s, email, 'demo');
+      else await connecterFictif(s, email);
       await parcourir(s);
+      if (!DEMO) verifier(`${nom} : « Changer de compte » absent`, !(await s.page.locator('.comptes-test').count()), 'menu visible');
       if (i === (DEMO ? 1 : 0)) {
         await allerA(s, 'jeux', 'ForgeRôle');
         await entrer(s, await s.page.locator('#vue [data-entrer]').first().getAttribute('data-entrer'));

@@ -27,13 +27,16 @@ export function objet(espace: string, chemin: string): string {
 }
 
 // Adresse signée, valable `duree` secondes, pour lire (GET) ou déposer (PUT) un fichier
-export async function signer(url: string, methode: 'GET' | 'PUT', duree: number, telechargerSous?: string): Promise<string> {
+// (au dépôt, `type` fait partie de la signature : le navigateur doit envoyer exactement ce type de fichier)
+export async function signer(url: string, methode: 'GET' | 'PUT', duree: number, telechargerSous?: string, type?: string): Promise<string> {
   const u = new URL(url);
   u.searchParams.set('X-Amz-Expires', String(duree));
   if (telechargerSous) {
     u.searchParams.set('response-content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(telechargerSous)}`);
   }
-  const signee = await aws!.sign(new Request(u, { method: methode }), { aws: { signQuery: true } });
+  const signee = await aws!.sign(u.toString(), {
+    method: methode, headers: type ? { 'Content-Type': type } : {}, aws: { signQuery: true, allHeaders: true },
+  });
   return signee.url;
 }
 

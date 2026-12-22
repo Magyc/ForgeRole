@@ -3,11 +3,11 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=103';
-import { demanderJetonAntiRobot } from './antirobot.js?v=103';
+} from './ui.js?v=104';
+import { demanderJetonAntiRobot } from './antirobot.js?v=104';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=103';
+export const VERSION = '?v=104';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri;
@@ -117,13 +117,46 @@ async function vueTableau() {
     <p><a href="#stats">Toutes les statistiques</a> : fréquentation, GN, modules utilisés, e-mails envoyés.</p>`;
 }
 
+// Bêta (version de test seulement) : code d'invitation, date de fin, effacement
+function carteBetaHtml(b) {
+  if (!b) return '';
+  return `<section class="carte" id="carte-beta">
+      <h2>Bêta-test</h2>
+      <p>${b.testeurs} compte(s) de testeur sur ${b.max}, ${b.gns} GN créé(s) par les testeurs.</p>
+      <form id="form-beta" class="formulaire grille">
+        <div class="champ"><label for="b-code">Code à donner aux testeurs</label><input id="b-code" name="code" value="${esc(b.code)}" minlength="8" maxlength="40" pattern="[A-Za-z0-9\\-]+" required><small class="aide">Demandé à la création du compte. Changez-le s'il circule trop : les comptes déjà créés restent.</small></div>
+        <div class="champ"><label for="b-fin">Dernier jour de la bêta</label><input id="b-fin" name="fin" type="date" value="${esc(b.fin)}" required><small class="aide">Vous recevez un rappel une semaine avant. Une semaine après, comptes et GN des testeurs sont effacés automatiquement.</small></div>
+        <div class="champ"><label for="b-max">Nombre de comptes au maximum</label><input id="b-max" name="max" type="number" min="1" max="500" value="${esc(b.max)}" required></div>
+        <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button>
+          <button type="button" class="lien lien-danger" id="beta-effacer">Effacer maintenant les comptes et les GN des testeurs</button></div>
+      </form>
+    </section>`;
+}
+function brancherBeta() {
+  const f = document.getElementById('form-beta');
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    action(e.submitter, async () => { await api.reglerBeta({ fin: f.fin.value, max: f.max.value, code: f.code.value.trim() }); await vueSite(); }, 'Bêta réglée.');
+  };
+  document.getElementById('beta-effacer').onclick = (e) => {
+    if (prompt('Tous les comptes et GN des testeurs seront effacés, avec leurs fichiers. C\'est définitif. Tapez EFFACER pour confirmer.') !== 'EFFACER') return;
+    action(e.target, async () => {
+      const r = await api.effacerBeta();
+      toast(`${r.comptes} compte(s) et ${r.gns} GN effacés.`);
+      await vueSite();
+    });
+  };
+}
+
 // Réglages du site (super admin) : stockage, dons, e-mails, association, entretien
 async function vueSite() {
   const [reglages, courriels, stockage] = await Promise.all([api.getReglages(), api.listCourriels().catch(() => []), api.etatStockage().catch(() => null)]);
+  const beta = reglages.beta ? await api.etatBeta().catch(() => null) : null;
   const champReglage = (k, libelle, attrs = '', aide = '') => `<div class="champ"><label for="r-${k}">${esc(libelle)}</label><input id="r-${k}" name="${k}" value="${esc(reglages[k] || '')}" ${attrs}>${aide ? `<small class="aide">${aide}</small>` : ''}</div>`;
   vue.innerHTML = `
     <h1>Réglages du site</h1>
     <p class="aide">Ce qui concerne ForgeRôle dans son ensemble. La création et la gestion des jeux sont dans <a href="#gns">GN</a>.</p>
+    ${carteBetaHtml(beta)}
     ${blocStockage(stockage)}
 
     <section class="carte">
@@ -174,6 +207,7 @@ async function vueSite() {
     ${carteDonsHtml(reglages)}
     ${carteAbonnementsHtml(reglages)}`;
   brancherCartesSoutien(reglages);
+  if (beta) brancherBeta();
 
   document.getElementById('rgpd').onclick = (e) => action(e.target, async () => {
     const r = await api.entretienQuotidien();

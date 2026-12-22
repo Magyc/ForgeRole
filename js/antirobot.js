@@ -2,7 +2,7 @@
 // connexion, la création de compte et le mot de passe oublié. Active seulement quand une clé de site
 // est réglée dans js/config.js ET que la protection est activée dans Supabase (Authentication >
 // Attack Protection > Captcha, avec la clé secrète). Sans clé : rien ne s'affiche.
-import { TURNSTILE_SITE_KEY } from './config.js?v=103';
+import { TURNSTILE_SITE_KEY, VERSION_TEST } from './config.js?v=104';
 
 let script = null;
 function chargerScript() {
@@ -28,16 +28,21 @@ export function brancherAntiRobot(form) {
   form.querySelector('[type=submit]').before(zone);
   let widget = null;
   let jeton = null;
+  let panne = false;
   const pret = chargerScript().then(() => {
     widget = window.turnstile.render(zone, {
       sitekey: TURNSTILE_SITE_KEY, language: 'fr', theme: document.documentElement.dataset.mode === 'clair' ? 'light' : 'dark',
       callback: (t) => { jeton = t; },
       'expired-callback': () => { jeton = null; },
-      'error-callback': () => { jeton = null; },
+      'error-callback': () => { jeton = null; panne = true; },
     });
   });
+  pret.catch(() => {}); // l'erreur s'affiche à l'envoi du formulaire
   return async () => {
-    await pret;
+    // version de test : si la case ne marche pas (adresse pas encore autorisée chez Cloudflare), c'est Supabase qui tranche
+    if (VERSION_TEST) await pret.catch(() => { panne = true; });
+    else await pret;
+    if (!jeton && panne && VERSION_TEST) return undefined;
     if (!jeton) throw new Error('Patientez le temps que la case « anti-robots » se valide (ou cochez-la), puis recommencez.');
     const t = jeton;
     jeton = null;

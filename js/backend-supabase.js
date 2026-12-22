@@ -1,10 +1,10 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=103';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=103';
+import { erreurMotDePasse } from './motdepasse.js?v=104';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=104';
 
-// Version de test seulement : changement rapide entre les comptes fictifs
-const MDP_COMPTES_TEST = 'TestForge2026';
-const CLE_COMPTE_PERSO = 'forge-test-compte-perso';
+// Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
+const CLE_ADMIN_TEST = 'forge-test-admin';
+const FICTIF = /@forgerole-test\.invalid$/;
 
 const MESSAGES = {
   'Invalid login credentials': 'Email ou mot de passe incorrect.',
@@ -19,6 +19,7 @@ function traduire(message) {
   if (/demandes_email_check/.test(message)) return 'Adresse e-mail invalide.';
   if (/forge_reglages_don_url_check/.test(message)) return 'Le lien de dons doit commencer par https://';
   if (/lecture seule/.test(message)) return 'Ce GN est terminé : il est en lecture seule.';
+  if (VERSION_TEST && /Database error saving new user/i.test(message)) return 'Le compte n\'a pas pu être créé : vérifiez le code bêta, puis réessayez.';
   if (/rate limit/i.test(message)) return 'Trop de tentatives, réessayez dans quelques minutes.';
   if (/gns_slug_key/.test(message)) return 'Cette adresse est déjà prise par un autre GN.';
   if (/discord_url_check|gn_discord_url_check/.test(message)) return 'Le lien Discord doit commencer par https://';
@@ -111,8 +112,9 @@ function stockageR2(sb, urlPublique) {
   return {
     from: (bucket) => ({
       upload: (chemin, fichier, options) => resultat(async () => {
-        const { urls } = await appel({ action: 'televerser', bucket, chemins: [chemin], tailles: [fichier.size] });
-        const r = await fetch(urls[0], { method: 'PUT', body: fichier, headers: { 'Content-Type': options?.contentType || fichier.type || 'application/octet-stream' } });
+        // le serveur choisit le type du fichier (d'après son extension) : il fait partie de l'adresse signée
+        const { urls, types } = await appel({ action: 'televerser', bucket, chemins: [chemin], tailles: [fichier.size] });
+        const r = await fetch(urls[0], { method: 'PUT', body: fichier, headers: { 'Content-Type': types?.[0] || options?.contentType || fichier.type || 'application/octet-stream' } });
         if (!r.ok) throw new Error('Le fichier n\'a pas pu être envoyé.');
         return { path: chemin };
       }),
@@ -138,6 +140,7 @@ const CHAMPS_LOGISTIQUE = ['arrivee', 'depart', 'arrivee_jour', 'arrivee_heure',
 export async function create(url, key, { r2 = '' } = {}) {
   const { createClient } = await import('./vendor/supabase.mjs');
   const sb = createClient(url, key);
+  const clientAdmin = () => createClient(url, key, { auth: { storageKey: CLE_ADMIN_TEST, autoRefreshToken: false, detectSessionInUrl: false } });
   const stockage = r2 ? stockageR2(sb, r2) : sb.storage;
   const uid = async () => (await sb.auth.getSession()).data.session?.user.id;
   // session ouverte avec le code de la double authentification (aal2)
@@ -235,11 +238,15 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.auth.mfa.unenroll({ factorId }));
       await sb.auth.refreshSession();
     },
-    async signUp(email, password, { nom = '', prenom = '', pseudo = '', afficherPseudo = false, lettresForge = false, captchaToken } = {}) {
+    async signUp(email, password, { nom = '', prenom = '', pseudo = '', afficherPseudo = false, lettresForge = false, captchaToken, codeBeta } = {}) {
       const faible = erreurMotDePasse(password);
       if (faible) throw new Error(faible);
+      if (codeBeta !== undefined) {
+        const refus = check(await sb.rpc('beta_refus', { code: codeBeta }));
+        if (refus) throw new Error(refus);
+      }
       const data = check(await sb.auth.signUp({
-        email, password, options: { captchaToken, emailRedirectTo: pageDuSite('connexion.html'), data: { cgu_acceptees_le: new Date().toISOString(), lettres_forge: !!lettresForge, nom, prenom, pseudo, afficher_pseudo: !!afficherPseudo } },
+        email, password, options: { captchaToken, emailRedirectTo: pageDuSite('connexion.html'), data: { cgu_acceptees_le: new Date().toISOString(), lettres_forge: !!lettresForge, nom, prenom, pseudo, afficher_pseudo: !!afficherPseudo, ...(codeBeta ? { code_beta: codeBeta } : {}) } },
       }));
       return { needsConfirmation: !data.session };
     },
@@ -269,32 +276,46 @@ export async function create(url, key, { r2 = '' } = {}) {
       this.choisirGn(null);
     },
 
-    // ----- Changement de compte (version de test uniquement) -----
-    // Passe sur un compte fictif (@forgerole-test.invalid). Si l'on était sur son
-    // vrai compte de test, sa session est gardée dans le navigateur pour y revenir
-    // sans retaper le mot de passe.
-    async changerCompteTest(email) {
-      if (!VERSION_TEST || !/@forgerole-test\.invalid$/.test(email)) throw new Error('Réservé aux comptes fictifs du site de test.');
+    // ----- Changement de compte (version de test uniquement, réservé à l'Admin ForgeRôle) -----
+    // Les comptes fictifs n'ont pas de mot de passe connu : la fonction serveur forge-comptes-test vérifie
+    // que l'appel vient de l'admin (double authentification comprise) et rend un jeton à usage unique.
+    // La session de l'admin est gardée à part dans le navigateur, pour passer d'un compte à l'autre et revenir.
+    async peutChangerCompte() {
+      if (!VERSION_TEST) return false;
+      if (this.compteTestPerso()) return true;
       const { data: { session } } = await sb.auth.getSession();
-      if (session && !/@forgerole-test\.invalid$/.test(session.user.email)) {
-        localStorage.setItem(CLE_COMPTE_PERSO, JSON.stringify({
-          email: session.user.email, access_token: session.access_token, refresh_token: session.refresh_token,
-        }));
+      return !!session && check(await sb.rpc('is_super_admin')) === true;
+    },
+    async changerCompteTest(email) {
+      if (!VERSION_TEST || !FICTIF.test(email)) throw new Error('Réservé aux comptes fictifs du site de test.');
+      const { data: { session } } = await sb.auth.getSession();
+      const depuisAdmin = !!session && !FICTIF.test(session.user.email);
+      const garde = clientAdmin();
+      try {
+        if (depuisAdmin) check(await garde.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token }));
+        const { data, error } = await garde.functions.invoke('forge-comptes-test', { body: { email } });
+        if (error) {
+          let message = 'Changement de compte impossible pour le moment.';
+          try { message = (await error.context.json()).error || message; } catch { /* réponse illisible */ }
+          throw new Error(message);
+        }
+        // pas de déconnexion : la session gardée doit rester valable
+        check(await sb.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' }));
+      } catch (e) {
+        if (depuisAdmin) localStorage.removeItem(CLE_ADMIN_TEST); // on est toujours sur le compte admin : une seule copie de sa session
+        throw e;
       }
-      // pas de déconnexion : la session gardée doit rester valable
-      check(await sb.auth.signInWithPassword({ email, password: MDP_COMPTES_TEST }));
       this.choisirGn(null);
     },
     compteTestPerso() {
       if (!VERSION_TEST) return null;
-      try { return JSON.parse(localStorage.getItem(CLE_COMPTE_PERSO))?.email || null; } catch { return null; }
+      try { return JSON.parse(localStorage.getItem(CLE_ADMIN_TEST))?.user?.email || null; } catch { return null; }
     },
     async revenirCompteTestPerso() {
-      let s = null;
-      try { s = JSON.parse(localStorage.getItem(CLE_COMPTE_PERSO)); } catch { /* rien */ }
-      if (!VERSION_TEST || !s) throw new Error('Aucun compte personnel gardé.');
-      localStorage.removeItem(CLE_COMPTE_PERSO);
-      const { error } = await sb.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
+      if (!this.compteTestPerso()) throw new Error('Aucun compte personnel gardé.');
+      const { data: { session } } = await clientAdmin().auth.getSession();
+      const { error } = session ? await sb.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token }) : { error: true };
+      localStorage.removeItem(CLE_ADMIN_TEST);
       this.choisirGn(null);
       if (error) {
         await sb.auth.signOut({ scope: 'local' });
@@ -907,6 +928,23 @@ export async function create(url, key, { r2 = '' } = {}) {
     async publierGnAsso(id, statut) {
       oublierEvent();
       check(await sb.from('gns').update({ statut }).eq('id', id));
+    },
+
+    // ----- Bêta (version de test) : reglages.beta = { fin, max }, vide sur le vrai site -----
+    async creerGnBeta(nom, slug) {
+      return check(await sb.rpc('creer_gn_beta', { nom, slug }));
+    },
+    async mesGnBeta() {
+      return check(await sb.rpc('mes_gn_beta'));
+    },
+    async etatBeta() {
+      return check(await sb.rpc('etat_beta'));
+    },
+    async reglerBeta({ fin, max, code }) {
+      check(await sb.rpc('regler_beta', { fin, max_comptes: Number(max), code }));
+    },
+    async effacerBeta() {
+      return check(await sb.rpc('effacer_beta'));
     },
 
     // ----- Discord d'un GN (lisible des membres, ou de tous s'il est public) -----

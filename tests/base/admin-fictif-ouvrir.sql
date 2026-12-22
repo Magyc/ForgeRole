@@ -1,5 +1,5 @@
 -- Ouvre le compte admin fictif, le temps des tests automatiques (base de TEST seulement).
--- Le mot de passe est tiré au sort à chaque passage (:mdp) et n'est écrit nulle part ; la double authentification
+-- Pas de mot de passe connu : les tests entrent par la fonction forge-comptes-test ; la double authentification
 -- est activée par le test lui-même. Entre deux passages, le compte est verrouillé (admin-fictif-fermer.sql) :
 -- personne ne peut s'y connecter, et il n'apparaît pas dans « Changer de compte ».
 \set ON_ERROR_STOP 1
@@ -22,6 +22,6 @@ insert into auth.identities (id, provider_id, user_id, identity_data, provider, 
   where not exists (select 1 from auth.identities where user_id = :'uid');
 delete from auth.sessions where user_id = :'uid';
 delete from auth.mfa_factors where user_id = :'uid';
-update auth.users set encrypted_password = extensions.crypt(:'mdp', extensions.gen_salt('bf')), banned_until = null where id = :'uid';
+update auth.users set banned_until = null where id = :'uid';
 update public.profiles set prenom = 'Admin', nom = 'Fictif', super_admin = true where id = :'uid';
 commit;

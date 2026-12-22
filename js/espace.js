@@ -1,18 +1,18 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=103';
+import { getApi } from './api.js?v=104';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
-  lireFormulaire, bandeauDemo, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
+  lireFormulaire, bandeauDemo, lienDiscord, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
   badgeStatut, age, boutonsFichierHtml, brancherBoutonsFichier, ROLES, ROLES_GN, STATUTS_GN, niveauRole, badgeRole, redimensionnerImage, avatarHtml,
   modulesActifs, appliquerApparence, marqueHtml, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
   choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=103';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=103';
-import { confirmerPerte } from './saisie.js?v=103';
-import { creerGroupes, cibleHtml } from './groupes.js?v=103';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=103';
+} from './ui.js?v=104';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=104';
+import { confirmerPerte } from './saisie.js?v=104';
+import { creerGroupes, cibleHtml } from './groupes.js?v=104';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=104';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=103'; // la même que dans les fichiers à la demande
+const VERSION = '?v=104'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -75,26 +75,26 @@ const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=103'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=104'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=103')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=103')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=103')),
-  stats: async () => avecPartage(await import('./pages-stats.js?v=103')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=103')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=104')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=104')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=104')),
+  stats: async () => avecPartage(await import('./pages-stats.js?v=104')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=104')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=103')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=104')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=103')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=104')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=103')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=104')).creerInscriptions(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=103')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=104')),
 };
 const charges = {};
 function charger(nom) {
@@ -114,7 +114,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=103`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=104`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -397,7 +397,8 @@ function dessinerMenu(courante) {
   const pied = html && `<div class="menu-pied">
     <a href="aide.html?page=${encodeURIComponent(courante)}&amp;role=${roleAide(courante)}" target="_blank" rel="noopener">❓ Aide sur cette page</a>
     ${gnCourant && estMjPlus() ? '<button type="button" class="lien" id="btn-voir-comme">👁 Voir comme un joueur</button>' : ''}
-    ${vueComme ? '' : '<button type="button" class="lien" id="btn-suggestion">💡 Suggérer une amélioration</button>'}</div>`;
+    ${vueComme ? '' : reglagesForge.beta && lienDiscord(reglagesForge) ? `<a href="${esc(lienDiscord(reglagesForge))}" target="_blank" rel="noopener">💡 Donner mon avis (Discord)</a>`
+    : '<button type="button" class="lien" id="btn-suggestion">💡 Suggérer une amélioration</button>'}</div>`;
 
   menu.innerHTML = html && `<button type="button" class="menu-bascule" aria-expanded="false" aria-controls="menu-contenu"><span aria-hidden="true">☰</span> ${ici || 'Menu'}</button><div class="menu-contenu" id="menu-contenu">${html}${pied}</div>`;
   const sugg = document.getElementById('btn-suggestion');
@@ -980,6 +981,7 @@ async function vueProfil() {
       </div>
       </div>
       <div class="panneau" data-panneau="sante">
+      ${reglagesForge.beta ? '<p class="encart encart-attention pleine"><strong>Bêta-test :</strong> n\'entrez rien de vrai ici. Inventez un contact d\'urgence et des infos de santé : les orgas des GN où vous vous inscrivez les voient.</p>' : ''}
       ${champsProfilHtml(p, { onglet: 'sante' })}
       <div class="champ pleine accord">
         <label class="case"><input type="checkbox" id="accord-sante"${p.consentement_sante_le ? ' checked' : ''}>
@@ -1513,7 +1515,43 @@ function lireLignes(conteneur) {
 // ---------------------------------------------------------------------
 //  Choix du GN (une personne peut participer à plusieurs jeux)
 // ---------------------------------------------------------------------
+// Bêta (version de test) : chacun crée ses GN et les publie lui-même
+const versAdresseGn = (nom) => nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const creationBetaHtml = () => `
+    <section class="carte" id="creer-gn-beta">
+      <h2>Créer mon GN</h2>
+      <p class="aide">Pendant la bêta, chacun peut créer jusqu'à 5 GN. Vous en êtes l'ORGA+. Il est créé en brouillon : publiez-le ici quand vous voulez que les autres testeurs s'y inscrivent.</p>
+      <form id="form-gn-beta" class="formulaire grille">
+        <div class="champ"><label for="gb-nom">Nom du GN</label><input id="gb-nom" name="nom" maxlength="150" required></div>
+        <div class="champ"><label for="gb-slug">Adresse de sa page</label><input id="gb-slug" name="slug" maxlength="80" pattern="[a-z0-9\\-]+" required><small class="aide">Lettres minuscules, chiffres et tirets.</small></div>
+        <div class="actions pleine"><button class="bouton" type="submit">Créer</button></div>
+      </form>
+    </section>`;
+function brancherCreationBeta() {
+  const f = document.getElementById('form-gn-beta');
+  f.nom.oninput = () => { if (!f.slug.dataset.touche) f.slug.value = versAdresseGn(f.nom.value); };
+  f.slug.oninput = () => { f.slug.dataset.touche = '1'; };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    action(e.submitter, async () => {
+      api.choisirGn(await api.creerGnBeta(f.nom.value.trim(), f.slug.value.trim()));
+      location.hash = 'evenement';
+      location.reload();
+    });
+  };
+  vue.querySelectorAll('[data-publier-beta]').forEach((b) => {
+    b.onclick = () => {
+      const publier = b.dataset.statut === 'publie';
+      if (publier && !confirm('Publier ce GN ? Il apparaîtra sur l\'accueil du site de test et acceptera les inscriptions.')) return;
+      action(b, async () => { await api.publierGnAsso(b.dataset.publierBeta, b.dataset.statut); location.reload(); });
+    };
+  });
+}
+
 async function ecranChoixGn(gns) {
+  const beta = !!reglagesForge.beta;
+  const miensBeta = new Set(beta ? await api.mesGnBeta().catch(() => []) : []);
+  const boutonBeta = (g) => (miensBeta.has(g.id) ? `<button type="button" class="bouton bouton-secondaire" data-publier-beta="${esc(g.id)}" data-statut="${g.statut === 'publie' ? 'brouillon' : 'publie'}">${g.statut === 'publie' ? 'Repasser en brouillon' : 'Publier'}</button>` : '');
   const termine = (g) => g.statut === 'archive';
   const passes = gns.filter((g) => g.mon_role && termine(g));
   const miens = gns.filter((g) => g.mon_role && !termine(g));
@@ -1536,8 +1574,9 @@ async function ecranChoixGn(gns) {
     </article>`;
   vue.innerHTML = `
     <h1>Choisissez votre jeu</h1>
-    ${miens.length ? `<div class="grille-gn">${miens.map((g) => carte(g, `<button type="button" class="bouton" data-entrer="${esc(g.id)}">Entrer</button>`)).join('')}</div>`
+    ${miens.length ? `<div class="grille-gn">${miens.map((g) => carte(g, `<button type="button" class="bouton" data-entrer="${esc(g.id)}">Entrer</button>${boutonBeta(g)}`)).join('')}</div>`
       : '<p class="encart">Vous ne participez encore à aucun GN. Inscrivez-vous à l\'un des jeux ci-dessous.</p>'}
+    ${beta ? creationBetaHtml() : ''}
     ${ouverts.length ? `
       <h2>Autres GN ouverts aux inscriptions</h2>
       <div class="grille-gn">${ouverts.map((g) => carte(g, `<button type="button" class="bouton bouton-secondaire" data-rejoindre="${esc(g.id)}"${complet(g) && !modulesActifs(g).attente ? ' disabled' : ''}>${complet(g) ? (modulesActifs(g).attente ? 'Rejoindre la liste d\'attente' : 'Complet') : 'S\'inscrire'}</button>`)).join('')}</div>` : ''}
@@ -1559,6 +1598,7 @@ async function ecranChoixGn(gns) {
   vue.querySelectorAll('[data-entrer]').forEach((b) => {
     b.onclick = () => { api.choisirGn(b.dataset.entrer); location.hash = 'accueil'; location.reload(); };
   });
+  if (beta) brancherCreationBeta();
   vue.querySelectorAll('[data-rejoindre]').forEach((b) => {
     b.onclick = () => {
       const g = ouverts.find((x) => x.id === b.dataset.rejoindre);
@@ -1609,7 +1649,7 @@ if (brutInscrire) {
 }
 
 let gns;
-[gns, mesVitrines] = await Promise.all([api.listGns(), api.mesVitrines().catch(() => [])]);
+[gns, mesVitrines, reglagesForge] = await Promise.all([api.listGns(), api.mesVitrines().catch(() => []), api.getReglages().catch(() => ({}))]);
 const miens = gns.filter((g) => g.mon_role);
 // lien vers un GN précis (espace.html?gn=<adresse>#…), par exemple depuis un e-mail
 const gnDuLien = new URLSearchParams(location.search).get('gn');

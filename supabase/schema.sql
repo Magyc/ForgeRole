@@ -336,6 +336,10 @@ begin
   insert into public.coordonnees (id, email, cgu_acceptees_le, lettres_forge)
     values (new.id, new.email, case when new.raw_user_meta_data ? 'cgu_acceptees_le' then now() end,
             coalesce((new.raw_user_meta_data ->> 'lettres_forge')::boolean, false));
+  -- bêta (version de test) : pas de compte sans le code donné par l'admin ; « postgres » = scripts de données fictives
+  if public.beta_active() and session_user <> 'postgres' then
+    perform public.beta_accueillir(new.id, m ->> 'code_beta');
+  end if;
   return new;
 end;
 $$;
@@ -571,7 +575,7 @@ begin
      and not (coalesce(current_setting('forge.cloture', true), '') = 'ok' and new.slug = old.slug and new.statut = 'archive')
      -- association autorisée à créer ses GN : elle publie (ou repasse en brouillon) les siens
      and not (new.slug = old.slug and old.statut in ('brouillon', 'publie') and new.statut in ('brouillon', 'publie')
-              and public.asso_publie(old.association_id)) then
+              and (public.asso_publie(old.association_id) or public.beta_publie(old.id))) then
     raise exception 'Seul l’admin ForgeRôle publie, archive ou renomme l''adresse d''un GN';
   end if;
   if auth.uid() is not null and not public.is_super_admin()
@@ -1419,6 +1423,10 @@ begin
   if not oui and not public.is_super_admin() then
     raise exception 'Seul l’admin ForgeRôle réactive un GN';
   end if;
+  -- pendant la bêta, les GN fictifs (identifiants fixes de donnees-test) restent en place
+  if oui and g::text like 'b0000000-0000-4000-8000-%' and public.beta_active() and not public.is_super_admin() then
+    raise exception 'Les GN fictifs restent ouverts pendant la bêta';
+  end if;
   perform set_config('forge.desactivation', 'ok', true);
   update public.gns set desactive_le = case when oui then now() end, desactive_par = case when oui then auth.uid() end where id = g;
   perform set_config('forge.desactivation', '', true);
@@ -1671,7 +1679,8 @@ begin
     'signalements_effaces', public.etape_entretien('nettoyage_signalements'),    -- lot N
     'invitations_effacees', public.etape_entretien('nettoyage_invitations'),     -- lot O
     'documents_effaces', public.etape_entretien('nettoyage_documents_recus'),    -- lot W
-    'rappels_abonnements', public.etape_entretien('rappels_abonnements'));       -- 30 jours avant la fin
+    'rappels_abonnements', public.etape_entretien('rappels_abonnements'),        -- 30 jours avant la fin
+    'beta', public.etape_entretien('nettoyage_beta'));                           -- version de test seulement
 end;
 $$;
 revoke execute on function public.entretien_quotidien() from public, anon;
@@ -2109,6 +2118,10 @@ begin
   if dest is null or dest !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or lower(dest) like '%.invalid' then
     return;
   end if;
+  -- bêta : on n'écrit qu'aux personnes qui ont un compte sur la version de test
+  if not public.beta_adresse_ok(dest) then
+    return;
+  end if;
   insert into public.courriels (user_id, destinataire, sujet, corps, motif, lien, bouton, gn_id)
     values (u, lower(dest), left(sujet, 200), corps, motif, lien, bouton, gn);
 end;
@@ -2487,15 +2500,16 @@ revoke all on public.stockage_compteurs from anon, authenticated;
 
 create or replace function public.stockage_limites()
 returns jsonb
-language sql immutable
-as $$ select jsonb_build_object(
+language plpgsql stable security definer set search_path = public
+as $$ begin return jsonb_build_object(
   'quota', 10000000000::bigint,        -- 10 Go gratuits chez Cloudflare
-  'plafond', 9000000000::bigint,       -- au-delà, plus aucun envoi
+  -- au-delà, plus aucun envoi ; 500 Mo sur la version de test pendant la bêta (même offre gratuite que le vrai site)
+  'plafond', case when public.beta_active() then 500000000::bigint else 9000000000::bigint end,
   'alerte', 0.8,                       -- avertissement au super admin à 80 %
   'fichier_max', 52428800,             -- 50 Mo par fichier
   'envois_jour', 200,                  -- par personne et par jour
   'ops_a_max', 800000,
-  'ops_b_max', 8000000); $$;
+  'ops_b_max', 8000000); end; $$;
 
 create or replace function public.stockage_utilise()
 returns jsonb
@@ -4832,6 +4846,11 @@ begin
     r := case when lower(coalesce(l ->> 'role', '')) = 'pnj' then 'pnj' else 'joueur' end;
     if mail !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
       invalides := invalides || coalesce(nullif(trim(concat_ws(' ', l ->> 'prenom', l ->> 'nom', l ->> 'email')), ''), '(ligne vide)');
+      continue;
+    end if;
+    -- bêta : seulement des personnes qui ont déjà un compte sur la version de test
+    if not public.beta_adresse_ok(mail) then
+      invalides := invalides || (mail || ' (pas de compte bêta)');
       continue;
     end if;
     -- déjà inscrit à ce GN avec cette adresse
@@ -7222,3 +7241,248 @@ end;
 $$;
 revoke execute on function public.stats_detaillees() from public, anon;
 grant execute on function public.stats_detaillees() to authenticated;
+
+-- =====================================================================
+--  Bêta (version de test seulement) : comptes sur code d'invitation, GN créés par les testeurs,
+--  e-mails et fichiers limités, date de fin puis effacement.
+--  forge_reglages.beta vide = pas de bêta : rien de ce qui suit ne s'applique (cas du vrai site).
+--  Ouverte par supabase/donnees-test/beta.sql, réglée ensuite dans « Réglages du site ».
+-- =====================================================================
+-- { fin: 'AAAA-MM-JJ', max: nombre de comptes }
+alter table public.forge_reglages add column if not exists beta jsonb check (jsonb_typeof(beta) = 'object');
+
+create table if not exists public.beta_testeurs (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.beta_gns (
+  gn_id uuid primary key references public.gns(id) on delete cascade,
+  cree_par uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists beta_gns_cree_par on public.beta_gns(cree_par);
+alter table public.beta_testeurs enable row level security;
+alter table public.beta_gns enable row level security;
+revoke all on public.beta_testeurs, public.beta_gns from anon, authenticated;
+
+create or replace function public.beta_active()
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce((select beta is not null from public.forge_reglages where id = 1), false); $$;
+
+create or replace function public.beta_ouverte()
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select coalesce((select (beta ->> 'fin')::date >= current_date from public.forge_reglages where id = 1), false); $$;
+
+-- La bêta ne s'ouvre et ne se ferme que par script : jamais depuis le site
+create or replace function public.protege_beta()
+returns trigger
+language plpgsql
+as $$
+begin
+  if auth.uid() is not null and (old.beta is null) <> (new.beta is null) then
+    raise exception 'La bêta ne s’ouvre pas depuis le site';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists protege_beta on public.forge_reglages;
+create trigger protege_beta before update of beta on public.forge_reglages for each row execute function public.protege_beta();
+
+-- Hors bêta : toutes les adresses. Pendant la bêta : celles des comptes confirmés de la version de test.
+create or replace function public.beta_adresse_ok(adresse text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select not public.beta_active()
+    or exists (select 1 from auth.users u where lower(u.email) = lower(adresse) and u.email_confirmed_at is not null);
+$$;
+revoke execute on function public.beta_adresse_ok(text) from public, anon, authenticated;
+
+-- Pourquoi un compte ne peut pas être créé (null = tout va bien), demandé par le formulaire avant l'envoi
+create or replace function public.beta_refus(code text)
+returns text
+language sql stable security definer set search_path = public
+as $$
+  select case
+    when not public.beta_active() then null
+    when not public.beta_ouverte() then 'La bêta est terminée : il n’est plus possible de créer un compte ici. Le vrai site est forgerole.fr.'
+    when lower(trim(coalesce(code, ''))) is distinct from (select lower(valeur) from public.forge_secrets where cle = 'beta_code')
+      then 'Code bêta incorrect : utilisez celui que l’équipe de ForgeRôle vous a donné.'
+    when (select count(*) from public.beta_testeurs) >= coalesce((select (beta ->> 'max')::int from public.forge_reglages where id = 1), 60)
+      then 'La bêta est complète pour le moment : demandez une place à l’équipe de ForgeRôle.'
+  end;
+$$;
+revoke execute on function public.beta_refus(text) from public;
+grant execute on function public.beta_refus(text) to anon, authenticated;
+
+create or replace function public.beta_accueillir(u uuid, code text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  refus text;
+begin
+  perform pg_advisory_xact_lock(hashtext('forge-beta'));
+  refus := public.beta_refus(code);
+  if refus is not null then
+    raise exception '%', refus;
+  end if;
+  insert into public.beta_testeurs (user_id) values (u);
+end;
+$$;
+revoke execute on function public.beta_accueillir(uuid, text) from public, anon, authenticated;
+
+-- Un compte de la version de test crée ses propres GN (5 au plus), et les publie lui-même
+create or replace function public.creer_gn_beta(nom text, slug text)
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  g uuid;
+begin
+  if auth.uid() is null or not public.beta_ouverte() then
+    raise exception 'La création libre de GN n’existe que pendant la bêta';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('forge-beta'));
+  if (select count(*) from public.beta_gns b where b.cree_par = auth.uid()) >= 5 then
+    raise exception 'Vous avez déjà créé 5 GN pendant la bêta : c’est le maximum';
+  end if;
+  nom := trim(coalesce(nom, ''));
+  if nom = '' or length(nom) > 150 then
+    raise exception 'Le nom du GN est obligatoire (150 caractères au plus)';
+  end if;
+  insert into public.gns (nom, slug, statut) values (nom, slug, 'brouillon') returning id into g;
+  insert into public.beta_gns (gn_id, cree_par) values (g, auth.uid());
+  perform set_config('forge.rejoindre', auth.uid()::text, true);
+  insert into public.participations (gn_id, user_id, role, inscription_valide_le) values (g, auth.uid(), 'mjplus', now());
+  perform set_config('forge.rejoindre', '', true);
+  return g;
+end;
+$$;
+revoke execute on function public.creer_gn_beta(text, text) from public, anon;
+grant execute on function public.creer_gn_beta(text, text) to authenticated;
+
+-- GN créé pendant la bêta, dont je suis ORGA+ : je peux le publier ou le repasser en brouillon
+create or replace function public.beta_publie(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select public.beta_active() and exists (select 1 from public.beta_gns where gn_id = g) and public.is_mjplus(g); $$;
+
+create or replace function public.mes_gn_beta()
+returns setof uuid
+language sql stable security definer set search_path = public
+as $$ select b.gn_id from public.beta_gns b where public.beta_publie(b.gn_id); $$;
+revoke execute on function public.mes_gn_beta() from public, anon;
+grant execute on function public.mes_gn_beta() to authenticated;
+
+-- ---------- Réglages et fin de la bêta (Admin ForgeRôle) ----------
+create or replace function public.etat_beta()
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if not public.is_super_admin() then
+    raise exception 'Réservé à l’admin ForgeRôle';
+  end if;
+  return (select r.beta from public.forge_reglages r where r.id = 1) || jsonb_build_object(
+    'code', (select valeur from public.forge_secrets where cle = 'beta_code'),
+    'testeurs', (select count(*) from public.beta_testeurs),
+    'gns', (select count(*) from public.beta_gns));
+end;
+$$;
+revoke execute on function public.etat_beta() from public, anon;
+grant execute on function public.etat_beta() to authenticated;
+
+create or replace function public.regler_beta(fin date, max_comptes int, code text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.is_super_admin() then
+    raise exception 'Réservé à l’admin ForgeRôle';
+  end if;
+  if not public.beta_active() then
+    raise exception 'Pas de bêta sur ce site';
+  end if;
+  if fin is null or fin < current_date then
+    raise exception 'La date de fin doit être à venir';
+  end if;
+  if coalesce(max_comptes, 0) not between 1 and 500 then
+    raise exception 'Nombre de comptes : entre 1 et 500';
+  end if;
+  code := trim(coalesce(code, ''));
+  if code !~ '^[A-Za-z0-9-]{8,40}$' then
+    raise exception 'Code bêta : 8 caractères au moins (lettres, chiffres, tirets)';
+  end if;
+  update public.forge_reglages set beta = jsonb_build_object('fin', fin, 'max', max_comptes) where id = 1;
+  insert into public.forge_secrets (cle, valeur) values ('beta_code', code) on conflict (cle) do update set valeur = excluded.valeur;
+end;
+$$;
+revoke execute on function public.regler_beta(date, int, text) from public, anon;
+grant execute on function public.regler_beta(date, int, text) to authenticated;
+
+-- Efface les comptes créés avec le code bêta, les GN créés pendant la bêta et tout ce qui en dépend
+-- (fichiers compris : fichiers_a_supprimer). Les comptes fictifs, leurs GN et les admins restent.
+create or replace function public.effacer_beta()
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  ids uuid[];
+  adresses text[];
+  n_gns int;
+  n_comptes int;
+begin
+  if auth.uid() is not null and not public.is_super_admin() then
+    raise exception 'Réservé à l’admin ForgeRôle';
+  end if;
+  if not public.beta_active() then
+    return jsonb_build_object('comptes', 0, 'gns', 0);
+  end if;
+  select coalesce(array_agg(u.id), '{}'), coalesce(array_agg(lower(u.email)), '{}') into ids, adresses
+    from public.beta_testeurs b join auth.users u on u.id = b.user_id join public.profiles p on p.id = u.id
+    where not p.super_admin;
+  delete from public.gns where id in (select gn_id from public.beta_gns);
+  get diagnostics n_gns = row_count;
+  delete from public.demandes where user_id = any(ids) or lower(email) = any(adresses);
+  delete from public.invitations_gn where lower(email) = any(adresses);
+  delete from public.journal where auteur = any(ids);
+  delete from public.courriels where user_id = any(ids) or lower(destinataire) = any(adresses);
+  delete from auth.users where id = any(ids);
+  get diagnostics n_comptes = row_count;
+  return jsonb_build_object('comptes', n_comptes, 'gns', n_gns);
+end;
+$$;
+revoke execute on function public.effacer_beta() from public, anon;
+grant execute on function public.effacer_beta() to authenticated;
+
+-- Chaque nuit : rappel aux admins une semaine avant la fin, puis effacement une semaine après
+create or replace function public.nettoyage_beta()
+returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare
+  fin date := (select (beta ->> 'fin')::date from public.forge_reglages where id = 1);
+  sa record;
+begin
+  if fin is null then
+    return '{}'::jsonb;
+  end if;
+  if current_date >= fin - 7
+     and (select valeur from public.forge_secrets where cle = 'beta_rappel') is distinct from fin::text then
+    insert into public.forge_secrets (cle, valeur) values ('beta_rappel', fin::text) on conflict (cle) do update set valeur = excluded.valeur;
+    for sa in select id from public.profiles where super_admin loop
+      perform public.ajouter_courriel(sa.id, public.email_de(sa.id), 'La bêta de ForgeRôle se termine le ' || to_char(fin, 'DD/MM/YYYY'),
+        'Les comptes et les GN des testeurs seront effacés le ' || to_char(fin + 7, 'DD/MM/YYYY')
+        || '. Pour prolonger, changez la date de fin dans « Réglages du site ».', 'beta', 'espace.html#site', 'Régler la bêta');
+    end loop;
+  end if;
+  if current_date >= fin + 7 then
+    return public.effacer_beta();
+  end if;
+  return '{}'::jsonb;
+end;
+$$;
+revoke execute on function public.nettoyage_beta() from public, anon, authenticated;

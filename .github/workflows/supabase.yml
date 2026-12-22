@@ -32,8 +32,8 @@ jobs:
       # bot Discord : une application Discord par version (ForgeRôle / ForgeRôle Test)
       DISCORD_BOT_TOKEN: ${{ github.ref_name == 'test' && secrets.DISCORD_BOT_TOKEN_TEST || secrets.DISCORD_BOT_TOKEN }}
       DISCORD_CLIENT_SECRET: ${{ github.ref_name == 'test' && secrets.DISCORD_CLIENT_SECRET_TEST || secrets.DISCORD_CLIENT_SECRET }}
-      # anti-robots du formulaire de contact : clé secrète du widget Turnstile, prod seulement (pas de case en test)
-      TURNSTILE_SECRET: ${{ github.ref_name == 'main' && secrets.TURNSTILE_SECRET || '' }}
+      # anti-robots du formulaire de contact : clé secrète du widget Turnstile (le même pour les deux versions)
+      TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
     steps:
       - uses: actions/checkout@v4
 
@@ -85,6 +85,12 @@ jobs:
             echo "Données de test déjà en version $voulue : rien à faire."
             exit 0
           fi
+          # des testeurs de la bêta sont inscrits : leurs GN et leurs essais seraient effacés
+          testeurs=$(docker run --rm -e DB_URL postgres:17 sh -c 'psql "$DB_URL" -At -c "select count(*) from public.beta_testeurs"')
+          if [ "$testeurs" != 0 ]; then
+            echo "::error::Bêta en cours ($testeurs compte(s) de testeurs) : remise à zéro refusée. Revenez à la version $actuelle dans supabase/donnees-test.sql."
+            exit 1
+          fi
           echo "::notice::Remise à zéro des données de test : version ${actuelle:-aucune} -> $voulue"
           # 1. ce qu'il y a avant (des nombres seulement)
           docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 sh -c 'psql "$DB_URL" -q -f /s/donnees-test/inventaire.sql' || true
@@ -113,6 +119,10 @@ jobs:
           docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 \
             sh -c 'psql "$DB_URL" -v ON_ERROR_STOP=1 -q -1 -f /s/donnees-test.sql'
 
+      - name: Bêta (version de test uniquement)
+        if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'
+        run: docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 sh -c 'psql "$DB_URL" -q -f /s/donnees-test/beta.sql'
+
       - uses: supabase/setup-cli@v1
         if: steps.conf.outputs.pret == 'oui'
         with:
@@ -139,6 +149,11 @@ jobs:
           supabase functions deploy forge-contact --yes --use-api --remote="${{ steps.conf.outputs.ref }}" --no-verify-jwt
           # appelée par Discord (signature vérifiée par la fonction), par la base et par le site
           supabase functions deploy forge-discord --yes --use-api --remote="${{ steps.conf.outputs.ref }}" --no-verify-jwt
+
+      - name: Ouverture des comptes fictifs (version de test uniquement)
+        if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'
+        # la fonction vérifie elle-même qui l'appelle (Admin ForgeRôle ou tests automatiques)
+        run: supabase functions deploy forge-comptes-test --yes --use-api --remote="${{ steps.conf.outputs.ref }}" --no-verify-jwt
 
       - name: Commandes du bot Discord
         if: steps.conf.outputs.pret == 'oui' && steps.conf.outputs.discord_app != '' && env.DISCORD_BOT_TOKEN != ''

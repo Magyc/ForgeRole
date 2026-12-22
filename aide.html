@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=103">
-  <script src="js/theme.js?v=103"></script>
-  <link rel="modulepreload" href="js/api.js?v=103">
-  <link rel="modulepreload" href="js/config.js?v=103">
-  <link rel="modulepreload" href="js/ui.js?v=103">
-  <link rel="modulepreload" href="js/markdown.js?v=103">
-  <link rel="modulepreload" href="js/saisie.js?v=103">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=103">
-  <link rel="modulepreload" href="js/motdepasse.js?v=103">
-  <link rel="modulepreload" href="js/antirobot.js?v=103">
+  <link rel="stylesheet" href="css/style.css?v=104">
+  <script src="js/theme.js?v=104"></script>
+  <link rel="modulepreload" href="js/api.js?v=104">
+  <link rel="modulepreload" href="js/config.js?v=104">
+  <link rel="modulepreload" href="js/ui.js?v=104">
+  <link rel="modulepreload" href="js/markdown.js?v=104">
+  <link rel="modulepreload" href="js/saisie.js?v=104">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=104">
+  <link rel="modulepreload" href="js/motdepasse.js?v=104">
+  <link rel="modulepreload" href="js/antirobot.js?v=104">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -69,6 +69,7 @@
         <li><a href="#guides">Guides par rôle</a></li>
         <li><a href="#modules">Les modules d'un GN</a></li>
         <li><a href="#faq">Questions fréquentes</a></li>
+        <li data-beta hidden><a href="#beta">La bêta-test</a></li>
         <li><a href="#suggestion">Une idée pour améliorer ForgeRôle ?</a></li>
       </ol>
     </nav>
@@ -592,7 +593,7 @@
       <details class="aide-faq"><summary>Combien d'e-mails peut-on envoyer ?</summary>
         <p>ForgeRôle utilise une offre gratuite d'envoi limitée par jour (environ 280). Au-delà, les e-mails attendent le lendemain ; les lettres d'infos passent après les e-mails importants (validations, réponses, rappels).</p></details>
       <details class="aide-faq"><summary>Quelle taille pour les fichiers ?</summary>
-        <p>50 Mo au plus par fichier, 200 envois par personne et par jour. Les PDF, Word, textes et images se lisent dans le site, sans téléchargement.</p></details>
+        <p>50 Mo au plus par fichier, 200 envois par personne et par jour. Les pages web, les images SVG et les scripts sont refusés : envoyez plutôt un PDF ou une image. Les PDF, Word, textes et images se lisent dans le site, sans téléchargement.</p></details>
       <details class="aide-faq"><summary>Peut-on supprimer un GN ?</summary>
         <p>Un ORGA+ peut le désactiver (réversible par l'admin ForgeRôle). La suppression définitive est réservée à l'admin ForgeRôle, qui doit retaper son mot de passe.</p></details>
       <details class="aide-faq"><summary>Que faire avant de clôturer le GN ?</summary>
@@ -612,6 +613,20 @@
     </section>
 
     <!-- ================================================================== -->
+    <section class="aide-section" id="beta" data-beta hidden>
+      <h2>La bêta-test</h2>
+      <p>Ce site est une copie d'essai de ForgeRôle, séparée du vrai site. Essayez tout, cassez ce que vous pouvez, et dites-nous ce qui coince.</p>
+      <ol class="aide-etapes">
+        <li><strong>Créez votre compte</strong> avec le code bêta donné par l'équipe. Prenez une vraie adresse e-mail : il faut confirmer le compte.</li>
+        <li><strong>N'entrez rien de sensible.</strong> Inventez vos infos de santé, votre contact d'urgence et votre téléphone : les orgas des GN où vous vous inscrivez, qui sont d'autres testeurs, les voient.</li>
+        <li><strong>Créez votre GN</strong> dans <em>Mes jeux → Créer mon GN</em> (5 au plus). Vous en êtes l'ORGA+. Il est en brouillon : cliquez sur <strong>Publier</strong> pour que d'autres testeurs s'y inscrivent.</li>
+        <li><strong>Inscrivez-vous aux GN des autres</strong> pour essayer le côté joueur ou PNJ. Vous pouvez inviter ou importer des personnes qui ont déjà un compte ici ; les autres adresses sont refusées.</li>
+        <li><strong>Donnez votre avis</strong> sur le <a data-beta-discord href="contact.html?motif=suggestion" target="_blank" rel="noopener">Discord de la bêta</a> : ce que vous faisiez, ce qui s'est passé, ce que vous attendiez.</li>
+      </ol>
+      <p>Les e-mails sont limités à quelques-uns par jour pour tout le site : une notification peut arriver le lendemain. Les fichiers aussi : 500 Mo pour tout le monde.</p>
+      <p><strong>À la fin de la bêta</strong> (date dans le bandeau violet), les comptes des testeurs, leurs GN et leurs fichiers sont effacés dans la semaine qui suit, et les sauvegardes 30 jours après. Vous pouvez supprimer votre compte avant, dans <em>Mon profil → Compte et sécurité</em>.</p>
+    </section>
+
     <section class="aide-section" id="suggestion">
       <h2>Une idée pour améliorer ForgeRôle ?</h2>
       <p>Une fonction qui vous manque, une page pas claire, un détail qui agace ? Dites-le nous : chaque suggestion est lue par l'équipe de ForgeRôle. Une fois connecté, utilisez le bouton <strong>« Suggérer une amélioration »</strong> en bas du menu de votre espace : la page où vous êtes est jointe automatiquement, et vous suivez la réponse dans <em>Mes demandes</em>.</p>
@@ -621,6 +636,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=103"></script>
+  <script type="module" src="js/aide.js?v=104"></script>
 </body>
 </html>

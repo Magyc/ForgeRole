@@ -1,7 +1,7 @@
 // Page d'aide de ForgeRôle : guide par rôle, recherche, et ouverture directe sur une page
 // (aide.html?page=<vue de l'espace>&role=<joueur|pnj|orga|orgaplus|bienetre|vitrine>).
-import { getApi } from './api.js?v=103';
-import { bandeauDemo, completerPied } from './ui.js?v=103';
+import { getApi } from './api.js?v=104';
+import { bandeauDemo, completerPied, lienDiscord } from './ui.js?v=104';
 
 const ROLES = ['joueur', 'pnj', 'orga', 'orgaplus', 'bienetre', 'vitrine'];
 const CLE_ROLE = 'forge.aide.role';
@@ -134,6 +134,19 @@ try {
   const api = await getApi();
   bandeauDemo(api);
   completerPied(api);
+  // bêta (version de test) : sa rubrique, et les retours sur Discord plutôt que par le formulaire
+  const reglages = await api.getReglages().catch(() => ({}));
+  if (reglages.beta) {
+    document.querySelectorAll('[data-beta]').forEach((el) => { el.hidden = false; });
+    const discord = lienDiscord(reglages);
+    if (discord) {
+      document.querySelectorAll('[data-beta-discord]').forEach((a) => { a.href = discord; });
+      const bouton = document.querySelector('#suggestion a[href*="suggestion"]');
+      bouton.href = discord;
+      bouton.textContent = 'Donner mon avis sur Discord';
+    }
+    if (location.hash === '#beta') allerA(document.getElementById('beta'));
+  }
   const session = await api.getSession();
   if (session) {
     const lien = document.getElementById('lien-espace');

@@ -2,7 +2,8 @@
 --  Jeu de données fictif complet du SITE DE TEST (test.forgerole.fr), version 2 (21/12/2026).
 --  Joué par donnees-test.sql après purge.sql. Identifiants fixes, pour que les images déposées
 --  sur R2 par le workflow (images.tsv) retombent sur les bons dossiers.
---  Comptes : mot de passe commun TestForge2026, adresses en @forgerole-test.invalid (jamais d'e-mail envoyé).
+--  Comptes : adresses en @forgerole-test.invalid (jamais d'e-mail envoyé), mot de passe tiré au sort et gardé nulle part.
+--  L'Admin ForgeRôle les ouvre par « Changer de compte » (fonction serveur forge-comptes-test).
 --  Les dates sont relatives au jour où le jeu est installé.
 -- =====================================================================
 
@@ -35,7 +36,7 @@ begin
                           raw_app_meta_data, raw_user_meta_data, created_at, updated_at, last_sign_in_at,
                           confirmation_token, recovery_token, email_change_token_new, email_change)
   values ('00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', adresse,
-          extensions.crypt('TestForge2026', extensions.gen_salt('bf')), now() - cree_il_y_a * interval '1 day',
+          extensions.crypt(gen_random_uuid()::text || gen_random_uuid()::text, extensions.gen_salt('bf')), now() - cree_il_y_a * interval '1 day',
           '{"provider":"email","providers":["email"]}', '{"cgu_acceptees_le":"oui"}',
           now() - cree_il_y_a * interval '1 day', now(), case when vu_il_y_a is not null then now() - vu_il_y_a * interval '1 day' end,
           '', '', '', '');
