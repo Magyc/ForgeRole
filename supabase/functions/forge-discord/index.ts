@@ -388,6 +388,7 @@ async function synchroniserGn(g: string, guild: string, finAvant: number) {
 type Salon = { cle: string; nom: string; type: number; sujet?: string; lecture?: boolean; tags?: string[] };
 type Categorie = { cle: string; nom: string; prive?: string[]; salons: Salon[] };
 
+// type : 0 texte, 2 vocal (pas de sujet), 5 annonces, 15 forum
 const STRUCTURE: Categorie[] = [
   { cle: 'accueil', nom: 'Accueil', salons: [
     { cle: 'bienvenue', nom: 'bienvenue', type: 0, lecture: true, sujet: 'Bienvenue sur le Discord de ForgeRôle : règles et rôles.' },
@@ -400,6 +401,7 @@ const STRUCTURE: Categorie[] = [
     { cle: 'calendrier', nom: 'calendrier-des-gn', type: 0, lecture: true, sujet: 'Les GN publiés sur ForgeRôle, annoncés automatiquement.' },
     { cle: 'partenaires', nom: 'partenaires-et-assos', type: 0, sujet: 'Artisans, costumiers, lieux, boutiques et associations du GN.' },
     { cle: 'evenements_partenaires', nom: 'événements-partenaires', type: 0, lecture: true, sujet: 'Où retrouver les artisans, costumiers et boutiques partenaires : leurs événements et leurs présences sur les GN, publiés par le bot.' },
+    { cle: 'vocal_communaute', nom: 'Vocal Communauté', type: 2 },
   ] },
   { cle: 'aide', nom: 'Aide', salons: [
     { cle: 'aide', nom: 'aide', type: 15, sujet: 'Entraide entre utilisateurs de ForgeRôle (un sujet par question). Pour une demande à l\'équipe (compte, bug, ouverture d\'un GN) : formulaire de contact du site.', tags: ['Joueur', 'Orga', 'Bug', 'Résolu'] },
@@ -407,10 +409,12 @@ const STRUCTURE: Categorie[] = [
   ] },
   { cle: 'orgas', nom: 'Espace orgas', prive: ['orga', 'admin', 'moderation'], salons: [
     { cle: 'entre_orgas', nom: 'entre-orgas', type: 0, sujet: 'Entre organisateurs et organisatrices de GN : astuces, entraide.' },
+    { cle: 'vocal_orgas', nom: 'Vocal Orgas', type: 2 },
   ] },
   { cle: 'equipe', nom: 'Équipe ForgeRôle', prive: ['admin', 'moderation'], salons: [
     { cle: 'admin', nom: 'admin', type: 0 },
     { cle: 'alertes', nom: 'alertes', type: 0, lecture: true, sujet: 'Nouvelles demandes de contact et suggestions (sans données personnelles).' },
+    { cle: 'vocal_equipe', nom: 'Vocal Équipe ForgeRôle', type: 2 },
   ] },
 ];
 
