@@ -81,6 +81,27 @@ select pg_temp.refuse('Un joueur ne modifie pas un GN', 4, $$update gns set nom 
 select pg_temp.refuse('Un joueur ne publie pas d''annonce', 4, format('insert into annonces (gn_id, titre, contenu) values (%L, %L, %L)', pg_temp.g(1), 'X', 'X'));
 select pg_temp.refuse('Un joueur ne s''inscrit pas sans passer par l''inscription', 19, format('insert into participations (gn_id, user_id, role) values (%L, auth.uid(), %L)', pg_temp.g(1), 'joueur'));
 select pg_temp.accepte('Un joueur modifie son profil', 4, $$update profiles set nom = 'X' where id = auth.uid()$$);
+-- Fichiers déjà validés : figés
+select pg_temp.voit('Un inscrit peut remplacer un document pas encore validé', 8, format('select droit_fichier(%L, %L, %L)::int::bigint', 'mj', pg_temp.g(1) || '/envois/' || pg_temp.u(8) || '/essai.pdf', 'ecrire'), 1);
+\o
+insert into documents_demandes (id, gn_id, titre) values ('d0000000-0000-4000-8000-000000000999', pg_temp.g(1), 'Essai');
+set local session_replication_role = replica;
+insert into documents_recus (gn_id, demande_id, user_id, nom, chemin, statut)
+  values (pg_temp.g(1), 'd0000000-0000-4000-8000-000000000999', pg_temp.u(8), 'essai.pdf', pg_temp.g(1) || '/envois/' || pg_temp.u(8) || '/essai.pdf', 'valide');
+set local session_replication_role = origin;
+\o /dev/null
+select pg_temp.voit('Document validé : la personne ne le remplace plus', 8, format('select droit_fichier(%L, %L, %L)::int::bigint', 'mj', pg_temp.g(1) || '/envois/' || pg_temp.u(8) || '/essai.pdf', 'ecrire'), 0);
+select pg_temp.voit('Document validé : la personne ne l''efface plus', 8, format('select droit_fichier(%L, %L, %L)::int::bigint', 'mj', pg_temp.g(1) || '/envois/' || pg_temp.u(8) || '/essai.pdf', 'supprimer'), 0);
+select pg_temp.voit('Document validé : la personne le lit toujours', 8, format('select droit_fichier(%L, %L, %L)::int::bigint', 'mj', pg_temp.g(1) || '/envois/' || pg_temp.u(8) || '/essai.pdf', 'lire'), 1);
+select pg_temp.voit('Document validé : l''ORGA+ peut l''effacer', 1, format('select droit_fichier(%L, %L, %L)::int::bigint', 'mj', pg_temp.g(1) || '/envois/' || pg_temp.u(8) || '/essai.pdf', 'supprimer'), 1);
+select pg_temp.voit('Un BG enregistré ne se remplace pas', 1, 'select count(*) from bg_fichiers where droit_fichier(''bg'', chemin, ''ecrire'')', 0);
+select pg_temp.voit('Un ORGA+ dépose un nouveau BG', 1, format('select droit_fichier(%L, %L, %L)::int::bigint', 'bg', pg_temp.g(1) || '/' || pg_temp.u(4) || '/nouveau.pdf', 'ecrire'), 1);
+-- Demandes : toujours au nom du compte connecté
+select pg_temp.voit('Une demande porte l''adresse du compte', 4, $$select count(*) from demandes where id = envoyer_demande('question', 'Faux Nom', 'autre@exemple.fr', 'S', 'M') and email = 'autre@exemple.fr'$$, 0);
+select pg_temp.refuse('Une vitrine masquée ne se lit pas par une fonction interne', null, 'select vitrine_en_ligne(id) from partenaires');
+insert into resultats select 'Discord : pas de tâche de fiche ni de BG pour un PNJ', count(*) = 0, count(*)::text
+  from jsonb_array_elements(discord_taches(pg_temp.u(11), pg_temp.g(1))) x
+  join taches t on t.gn_id = pg_temp.g(1) and t.titre = x ->> 'titre' and t.verification in ('fiche_envoyee', 'fiche_validee', 'bg_recu');
 -- Orgas : seulement leur GN
 select pg_temp.accepte('Un ORGA+ modifie son GN', 1, format('update gns set sous_titre = %L where id = %L', 'X', pg_temp.g(1)));
 select pg_temp.refuse('Un ORGA+ ne modifie pas le GN des autres', 1, format('update gns set sous_titre = %L where id = %L', 'X', pg_temp.g(2)));

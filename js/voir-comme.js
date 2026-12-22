@@ -2,9 +2,9 @@
 // Aucun droit de plus : tout est lu avec les droits de l'ORGA+, puis trié ici comme la base le ferait pour cette personne.
 // Seules les lectures listées ci-dessous passent ; tout le reste (enregistrer, envoyer, supprimer…) est refusé.
 // Règles à garder alignées avec les « policies » de supabase/schema.sql (cible_pour_moi, groupes, dotations, BG…).
-import { esc, nomComplet, ROLES_GN } from './ui.js?v=108';
+import { esc, nomComplet, ROLES_GN } from './ui.js?v=109';
 
-export const VERSION = '?v=108'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=109'; // vérifiée par espace.js au chargement
 
 // Personnes fictives, pour voir l'espace d'un inscrit qui vient d'arriver (utile quand le GN est encore vide)
 export const EXEMPLES = { 'exemple-joueur': 'joueur', 'exemple-pnj': 'pnj' };

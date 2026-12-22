@@ -4,11 +4,11 @@ import {
   esc, fmtDateCourte, toast, action, lireFormulaire, fmtDateHeure, nomComplet, boutonsFichierHtml, brancherBoutonsFichier, modulesActifs,
   redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
   champsRetour, badgeRole, carteMembreHtml, estOrgaRole,
-} from './ui.js?v=108';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=108';
+} from './ui.js?v=109';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=109';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=108';
+export const VERSION = '?v=109';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -699,10 +699,10 @@ async function vueConfigFiche(type = 'perso') {
   const ligne = (c, i) => `
     <div class="ligne-champ carte" data-i="${i}">
       <div class="formulaire grille">
-        <div class="champ"><label>Intitulé <span class="requis">*</span></label><input data-k="libelle" value="${esc(c.libelle)}" required></div>
-        <div class="champ"><label>Type</label><select data-k="type">${Object.entries(TYPES_CHAMP).map(([k, l]) => `<option value="${k}"${(c.type || 'texte') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+        <div class="champ"><label>Intitulé <span class="requis">*</span></label><input data-k="libelle" aria-label="Intitulé" value="${esc(c.libelle)}" required></div>
+        <div class="champ"><label>Type</label><select data-k="type" aria-label="Type">${Object.entries(TYPES_CHAMP).map(([k, l]) => `<option value="${k}"${(c.type || 'texte') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
         <div class="champ"${c.type === 'choix' ? '' : ' hidden'} data-options><label>Choix possibles</label><input data-k="options" value="${esc(c.options || '')}" placeholder="Séparés par des virgules : Humain, Elfe, Nain"></div>
-        <div class="champ"><label>Aide affichée sous le champ</label><input data-k="aide" value="${esc(c.aide || '')}"></div>
+        <div class="champ"><label>Aide affichée sous le champ</label><input data-k="aide" aria-label="Aide affichée sous le champ" value="${esc(c.aide || '')}"></div>
       </div>
       <div class="actions-champ">
         <label class="case"><input type="checkbox" data-k="obligatoire"${c.obligatoire ? ' checked' : ''}> Obligatoire</label>

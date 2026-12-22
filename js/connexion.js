@@ -1,8 +1,8 @@
 // Page de connexion / inscription.
-import { getApi } from './api.js?v=108';
-import { esc, action, toast, bandeauDemo, completerPied, champsPseudoHtml, brancherPseudo, lienDiscord } from './ui.js?v=108';
-import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=108';
-import { brancherAntiRobot } from './antirobot.js?v=108';
+import { getApi } from './api.js?v=109';
+import { esc, action, toast, bandeauDemo, completerPied, champsPseudoHtml, brancherPseudo, lienDiscord } from './ui.js?v=109';
+import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=109';
+import { brancherAntiRobot } from './antirobot.js?v=109';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -74,7 +74,7 @@ if (params.has('nouveau')) {
 } else if (params.has('lien-expire')) {
   const note = document.createElement('p');
   note.className = 'encart encart-attention';
-  note.textContent = 'Ce lien a expiré ou a déjà servi. Saisissez votre email puis cliquez sur « Mot de passe oublié » pour en recevoir un nouveau.';
+  note.textContent = 'Ce lien a expiré ou a déjà servi. Saisissez votre e-mail puis cliquez sur « Mot de passe oublié » pour en recevoir un nouveau.';
   document.querySelector('.onglets').before(note);
 } else if (params.has('inscription')) {
   // venu du bouton « S'inscrire à ce GN » : on propose de créer un compte
@@ -133,7 +133,7 @@ formI.onsubmit = (e) => {
       ...(reglages.beta ? { codeBeta: formI.code_beta.value.trim() } : {}),
     });
     if (r.needsConfirmation) {
-      formI.innerHTML = '<p class="encart">Compte créé ! Un email de confirmation vient de vous être envoyé. Cliquez sur le lien qu\'il contient, puis revenez vous connecter.</p>';
+      formI.innerHTML = '<p class="encart">Compte créé ! Un e-mail de confirmation vient de vous être envoyé. Cliquez sur le lien qu\'il contient, puis revenez vous connecter.</p>';
     } else {
       location.href = 'espace.html#profil';
     }
@@ -157,11 +157,11 @@ formN.onsubmit = (e) => {
 document.getElementById('mdp-oublie').onclick = (e) => {
   const email = formC.email.value.trim();
   if (!email) {
-    toast('Saisissez d\'abord votre email dans le champ ci-dessus.', 'erreur');
+    toast('Saisissez d\'abord votre e-mail dans le champ ci-dessus.', 'erreur');
     formC.email.focus();
     return;
   }
-  action(e.target, async () => api.resetPassword(email, await jetonConnexion()), 'Si un compte existe, un email de réinitialisation a été envoyé.');
+  action(e.target, async () => api.resetPassword(email, await jetonConnexion()), 'Si un compte existe, un e-mail de réinitialisation a été envoyé.');
 };
 
 if (api.mode === 'demo') {

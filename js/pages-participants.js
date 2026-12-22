@@ -5,13 +5,13 @@ import {
   recrutePnj, DROITS_IMAGE, gnTermine, badgeStatut, badgeRole, avatarHtml, estOrgaRole, telechargerCsv, champsFiche, SEXES, libelleDroitImage,
   lireFormulaire, champsProfilHtml, boutonsFichierHtml, brancherBoutonsFichier, champsPersoHtml, donneesPerso, champsFichePnj, champsHtml,
   lireChamps, joursAvant, enCsv,
-} from './ui.js?v=108';
-import { documentsManquants } from './envois.js?v=108';
-import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=108';
-import { creerZip } from './zip.js?v=108';
+} from './ui.js?v=109';
+import { documentsManquants } from './envois.js?v=109';
+import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=109';
+import { creerZip } from './zip.js?v=109';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=108';
+export const VERSION = '?v=109';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -605,7 +605,7 @@ function suiviCelluleHtml(j, suivi) {
 
 function lignesCsvJoueurs(joueurs) {
   const cols = [
-    ['Prénom', (j) => j.prenom], ['Nom', (j) => j.nom], ['Pseudo', (j) => j.pseudo], ['Email', (j) => j.email], ['Téléphone', (j) => j.telephone], ['Discord', (j) => j.discord],
+    ['Prénom', (j) => j.prenom], ['Nom', (j) => j.nom], ['Pseudo', (j) => j.pseudo], ['E-mail', (j) => j.email], ['Téléphone', (j) => j.telephone], ['Discord', (j) => j.discord],
     ['Date de naissance', (j) => j.date_naissance], ['Contact urgence', (j) => j.urgence_nom],
     ['Tél. urgence', (j) => j.urgence_telephone], ['Régime', (j) => j.regime], ['Santé', (j) => j.sante],
     ['Remarques', (j) => j.remarques], ['Personnage', (j) => j.perso?.nom], ['Âge du perso', (j) => j.perso?.age], ['Sexe du perso', (j) => SEXES[j.perso?.sexe] || ''],

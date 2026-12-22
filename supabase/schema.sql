@@ -1277,15 +1277,20 @@ as $$
 declare
   d1 uuid := public.dossier_uuid(chemin, 1);
   d2 uuid := public.dossier_uuid(chemin, 2);
+  valide boolean := false; -- document déposé par un inscrit et déjà validé par l'orga : figé pour la personne
 begin
   -- jamais de dossier vide, « . » ou « .. » : l'adresse serait simplifiée et viserait un autre dossier que celui contrôlé
   if chemin is null or chemin like '%..%' or chemin ~ '(^|/)\.?(/|$)' then
     return false;
   end if;
+  if b = 'mj' and op <> 'lire' and split_part(chemin, '/', 2) = 'envois' then
+    valide := exists (select 1 from public.documents_recus r where r.chemin = droit_fichier.chemin and r.statut = 'valide');
+  end if;
   return coalesce(case b
     when 'bg' then case op
       when 'lire' then public.peut_gerer(d1, d2) or public.bg_visible(chemin)
-      when 'ecrire' then public.peut_gerer(d1, d2)
+      -- jamais par-dessus un BG déjà enregistré : un nouveau fichier est un nouveau BG, à valider
+      when 'ecrire' then public.peut_gerer(d1, d2) and not exists (select 1 from public.bg_fichiers f where f.chemin = droit_fichier.chemin)
       when 'supprimer' then public.a_droit(d1, 'suppression') end
     -- forge/… : images de ForgeRôle elle-même (logos des partenaires), gérées par le super admin
     when 'documents' then case op
@@ -1298,8 +1303,8 @@ begin
     -- <GN>/envois/<personne>/… (lot W) : documents déposés par un inscrit, lus par lui et les orgas chargés des inscriptions
     when 'mj' then case when split_part(chemin, '/', 2) = 'envois' then case op
       when 'lire' then public.dossier_uuid(chemin, 3) = auth.uid() or public.a_droit(d1, 'inscriptions')
-      when 'ecrire' then public.dossier_uuid(chemin, 3) = auth.uid() and public.participe(d1, auth.uid()) and public.module_actif(d1, 'envois')
-      when 'supprimer' then public.dossier_uuid(chemin, 3) = auth.uid() or public.a_droit(d1, 'inscriptions') end
+      when 'ecrire' then public.dossier_uuid(chemin, 3) = auth.uid() and public.participe(d1, auth.uid()) and public.module_actif(d1, 'envois') and not valide
+      when 'supprimer' then (public.dossier_uuid(chemin, 3) = auth.uid() and not valide) or public.a_droit(d1, 'inscriptions') end
     else case op
       when 'lire' then public.is_staff(d1) or (split_part(chemin, '/', 2) = 'groupes' and public.document_groupe_lisible(chemin))
       when 'ecrire' then public.is_staff(d1)
@@ -2021,6 +2026,11 @@ as $$
 declare
   nouvel uuid;
 begin
+  -- personne connectée : la demande porte toujours l'adresse et le nom de son compte
+  if auth.uid() is not null then
+    email := coalesce(public.email_de(auth.uid()), envoyer_demande.email);
+    nom := coalesce((select nullif(trim(concat_ws(' ', p.prenom, p.nom)), '') from public.profiles p where p.id = auth.uid()), envoyer_demande.nom);
+  end if;
   -- question aux orgas d'un GN : réservée à ses membres connectés, 10 par jour
   if gn is not null then
     if auth.uid() is null or not public.is_membre(gn) then
@@ -3536,6 +3546,7 @@ as $$
     'banniere_chemin', banniere_chemin, 'accent', accent, 'contenu', contenu)
   from public.partenaires where id = v;
 $$;
+revoke execute on function public.vitrine_en_ligne(uuid) from public, anon, authenticated;
 
 -- Note pour effacement les images qui ne servent plus ni à la version en ligne ni au brouillon
 create or replace function public.oublier_images_vitrine(v uuid, anciennes text[])
@@ -6107,7 +6118,9 @@ as $$
                             order by t.echeance nulls last, t.ordre), '[]'::jsonb)
   from public.taches t
   join public.participations p on p.gn_id = t.gn_id and p.user_id = u and p.role in ('joueur', 'pnj')
-  where t.gn_id = g and public.module_actif(g, 'taches', true) and public.cible_pour(t.gn_id, t.cible_groupes, u);
+  where t.gn_id = g and public.module_actif(g, 'taches', true) and public.cible_pour(t.gn_id, t.cible_groupes, u)
+    -- un PNJ n'a ni fiche de personnage ni BG
+    and (p.role <> 'pnj' or t.verification not in ('fiche_envoyee', 'fiche_validee', 'bg_recu'));
 $$;
 revoke execute on function public.discord_taches(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.discord_taches(uuid, uuid) to service_role;

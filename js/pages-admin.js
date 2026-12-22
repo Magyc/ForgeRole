@@ -3,11 +3,11 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=108';
-import { demanderJetonAntiRobot } from './antirobot.js?v=108';
+} from './ui.js?v=109';
+import { demanderJetonAntiRobot } from './antirobot.js?v=109';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=108';
+export const VERSION = '?v=109';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri, ongletsHtml, brancherOnglets;
@@ -799,12 +799,12 @@ async function vueAdmin(recherche) {
       <div class="tuile"><span class="tuile-valeur">${comptes.filter((c) => c.super_admin).length}</span><span class="tuile-libelle">admin(s) ForgeRôle</span></div>
       <div class="tuile"><span class="tuile-valeur">${sansGn}</span><span class="tuile-libelle">inscrits à aucun GN</span></div>
       <div class="tuile"><span class="tuile-valeur">${jamais}</span><span class="tuile-libelle">jamais connectés</span></div>
-      <div class="tuile"><span class="tuile-valeur">${nonConfirmes}</span><span class="tuile-libelle">emails non confirmés</span></div>
+      <div class="tuile"><span class="tuile-valeur">${nonConfirmes}</span><span class="tuile-libelle">e-mails non confirmés</span></div>
       <div class="tuile"><span class="tuile-valeur">${relances.length}</span><span class="tuile-libelle">relancés pour inactivité (2 ans sans connexion)</span></div>
     </div>
 
     <div class="barre-outils" data-panneau="liste">
-      <input type="search" id="recherche" placeholder="Rechercher un nom ou un email…" aria-label="Rechercher" value="${esc(recherche || '')}">
+      <input type="search" id="recherche" placeholder="Rechercher un nom ou un e-mail…" aria-label="Rechercher" value="${esc(recherche || '')}">
       <select id="filtre-role" aria-label="Filtrer"><option value="">Tous les comptes</option>
         <optgroup label="Par GN">${tous.map((g) => `<option value="gn:${esc(g.id)}">${esc(g.nom)}</option>`).join('')}</optgroup>
         <option value="orga">Organisateurs</option><option value="aucun">Inscrits à aucun GN</option><option value="super">Admin ForgeRôle</option></select>
@@ -812,7 +812,7 @@ async function vueAdmin(recherche) {
     </div>
     <div class="tableau-conteneur" data-panneau="liste">
       <table class="tableau">
-        <thead><tr><th data-tri="nom">Nom</th><th data-tri="email">Email</th><th data-tri="gns">GN et rôles</th><th data-tri="super">Admin ForgeRôle</th><th data-tri="inscrit">Inscrit le</th><th data-tri="connexion">Dernière connexion</th><th>Actions</th></tr></thead>
+        <thead><tr><th data-tri="nom">Nom</th><th data-tri="email">E-mail</th><th data-tri="gns">GN et rôles</th><th data-tri="super">Admin ForgeRôle</th><th data-tri="inscrit">Inscrit le</th><th data-tri="connexion">Dernière connexion</th><th>Actions</th></tr></thead>
         <tbody id="lignes"></tbody>
       </table>
     </div>
@@ -907,7 +907,7 @@ async function vueAdmin(recherche) {
   champRecherche.oninput = dessiner;
   filtre.onchange = dessiner;
   document.getElementById('export-comptes').onclick = () => {
-    telechargerCsv([['Prénom', 'Nom', 'Email', 'GN et rôles', 'Admin ForgeRôle', 'Inscrit le', 'Dernière connexion'],
+    telechargerCsv([['Prénom', 'Nom', 'E-mail', 'GN et rôles', 'Admin ForgeRôle', 'Inscrit le', 'Dernière connexion'],
       ...comptes.map((c) => [c.prenom, c.nom, c.email, gnsDe(c).map((x) => `${nomGn(x.gn_id)} (${ROLES_GN[x.role]})`).join(', '), c.super_admin ? 'oui' : '', fmtDateCourte(c.created_at), dateHeure(c.last_sign_in_at)])], `comptes-${new Date().toISOString().slice(0, 10)}.csv`);
   };
 }

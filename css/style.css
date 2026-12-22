@@ -32,7 +32,8 @@
   --attention: #e0b85a;
   --attention-clair: rgba(224, 184, 90, .15);
   --attention-texte: #17120a;
-  --danger: #e06a5f;
+  --danger: #e8786d;
+  --danger-fond: #c2453a;
   --danger-clair: rgba(224, 106, 95, .15);
   --pnj: #b8c4ff;
   --pnj-clair: rgba(140, 160, 255, .18);
@@ -87,6 +88,7 @@
   --attention-clair: rgba(200, 140, 20, .16);
   --attention-texte: #fff;
   --danger: #ab3026;
+  --danger-fond: #ab3026;
   --danger-clair: rgba(171, 48, 38, .1);
   --pnj: #3a4aa8;
   --pnj-clair: rgba(70, 90, 200, .13);
@@ -145,8 +147,8 @@ code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
 .bouton:disabled { opacity: .55; cursor: wait; }
 .bouton-secondaire { background: transparent; color: var(--accent); }
 .bouton-secondaire:hover { background: var(--accent-clair); }
-.bouton-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-.bouton-danger:hover { background: #b9483e; }
+.bouton-danger { background: var(--danger-fond); border-color: var(--danger-fond); color: #fff; }
+.bouton-danger:hover { background: color-mix(in srgb, var(--danger-fond) 85%, #000); }
 .bouton-petit { padding: .35em .8em; font-size: .9rem; }
 .lien { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .lien-danger { color: var(--danger); }
@@ -457,7 +459,7 @@ a.jauge { text-decoration: none; }
 .taches { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
 .taches li { display: flex; gap: .8rem; align-items: flex-start; padding: .7rem .9rem; border: 1px solid var(--bordure); border-radius: var(--rayon); background: var(--fond-champ); }
 .taches li p { margin: .2rem 0 0; color: var(--texte-doux); font-size: .9rem; }
-.taches li.fait { opacity: .65; }
+.taches li.fait { opacity: .88; }
 .taches li.fait strong { text-decoration: line-through; color: var(--ok); }
 .taches input[type=checkbox] { width: 1.2rem; height: 1.2rem; margin-top: .2rem; accent-color: var(--accent); flex-shrink: 0; }
 .coche { width: 1.2rem; text-align: center; color: var(--texte-doux); flex-shrink: 0; }

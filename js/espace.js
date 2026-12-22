@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=108';
+import { getApi } from './api.js?v=109';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, lienDiscord, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
@@ -8,11 +8,11 @@ import {
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
   choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=108';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=108';
-import { confirmerPerte } from './saisie.js?v=108';
-import { creerGroupes, cibleHtml } from './groupes.js?v=108';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=108';
+} from './ui.js?v=109';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=109';
+import { confirmerPerte } from './saisie.js?v=109';
+import { creerGroupes, cibleHtml } from './groupes.js?v=109';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=109';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=108'; // la même que dans les fichiers à la demande
+const VERSION = '?v=109'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -75,26 +75,26 @@ const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=108'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=109'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=108')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=108')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=108')),
-  stats: async () => avecPartage(await import('./pages-stats.js?v=108')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=108')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=109')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=109')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=109')),
+  stats: async () => avecPartage(await import('./pages-stats.js?v=109')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=109')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=108')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=109')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=108')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=109')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=108')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=109')).creerInscriptions(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=108')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=109')),
 };
 const charges = {};
 function charger(nom) {
@@ -114,7 +114,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=108`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=109`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -770,6 +770,8 @@ const VERIFICATIONS = {
 // (de même pour « Venir au GN rempli » quand le module logistique est désactivé)
 const verificationActive = (v) => (v !== 'bg_recu' || mod('bg')) && (v !== 'logistique_remplie' || mod('logistique'));
 const tachesDuGn = () => api.listTaches().then((l) => l.filter((t) => verificationActive(t.verification)));
+// Un PNJ n'a ni fiche de personnage ni BG : ces tâches ne le concernent pas (même règle dans discord_taches)
+const TACHES_JOUEUR_SEUL = ['fiche_envoyee', 'fiche_validee', 'bg_recu'];
 const verificationsDuGn = () => Object.entries(VERIFICATIONS).filter(([k]) => verificationActive(k));
 
 // ctx : { profil, perso, nbBg, faites (Set des tâches cochées) }
@@ -809,7 +811,7 @@ async function vueAccueilJoueur() {
     profil: moi(), perso, nbBg: bgs.length, logistique: !!maLogistique?.rempli_le,
     faites: new Set(faites.filter((f) => f.joueur_id === moi().id).map((f) => f.tache_id)),
   };
-  const liste = taches.map((t) => ({ ...t, fait: tacheFaite(t, ctx) }));
+  const liste = taches.filter((t) => moi().role !== 'pnj' || !TACHES_JOUEUR_SEUL.includes(t.verification)).map((t) => ({ ...t, fait: tacheFaite(t, ctx) }));
   const reste = liste.filter((t) => !t.fait).length;
   vue.innerHTML = `
     <h1>Bonjour ${esc(moi().prenom || '')} !</h1>
@@ -962,7 +964,7 @@ async function vueProfil() {
     ${ongletsHtml('profil', [['moi', 'Moi'], ['sante', 'Santé et urgence'], ['preferences', 'Préférences'], ['compte', 'Compte et sécurité']])}
     <div data-panneau="moi sante">
     <p class="encart">Ce profil est <strong>commun à tous vos GN</strong> : vous le remplissez une seule fois. Votre personnage, votre BG et vos tâches sont propres à chaque jeu.</p>
-    <p class="aide">Vos infos personnelles ne sont visibles que par vous et les ORGA+ des GN où vous êtes inscrit. Les champs marqués <span class="requis">*</span> sont obligatoires. Si vous les modifiez, vos inscriptions repassent en attente de validation.</p>
+    <p class="aide">Vos infos personnelles ne sont visibles que par vous, les ORGA+ des GN où vous êtes inscrit(e) et les ORGA qu'ils chargent des inscriptions. Les champs marqués <span class="requis">*</span> sont obligatoires. Si vous les modifiez, vos inscriptions repassent en attente de validation.</p>
     </div>
     <section class="carte bloc-photo" data-panneau="moi">
       ${avatarHtml(photo, nomComplet(p), 'grand')}
@@ -987,7 +989,7 @@ async function vueProfil() {
       ${champsProfilHtml(p, { onglet: 'sante' })}
       <div class="champ pleine accord">
         <label class="case"><input type="checkbox" id="accord-sante"${p.consentement_sante_le ? ' checked' : ''}>
-        J'accepte que mes infos de santé et mon régime alimentaire soient conservés et transmis aux ORGA+ des GN où je m'inscris, uniquement pour ma sécurité et les repas.</label>
+        J'accepte que mes infos de santé et mon régime alimentaire soient conservés et transmis aux ORGA+ des GN où je m'inscris (et aux ORGA qu'ils chargent des inscriptions), uniquement pour ma sécurité et les repas.</label>
         <small class="aide">Sans cet accord, le régime alimentaire et les infos médicales restent vides. Si vous décochez, ils sont effacés. <a href="confidentialite.html" target="_blank">En savoir plus</a></small>
       </div>
       </div>
@@ -1018,9 +1020,9 @@ async function vueProfil() {
       </form>
     </section>
     <section class="carte" data-panneau="compte">
-      <h2>Email et mot de passe</h2>
+      <h2>E-mail et mot de passe</h2>
       <form id="form-mdp" class="formulaire">
-        <div class="champ"><label for="email-compte">Email du compte</label><input id="email-compte" type="email" value="${esc(p.email)}" autocomplete="username" disabled></div>
+        <div class="champ"><label for="email-compte">E-mail du compte</label><input id="email-compte" type="email" value="${esc(p.email)}" autocomplete="username" disabled></div>
         <div class="champ"><label for="mdp-nouveau">Nouveau mot de passe</label><input id="mdp-nouveau" name="password" type="password" minlength="10" autocomplete="new-password" required></div>
         <div class="champ"><label for="mdp-nouveau2">Confirmer le mot de passe</label><input id="mdp-nouveau2" name="password2" type="password" autocomplete="new-password" required></div>
         <div class="actions"><button class="bouton" type="submit">Changer le mot de passe</button></div>
@@ -1515,8 +1517,8 @@ function lignesHtml(liste, champs) {
       ${champs.map(([k, libelle, type = 'text', options]) => `
         <div class="champ${type === 'long' ? ' large' : ''}"><label>${esc(libelle)}</label>
           ${type === 'select'
-            ? `<select data-k="${k}">${Object.entries(options).map(([o, l]) => `<option value="${o}"${x[k] === o ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
-            : `<input data-k="${k}" type="${type === 'long' ? 'text' : type}" value="${esc(x[k] || '')}"${type === 'long' ? ' maxlength="300"' : ''}>`}
+            ? `<select data-k="${k}" aria-label="${esc(libelle)}">${Object.entries(options).map(([o, l]) => `<option value="${o}"${x[k] === o ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+            : `<input data-k="${k}" aria-label="${esc(libelle)}" type="${type === 'long' ? 'text' : type}" value="${esc(x[k] || '')}"${type === 'long' ? ' maxlength="300"' : ''}>`}
         </div>`).join('')}
       <button type="button" class="lien lien-danger" data-retirer="${i}">Retirer</button>
     </div>`).join('');

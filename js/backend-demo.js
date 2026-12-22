@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=108';
+import { erreurMotDePasse } from './motdepasse.js?v=109';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -978,7 +978,7 @@ export function create() {
     },
     async signIn(email, password) {
       const u = lireDb().users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
-      if (!u || u.password !== password) throw new Error('Email ou mot de passe incorrect.');
+      if (!u || u.password !== password) throw new Error('E-mail ou mot de passe incorrect.');
       localStorage.setItem(CLE_SESSION, u.id);
       const db = lireDb();
       db.users.find((x) => x.id === u.id).last_sign_in_at = maintenant();
@@ -987,7 +987,7 @@ export function create() {
     async signUp(email, password, { nom = '', prenom = '', pseudo = '', afficherPseudo = false, lettresForge = false } = {}) {
       const db = lireDb();
       email = email.trim().toLowerCase();
-      if (db.users.some((x) => x.email === email)) throw new Error('Un compte existe déjà avec cet email.');
+      if (db.users.some((x) => x.email === email)) throw new Error('Un compte existe déjà avec cet e-mail.');
       const faible = erreurMotDePasse(password);
       if (faible) throw new Error(faible);
       const uid = id();
@@ -1000,7 +1000,7 @@ export function create() {
     async resetPassword(email) {
       if (moiBrut()?.super_admin) return; // en démo, on fait comme si l'email était parti
       void email;
-      throw new Error('En mode démo, aucun email n\'est envoyé. Les comptes démo utilisent le mot de passe « demo ».');
+      throw new Error('En mode démo, aucun e-mail n\'est envoyé. Les comptes démo utilisent le mot de passe « demo ».');
     },
     async updatePassword(password) {
       const faible = erreurMotDePasse(password);
@@ -1932,7 +1932,7 @@ export function create() {
         if (!p || (!p.super_admin && !participation(db, p.id, gnQuestion))) throw new Error('Seuls les participants de ce GN peuvent poser une question à ses orgas.');
         if (db.gns.find((g) => g.id === gnQuestion)?.statut === 'archive') throw new Error('Ce GN est terminé : il est en lecture seule.');
         const d = {
-          id: id(), motif: 'question', nom, email: String(email || p.email).toLowerCase(), sujet: sujet?.trim() || null, message: String(message || '').trim(), details: {},
+          id: id(), motif: 'question', nom: [p.prenom, p.nom].filter(Boolean).join(' ') || nom, email: String(p.email || email).toLowerCase(), sujet: sujet?.trim() || null, message: String(message || '').trim(), details: {},
           statut: 'nouvelle', notes_internes: '', user_id: p.id, gn_id: gnQuestion, created_at: maintenant(), updated_at: maintenant(),
         };
         if (!d.message) throw new Error('Écrivez votre question.');
@@ -1942,7 +1942,10 @@ export function create() {
         ecrireDb(db);
         return d.id;
       }
-      email = String(email || '').trim().toLowerCase();
+      // personne connectée : adresse et nom de son compte (comme public.envoyer_demande)
+      const compte = moiBrut();
+      email = String(compte?.email || email || '').trim().toLowerCase();
+      nom = [compte?.prenom, compte?.nom].filter(Boolean).join(' ') || nom;
       if (!['creer_gn', 'question', 'partenariat', 'technique', 'suggestion', 'autre'].includes(motif)) throw new Error('Choisissez le motif de votre demande.');
       if (!nom?.trim() || !message?.trim()) throw new Error('Votre nom et votre message sont obligatoires.');
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Adresse e-mail invalide.');

@@ -1,15 +1,15 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=108';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=108';
+import { erreurMotDePasse } from './motdepasse.js?v=109';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=109';
 
 // Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
 const CLE_ADMIN_TEST = 'forge-test-admin';
 const FICTIF = /@forgerole-test\.invalid$/;
 
 const MESSAGES = {
-  'Invalid login credentials': 'Email ou mot de passe incorrect.',
-  'Email not confirmed': 'Votre email n\'est pas encore confirmé : cliquez sur le lien reçu par email.',
-  'User already registered': 'Un compte existe déjà avec cet email.',
+  'Invalid login credentials': 'E-mail ou mot de passe incorrect.',
+  'Email not confirmed': 'Votre e-mail n\'est pas encore confirmé : cliquez sur le lien reçu par e-mail.',
+  'User already registered': 'Un compte existe déjà avec cet e-mail.',
 };
 
 function traduire(message) {

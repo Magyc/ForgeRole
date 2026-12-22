@@ -1,7 +1,7 @@
 // Formulaire de contact de ForgeRôle : les demandes arrivent dans la page « Demandes » du super admin.
-import { getApi } from './api.js?v=108';
-import { esc, bandeauDemo, action, completerPied, texteEnParagraphes } from './ui.js?v=108';
-import { brancherAntiRobot } from './antirobot.js?v=108';
+import { getApi } from './api.js?v=109';
+import { esc, bandeauDemo, action, completerPied, texteEnParagraphes } from './ui.js?v=109';
+import { brancherAntiRobot } from './antirobot.js?v=109';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -68,6 +68,9 @@ if (session) {
   form.email.value = session.user.email || '';
   const p = session.profile;
   form.nom.value = [p.prenom, p.nom].filter(Boolean).join(' ');
+  // la demande porte l'adresse et le nom du compte (la base les remet de toute façon)
+  form.email.readOnly = !!form.email.value;
+  form.nom.readOnly = !!form.nom.value;
 }
 completerPied(api);
 // anti-robots (sur le vrai site) pour les visiteurs sans compte, vérifié par la fonction serveur forge-contact
