@@ -50,6 +50,7 @@ async function ouvrirSession(nom) {
   const s = { nom, page, ou: nom, contexte, dialogues: [], reponse: true };
   page.on('pageerror', (e) => echec(s.ou, `erreur de script : ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/challenges\.cloudflare\.com|Turnstile/i.test(`${m.text()} ${m.location().url}`) && !/Failed to load resource/.test(m.text())) echec(s.ou, `console : ${m.text()}`); });
+  page.on('console', (m) => { const c = m.text().match(/Turnstile.*?(\d{6})/i); if (c) console.log(`  info  anti-robots, code Cloudflare ${c[1]}`); });
   page.on('response', (r) => { if (r.status() >= 400 && (r.url().startsWith(base) || /supabase\.co/.test(r.url()))) echec(s.ou, `réponse ${r.status()} pour ${new URL(r.url()).pathname}`); });
   page.on('dialog', (d) => { s.dialogues.push(d.message() || d.type()); (s.reponse ? d.accept() : d.dismiss()).catch(() => {}); });
   return s;
@@ -135,7 +136,9 @@ async function pagesPubliques() {
   const pages = ['index', 'calendrier', 'partenaires', 'aide', 'contact', 'connexion', 'soutenir', 'tarifs', 'discord', 'mentions-legales', 'cgu', 'confidentialite'];
   for (const p of pages) {
     s.ou = `Visiteur > ${p}.html`;
-    await s.page.goto(`${base}/${p}.html`, { waitUntil: 'networkidle' }).catch((e) => echec(s.ou, e.message));
+    await s.page.goto(`${base}/${p}.html`).catch((e) => echec(s.ou, e.message));
+    // la case anti-robots continue d'appeler Cloudflare : on n'attend pas le silence complet
+    await s.page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
     if (!(await s.page.locator('h1').count())) echec(s.ou, 'pas de titre');
     pagesVues += 1;
   }

@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=104';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=104';
+import { erreurMotDePasse } from './motdepasse.js?v=105';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=105';
 
 // Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
 const CLE_ADMIN_TEST = 'forge-test-admin';
@@ -289,7 +289,7 @@ export async function create(url, key, { r2 = '' } = {}) {
     async changerCompteTest(email) {
       if (!VERSION_TEST || !FICTIF.test(email)) throw new Error('Réservé aux comptes fictifs du site de test.');
       const { data: { session } } = await sb.auth.getSession();
-      const depuisAdmin = !!session && !FICTIF.test(session.user.email);
+      const depuisAdmin = !!session && (!this.compteTestPerso() || !FICTIF.test(session.user.email));
       const garde = clientAdmin();
       try {
         if (depuisAdmin) check(await garde.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token }));
