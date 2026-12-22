@@ -1,9 +1,9 @@
 // Demandes et questions : côté équipe (ForgeRôle ou orgas d'un GN) et côté demandeur.
 // Chargé à la demande par espace.js, à la première ouverture d'une de ces pages.
-import { esc, texteEnParagraphes, action, lireFormulaire, nomComplet } from './ui.js?v=112';
+import { esc, texteEnParagraphes, action, lireFormulaire, nomComplet } from './ui.js?v=113';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=112';
+export const VERSION = '?v=113';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, dessinerMenu, moi;

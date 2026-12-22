@@ -61,7 +61,7 @@ async function ouvrirSession(nom) {
   page.on('pageerror', (e) => echec(s.ou, `erreur de script : ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/challenges\.cloudflare\.com|Turnstile/i.test(`${m.text()} ${m.location().url}`) && !/Failed to load resource/.test(m.text())) echec(s.ou, `console : ${m.text()}`); });
   page.on('console', (m) => { const c = m.text().match(/Turnstile.*?(\d{6})/i); if (c) console.log(`  info  anti-robots, code Cloudflare ${c[1]}`); });
-  page.on('response', (r) => { if (r.status() >= 400 && (r.url().startsWith(base) || /supabase\.co/.test(r.url()))) echec(s.ou, `réponse ${r.status()} pour ${new URL(r.url()).pathname}`); });
+  page.on('response', (r) => { if (r.status() >= 400 && (new URL(r.url()).origin === base || new URL(r.url()).hostname.endsWith('.supabase.co'))) echec(s.ou, `réponse ${r.status()} pour ${new URL(r.url()).pathname}`); });
   page.on('dialog', (d) => { s.dialogues.push(d.message() || d.type()); (s.reponse ? d.accept() : d.dismiss()).catch(() => {}); });
   return s;
 }

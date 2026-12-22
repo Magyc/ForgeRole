@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=112';
+import { getApi } from './api.js?v=113';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, lienDiscord, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
@@ -8,11 +8,11 @@ import {
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
   choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=112';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=112';
-import { confirmerPerte } from './saisie.js?v=112';
-import { creerGroupes, cibleHtml } from './groupes.js?v=112';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=112';
+} from './ui.js?v=113';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=113';
+import { confirmerPerte } from './saisie.js?v=113';
+import { creerGroupes, cibleHtml } from './groupes.js?v=113';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=113';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=112'; // la même que dans les fichiers à la demande
+const VERSION = '?v=113'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -75,26 +75,26 @@ const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=112'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=113'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=112')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=112')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=112')),
-  stats: async () => avecPartage(await import('./pages-stats.js?v=112')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=112')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=113')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=113')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=113')),
+  stats: async () => avecPartage(await import('./pages-stats.js?v=113')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=113')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=112')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=113')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=112')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=113')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=112')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=113')).creerInscriptions(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=112')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=113')),
 };
 const charges = {};
 function charger(nom) {
@@ -114,7 +114,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=112`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=113`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -520,7 +520,8 @@ async function router() {
   // anciennes adresses des modèles de fiches
   if (nom === 'fiche' || nom === 'config-pnj') [nom, param] = ['fiches', nom === 'fiche' ? 'perso' : 'pnj'];
   // « Voir comme un joueur » s'arrête en quittant le GN ; le profil global et les demandes de la personne ne sont pas montrés
-  if (vueComme && VUES_FORGE[nom]) {
+  // adresse inventée (« #constructor ») : seules les pages de la liste comptent
+  if (vueComme && Object.hasOwn(VUES_FORGE, nom)) {
     if (nom === 'jeux') await finirVueComme();
     else {
       toast('Cette page est hors du GN : elle n\'est pas montrée dans la vue d\'un joueur.');
@@ -530,12 +531,12 @@ async function router() {
     if (tour !== tourRouteur) return;
   }
   // pages de la plateforme : on quitte le GN ouvert
-  if (VUES_FORGE[nom] && gnCourant) {
+  if (Object.hasOwn(VUES_FORGE, nom) && gnCourant) {
     quitterEspaceGn();
     await rafraichirSession();
   }
-  if (VUES_FORGE[nom] || !gnCourant) {
-    let cle = VUES_FORGE[nom] ? nom : 'jeux';
+  if (Object.hasOwn(VUES_FORGE, nom) || !gnCourant) {
+    let cle = Object.hasOwn(VUES_FORGE, nom) ? nom : 'jeux';
     if (PAGES_FORGE.find(([id]) => id === cle)[2] && !estSuperAdmin()) cle = 'jeux';
     if (cle === 'ma-vitrine') mesVitrines = await api.mesVitrines().catch(() => []);
     if (cle === 'ma-vitrine' || estSuperAdmin()) reglagesForge = await api.getReglages().catch(() => ({}));
@@ -552,7 +553,7 @@ async function router() {
     await dessinerVue(tour, async () => VUES_FORGE[cle](param ? decodeURIComponent(param) : undefined));
     return;
   }
-  let cle = VUES[nom] ? nom : 'accueil';
+  let cle = Object.hasOwn(VUES, nom) ? nom : 'accueil';
   if (cle !== 'joueur') ficheDePnj = false;
   if (estMj() && cle === 'questions') cle = 'questions-orga';
   if (estMj() && cle === 'retour') cle = 'retours';
@@ -1688,7 +1689,7 @@ if (gnDuLien) {
 // Sans page précise demandée (espace.html seul, ou #jeux, #profil…), on arrive sur son accueil personnel
 // ForgeRôle, hors de tout GN : jamais directement dans le dernier GN ouvert.
 const pageDemandee = location.hash.slice(1).split('/')[0];
-const versUnGn = !!gnDuLien || (!!pageDemandee && !VUES_FORGE[pageDemandee]);
+const versUnGn = !!gnDuLien || (!!pageDemandee && !Object.hasOwn(VUES_FORGE, pageDemandee));
 let gnCourant = versUnGn ? miens.find((g) => g.id === api.gnId()) : null;
 if (!versUnGn) api.choisirGn(null);
 if (versUnGn && !gnCourant && miens.length === 1 && !gns.some((g) => !g.mon_role && g.id === api.gnId())) {
