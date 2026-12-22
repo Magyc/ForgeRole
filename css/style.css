@@ -252,6 +252,7 @@ code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
 .champ label, .en-ligne label { font-weight: 600; font-size: .93rem; }
 .champ small { color: var(--texte-doux); }
 .requis { color: var(--danger); }
+.champ small.tel-a-verifier { color: var(--attention); }
 input, select, textarea {
   font: inherit; color: inherit; padding: .55em .7em; border: 1px solid var(--bordure-champ);
   border-radius: 8px; background: var(--fond-champ); width: 100%;

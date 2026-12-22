@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=111">
-  <script src="js/theme.js?v=111"></script>
-  <link rel="modulepreload" href="js/api.js?v=111">
-  <link rel="modulepreload" href="js/config.js?v=111">
-  <link rel="modulepreload" href="js/ui.js?v=111">
-  <link rel="modulepreload" href="js/markdown.js?v=111">
-  <link rel="modulepreload" href="js/saisie.js?v=111">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=111">
-  <link rel="modulepreload" href="js/motdepasse.js?v=111">
-  <link rel="modulepreload" href="js/antirobot.js?v=111">
+  <link rel="stylesheet" href="css/style.css?v=112">
+  <script src="js/theme.js?v=112"></script>
+  <link rel="modulepreload" href="js/api.js?v=112">
+  <link rel="modulepreload" href="js/config.js?v=112">
+  <link rel="modulepreload" href="js/ui.js?v=112">
+  <link rel="modulepreload" href="js/markdown.js?v=112">
+  <link rel="modulepreload" href="js/saisie.js?v=112">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=112">
+  <link rel="modulepreload" href="js/motdepasse.js?v=112">
+  <link rel="modulepreload" href="js/antirobot.js?v=112">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -113,7 +113,7 @@
       <h2>Tuto joueur : de l'inscription au jeu</h2>
       <ol class="aide-etapes">
         <li><strong>Créez votre compte.</strong> Sur <a href="connexion.html">Se connecter</a>, choisissez « Créer un compte ». Le mot de passe doit faire au moins 10 caractères, avec une minuscule, une majuscule et un chiffre. Confirmez votre adresse avec l'e-mail reçu. Vous indiquez aussi votre nom, votre prénom et, si vous voulez, un pseudo.</li>
-        <li><strong>Complétez votre profil.</strong> Dans <em>Mon profil</em> : nom, date de naissance, téléphone, contact d'urgence, infos santé et régime alimentaire. Ces infos ne sont visibles que de vous et des ORGA+ des GN où vous êtes inscrit (et des ORGA chargés des inscriptions). Vous pouvez aussi choisir un <a href="#faq-pseudo">pseudo</a> à montrer aux autres participants.</li>
+        <li><strong>Complétez votre profil.</strong> Dans <em>Mon profil</em>, seuls le nom et le prénom sont obligatoires au départ. La date de naissance, le téléphone et un contact d'urgence vous sont demandés quand vous vous inscrivez à un GN. Les infos de santé et le régime alimentaire restent facultatifs. Ces infos ne sont visibles que de vous et des ORGA+ des GN où vous êtes inscrit (et des ORGA chargés des inscriptions). Vous pouvez aussi choisir un <a href="#faq-pseudo">pseudo</a> à montrer aux autres participants.</li>
         <li><strong>Trouvez votre GN.</strong> Sur l'<a href="index.html#gns">accueil</a> ou le <a href="calendrier.html">calendrier</a>, ouvrez la page du GN : présentation, dates, lieu, tarifs, équipe orga, documents publics, FAQ.</li>
         <li><strong>Inscrivez-vous.</strong> Bouton « S'inscrire » : choisissez joueur ou PNJ (si le GN recrute des PNJ), entrez le code d'invitation si le GN est sur invitation, lisez et acceptez la charte, et dites ce que l'orga peut faire des photos où vous apparaissez (droit à l'image). Si le GN est complet, vous passez en liste d'attente quand l'orga en a ouvert une ; sinon, les inscriptions sont fermées.</li>
         <li><strong>Attendez la validation.</strong> Un ORGA+ valide votre inscription. Vous recevez un e-mail. Sur liste d'attente, vous ne pouvez pas encore créer de personnage.</li>
@@ -265,7 +265,7 @@
         </article>
         <article class="aide-page" id="p-profil">
           <h4>Mon profil (espace ForgeRôle)</h4>
-          <p>Vos infos personnelles, communes à tous vos GN, rangées en 4 onglets. Un point rouge signale un onglet où il manque une info obligatoire.</p>
+          <p>Vos infos personnelles, communes à tous vos GN, rangées en 4 onglets. Un point rouge signale un onglet où il manque une info obligatoire. Tant que vous n'êtes inscrit à aucun GN, la date de naissance, le téléphone et le contact d'urgence sont facultatifs ; ils deviennent obligatoires dès que vous êtes joueur ou PNJ d'un GN en cours ou à venir.</p>
           <ul>
             <li><strong>Moi</strong> : photo (facultative), nom, prénom, <a href="#faq-pseudo">pseudo</a>, date de naissance, téléphone et pseudo Discord.</li>
             <li><strong>Santé et urgence</strong> : contact d'urgence, régime alimentaire, infos médicales utiles et remarques.</li>
@@ -545,6 +545,8 @@
         <p>Si l'orga a activé la liste d'attente (elle est désactivée par défaut), vous y êtes placé par ordre d'arrivée, et un ORGA+ vous donnera une place si elle se libère. En attendant, vous ne pouvez pas créer de personnage. Sans liste d'attente, le bouton affiche « Complet ».</p></details>
       <details class="aide-faq"><summary>Pourquoi mon inscription est-elle refusée pour mon âge ?</summary>
         <p>Certains GN ont un âge minimum, calculé au premier jour du jeu. Vérifiez votre date de naissance dans <em>Mon profil</em>.</p></details>
+      <details class="aide-faq" id="faq-telephone"><summary>Mon numéro de téléphone est refusé.</summary>
+        <p>Un numéro français a 10 chiffres et commence par 0. Pour un numéro d'un autre pays, commencez par l'indicatif, par exemple +32 pour la Belgique ou +41 pour la Suisse. Les espaces et les points sont acceptés.</p></details>
       <details class="aide-faq"><summary>La charte a changé : dois-je l'accepter à nouveau ?</summary>
         <p>Oui. Une alerte s'affiche sur votre accueil tant que vous n'avez pas accepté la dernière version. L'orga garde la trace de la version que vous avez acceptée.</p></details>
       <details class="aide-faq"><summary>Je viens avec des amis : comment le dire à l'orga ?</summary>
@@ -637,6 +639,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=111"></script>
+  <script type="module" src="js/aide.js?v=112"></script>
 </body>
 </html>

@@ -1,18 +1,18 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=111';
+import { getApi } from './api.js?v=112';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, lienDiscord, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
   badgeStatut, age, boutonsFichierHtml, brancherBoutonsFichier, ROLES, ROLES_GN, STATUTS_GN, niveauRole, badgeRole, redimensionnerImage, avatarHtml,
-  modulesActifs, appliquerApparence, marqueHtml, demanderInscription, textePlaces, tarifsHtml,
+  modulesActifs, appliquerApparence, marqueHtml, demanderInscription, completerProfil, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
   choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=111';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=111';
-import { confirmerPerte } from './saisie.js?v=111';
-import { creerGroupes, cibleHtml } from './groupes.js?v=111';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=111';
+} from './ui.js?v=112';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=112';
+import { confirmerPerte } from './saisie.js?v=112';
+import { creerGroupes, cibleHtml } from './groupes.js?v=112';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=112';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=111'; // la même que dans les fichiers à la demande
+const VERSION = '?v=112'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -75,26 +75,26 @@ const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=111'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=112'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=111')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=111')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=111')),
-  stats: async () => avecPartage(await import('./pages-stats.js?v=111')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=111')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=112')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=112')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=112')),
+  stats: async () => avecPartage(await import('./pages-stats.js?v=112')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=112')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=111')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=112')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=111')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=112')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=111')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=112')).creerInscriptions(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=111')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=112')),
 };
 const charges = {};
 function charger(nom) {
@@ -114,7 +114,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=111`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=112`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -955,8 +955,15 @@ function listeAnnoncesHtml(annonces, supprimable, groupes = [], nouvelleDepuis =
   }).join('');
 }
 
+// Inscrit (joueur ou PNJ, liste d'attente comprise) à un GN en cours ou à venir : les orgas ont alors besoin de ses infos
+const inscritAUnGn = () => gns.some((g) => g.inscrit && ['joueur', 'pnj'].includes(g.mon_role) && !gnTermine(g));
+
 async function vueProfil() {
   await rafraichirSession();
+  const inscrit = inscritAUnGn();
+  const noteInfos = (quoi, reste = '') => `<p class="encart pleine note-infos">${inscrit
+    ? `Vous êtes inscrit(e) à un GN : ${quoi} sont obligatoires, pour la sécurité et l'organisation du jeu.`
+    : `Tant que vous n'êtes inscrit(e) à aucun GN, ${quoi} sont <strong>facultatifs</strong>. Ils vous seront demandés au moment de vous inscrire.`}${reste}</p>`;
   const p = moi();
   const photo = (await api.photoUrls([p]))[p.id];
   vue.innerHTML = `
@@ -964,7 +971,7 @@ async function vueProfil() {
     ${ongletsHtml('profil', [['moi', 'Moi'], ['sante', 'Santé et urgence'], ['preferences', 'Préférences'], ['compte', 'Compte et sécurité']])}
     <div data-panneau="moi sante">
     <p class="encart">Ce profil est <strong>commun à tous vos GN</strong> : vous le remplissez une seule fois. Votre personnage, votre BG et vos tâches sont propres à chaque jeu.</p>
-    <p class="aide">Vos infos personnelles ne sont visibles que par vous, les ORGA+ des GN où vous êtes inscrit(e) et les ORGA qu'ils chargent des inscriptions. Les champs marqués <span class="requis">*</span> sont obligatoires. Si vous les modifiez, vos inscriptions repassent en attente de validation.</p>
+    <p class="aide">Vos infos personnelles ne sont visibles que par vous, les ORGA+ des GN où vous êtes inscrit(e) et les ORGA qu'ils chargent des inscriptions. Les champs marqués <span class="requis">*</span> sont obligatoires.${inscrit ? ' Si vous les modifiez, vos inscriptions repassent en attente de validation.' : ''}</p>
     </div>
     <section class="carte bloc-photo" data-panneau="moi">
       ${avatarHtml(photo, nomComplet(p), 'grand')}
@@ -978,7 +985,8 @@ async function vueProfil() {
     </section>
     <form id="form-profil" class="formulaire grille carte" data-panneau="moi sante">
       <div class="panneau" data-panneau="moi">
-      ${champsProfilHtml(p, { onglet: 'moi', apresNom: champsPseudoHtml(p) })}
+      ${noteInfos('la date de naissance et le téléphone')}
+      ${champsProfilHtml(p, { onglet: 'moi', apresNom: champsPseudoHtml(p), inscrit })}
       <div class="champ pleine accord" id="bloc-parental"${age(p.date_naissance) != null && age(p.date_naissance) < 15 ? '' : ' hidden'}>
         <label class="case"><input type="checkbox" id="accord-parental"${p.accord_parental_le ? ' checked' : ''}>
         J'ai moins de 15 ans : un parent ou tuteur légal a lu la <a href="confidentialite.html" target="_blank">politique de confidentialité</a> et accepte que je m'inscrive. <span class="requis">*</span></label>
@@ -986,7 +994,8 @@ async function vueProfil() {
       </div>
       <div class="panneau" data-panneau="sante">
       ${reglagesForge.beta ? '<p class="encart encart-attention pleine"><strong>Bêta-test :</strong> n\'entrez rien de vrai ici. Inventez un contact d\'urgence et des infos de santé : les orgas des GN où vous vous inscrivez les voient.</p>' : ''}
-      ${champsProfilHtml(p, { onglet: 'sante' })}
+      ${noteInfos('le nom et le téléphone du contact d\'urgence', ' Le régime alimentaire et les infos médicales restent toujours facultatifs.')}
+      ${champsProfilHtml(p, { onglet: 'sante', inscrit })}
       <div class="champ pleine accord">
         <label class="case"><input type="checkbox" id="accord-sante"${p.consentement_sante_le ? ' checked' : ''}>
         J'accepte que mes infos de santé et mon régime alimentaire soient conservés et transmis aux ORGA+ des GN où je m'inscris (et aux ORGA qu'ils chargent des inscriptions), uniquement pour ma sécurité et les repas.</label>
@@ -1620,8 +1629,9 @@ async function ecranChoixGn(gns) {
     b.onclick = () => {
       const g = ouverts.find((x) => x.id === b.dataset.rejoindre);
       action(b, async () => {
-        const choix = await demanderInscription(api, g);
+        const choix = await demanderInscription(api, g, { profil: moi() });
         if (!choix) return;
+        if (choix.infos) { await api.saveProfile(moi().id, choix.infos); Object.assign(moi(), choix.infos); }
         await api.rejoindreGn(g.id, choix);
         api.choisirGn(g.id);
         location.hash = 'inscription';
@@ -1640,9 +1650,14 @@ if (brutInscrire) {
   try { demande = JSON.parse(brutInscrire); } catch { demande = null; }
   if (!demande?.id) demande = { id: brutInscrire };
   const aInscrire = demande.id;
+  let renonce = false;
   try {
     const deja = (await api.listGns()).find((g) => g.id === aInscrire);
-    if (deja && !deja.inscrit && deja.statut === 'publie') {
+    if (deja && !deja.inscrit && deja.statut === 'publie') renonce = !(await completerProfil(api, deja, moi()));
+    if (renonce) {
+      toast(`Vous n'êtes pas inscrit à ${deja.nom}. Vous pourrez vous inscrire plus tard depuis « Mes jeux ».`);
+      location.hash = 'jeux';
+    } else if (deja && !deja.inscrit && deja.statut === 'publie') {
       const r = await api.rejoindreGn(aInscrire, { role: demande.role || 'joueur', code: demande.code || null, charte: demande.charte || null, droit_image: demande.droit_image || null,
         invitation: demande.invitation || null, groupe: demande.groupe || null });
       toast(r?.liste_attente ? `Inscription à ${deja.nom} enregistrée en liste d'attente.` : `Vous êtes inscrit à ${deja.nom} !${demande.invitation ? '' : ' Un ORGA+ validera votre inscription.'}`);
@@ -1654,14 +1669,9 @@ if (brutInscrire) {
       toast('Vous avez rejoint le groupe d\'amis.');
       location.hash = 'inscription';
     }
-    if (deja) api.choisirGn(aInscrire);
+    if (deja && !renonce) api.choisirGn(aInscrire);
   } catch (e) {
     toast(e.message, 'erreur');
-    // compte tout neuf et GN avec un âge minimum : on garde la demande, elle repart une fois la date de naissance remplie
-    if (/date de naissance/.test(e.message) && !demande.reessai) {
-      localStorage.setItem('forge-inscrire', JSON.stringify({ ...demande, reessai: true }));
-      location.hash = 'profil';
-    }
   }
 }
 
