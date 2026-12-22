@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=106';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=106';
+import { erreurMotDePasse } from './motdepasse.js?v=107';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=107';
 
 // Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
 const CLE_ADMIN_TEST = 'forge-test-admin';

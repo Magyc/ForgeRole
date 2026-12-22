@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=106">
-  <script src="js/theme.js?v=106"></script>
-  <link rel="modulepreload" href="js/api.js?v=106">
-  <link rel="modulepreload" href="js/config.js?v=106">
-  <link rel="modulepreload" href="js/ui.js?v=106">
-  <link rel="modulepreload" href="js/markdown.js?v=106">
-  <link rel="modulepreload" href="js/saisie.js?v=106">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=106">
-  <link rel="modulepreload" href="js/motdepasse.js?v=106">
-  <link rel="modulepreload" href="js/antirobot.js?v=106">
+  <link rel="stylesheet" href="css/style.css?v=107">
+  <script src="js/theme.js?v=107"></script>
+  <link rel="modulepreload" href="js/api.js?v=107">
+  <link rel="modulepreload" href="js/config.js?v=107">
+  <link rel="modulepreload" href="js/ui.js?v=107">
+  <link rel="modulepreload" href="js/markdown.js?v=107">
+  <link rel="modulepreload" href="js/saisie.js?v=107">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=107">
+  <link rel="modulepreload" href="js/motdepasse.js?v=107">
+  <link rel="modulepreload" href="js/antirobot.js?v=107">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -40,21 +40,28 @@
   </header>
   <main class="page page-legale">
     <h1>Mentions légales</h1>
-    <p class="aide">Dernière mise à jour : 19 décembre 2026.</p>
+    <p class="aide">Dernière mise à jour : 22 décembre 2026.</p>
 
     <h2>Éditeur du site</h2>
-    <p>ForgeRôle est édité par <span data-r="asso_nom">[à compléter]</span>, association régie par la loi du 1<sup>er</sup> juillet 1901.</p>
-    <ul>
-      <li>Numéro RNA ou SIREN : <span data-r="asso_rna">[à compléter]</span></li>
-      <li>Siège : <span data-r="asso_adresse">[à compléter]</span></li>
-      <li>E-mail : <span data-r="asso_email">[à compléter]</span></li>
-      <li>Téléphone : <span data-r="asso_telephone">[à compléter]</span></li>
-      <li>Directeur ou directrice de la publication : <span data-r="directeur_publication">[à compléter]</span></li>
-    </ul>
+    <div data-editeur="particulier">
+      <p>ForgeRôle est édité par un particulier, à titre non professionnel, en attendant la création d'une association.</p>
+      <p>Comme la loi le permet dans ce cas (<a href="https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000801164/" rel="noopener">loi du 21 juin 2004 pour la confiance dans l'économie numérique</a>, article 1-1), son nom n'est pas affiché ici. L'hébergeur du site est indiqué ci-dessous.</p>
+      <p>Pour joindre l'éditeur : la page <a href="contact.html">Contact</a><span data-si-r="asso_email" hidden>, ou <span data-r="asso_email"></span></span>.</p>
+    </div>
+    <div data-editeur="association" hidden>
+      <p>ForgeRôle est édité par <span data-r="asso_nom">[à compléter]</span>, association régie par la loi du 1<sup>er</sup> juillet 1901.</p>
+      <ul>
+        <li>Numéro RNA ou SIREN : <span data-r="asso_rna">[à compléter]</span></li>
+        <li>Siège : <span data-r="asso_adresse">[à compléter]</span></li>
+        <li>E-mail : <span data-r="asso_email">[à compléter]</span></li>
+        <li>Téléphone : <span data-r="asso_telephone">[à compléter]</span></li>
+        <li>Directeur ou directrice de la publication : <span data-r="directeur_publication">[à compléter]</span></li>
+      </ul>
+    </div>
 
     <h2>Hébergement</h2>
     <ul>
-      <li><strong>Pages du site</strong> : Cloudflare, Inc. (Cloudflare Workers), 101 Townsend Street, San Francisco, CA 94107, États-Unis. <a href="https://www.cloudflare.com" rel="noopener">cloudflare.com</a></li>
+      <li><strong>Pages du site</strong> : Cloudflare, Inc. (Cloudflare Workers), 101 Townsend Street, San Francisco, CA 94107, États-Unis, téléphone +1 888 993 5273. <a href="https://www.cloudflare.com" rel="noopener">cloudflare.com</a></li>
       <li><strong>Comptes et base de données</strong> : Supabase, Inc., 3500 S. DuPont Highway, Dover, DE 19901, États-Unis ; serveurs situés à Paris (France), dans l'Union européenne. <a href="https://supabase.com" rel="noopener">supabase.com</a></li>
       <li><strong>Fichiers déposés</strong> (BG, documents, photos) : Cloudflare, Inc. (Cloudflare R2), stockage situé dans l'Union européenne.</li>
       <li><strong>E-mails automatiques</strong> : Brevo SAS, 9-17 rue Salneuve, 75017 Paris, France. <a href="https://www.brevo.com" rel="noopener">brevo.com</a></li>
@@ -67,6 +74,6 @@
     <p>Voir la <a href="confidentialite.html">politique de confidentialité</a>. ForgeRôle n'utilise ni cookie publicitaire, ni outil de mesure d'audience, ni traceur tiers.</p>
   </main>
   <footer class="pied">ForgeRôle · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a></footer>
-  <script type="module" src="js/legal.js?v=106"></script>
+  <script type="module" src="js/legal.js?v=107"></script>
 </body>
 </html>

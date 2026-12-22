@@ -3,11 +3,11 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=106';
-import { demanderJetonAntiRobot } from './antirobot.js?v=106';
+} from './ui.js?v=107';
+import { demanderJetonAntiRobot } from './antirobot.js?v=107';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=106';
+export const VERSION = '?v=107';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri, ongletsHtml, brancherOnglets;
@@ -158,7 +158,7 @@ async function vueSite() {
     <h1>Réglages du site</h1>
     <p class="aide">Ce qui concerne ForgeRôle dans son ensemble. La création et la gestion des jeux sont dans <a href="#gns">GN</a>.</p>
     ${ongletsHtml('site', [
-    ['association', 'Association'],
+    ['association', 'Éditeur du site'],
     ['emails', 'E-mails', courriels.some((c) => !c.envoye_le && c.erreur) && 'Des e-mails ne sont pas partis'],
     ['discord', 'Discord'],
     ['dons', 'Dons'],
@@ -168,14 +168,14 @@ async function vueSite() {
   ])}
 
     <section class="carte" data-panneau="association">
-      <h2>Association éditrice</h2>
-      <p class="aide">Ces informations paraissent dans les <a href="mentions-legales.html" target="_blank">mentions légales</a>, la page Confidentialité et les CGU.</p>
+      <h2>Éditeur du site</h2>
+      <p class="aide">L'association, ou vous-même tant qu'elle n'existe pas. Ces informations paraissent dans les <a href="mentions-legales.html" target="_blank">mentions légales</a>, la page Confidentialité et les CGU.</p>
       <form class="formulaire grille" data-reglages>
         ${champReglage('asso_nom', 'Nom de l\'association', 'placeholder="Association ForgeRôle"')}
-        ${champReglage('asso_rna', 'N° RNA ou SIREN', 'placeholder="W123456789"')}
+        ${champReglage('asso_rna', 'N° RNA ou SIREN', 'placeholder="W123456789"', 'Vide : le site est présenté comme édité par un particulier, à titre non professionnel. À remplir quand l\'association existe, et avant d\'activer les abonnements.')}
         ${champReglage('asso_adresse', 'Adresse du siège', '', '')}
         ${champReglage('asso_email', 'E-mail de contact (et données personnelles)', 'type="email"')}
-        ${champReglage('asso_telephone', 'Téléphone de l\'association', 'type="tel"', 'Obligatoire dans les mentions légales.')}
+        ${champReglage('asso_telephone', 'Téléphone de l\'association', 'type="tel"', 'Obligatoire dans les mentions légales d\'une association.')}
         ${champReglage('directeur_publication', 'Directeur ou directrice de la publication', 'placeholder="Nom du ou de la président(e)"')}
         <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
       </form>
