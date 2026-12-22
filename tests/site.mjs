@@ -86,6 +86,14 @@ async function allerA(s, hash, contexte) {
 }
 // Ouvre chaque onglet de la page : il doit montrer quelque chose, et son adresse doit rouvrir le même
 async function visiterOnglets(s, hash) {
+  // la barre d'onglets passe à la ligne : jamais de défilement, sur ordinateur, tablette ou téléphone
+  if (await s.page.locator('#vue .onglets').count()) {
+    for (const width of [1000, 800, 390, 1280]) {
+      await s.page.setViewportSize({ width, height: 900 });
+      const defile = await s.page.$$eval('#vue .onglets', (l) => l.some((b) => ['auto', 'scroll'].includes(getComputedStyle(b).overflowX) || b.scrollWidth > b.clientWidth + 1));
+      if (defile) echec(s.ou, `les onglets débordent à ${width} px de large`);
+    }
+  }
   const noms = await s.page.$$eval('#vue .onglets-page [data-onglet]', (l) => l.map((b) => b.dataset.onglet));
   for (const nom of noms) {
     await s.page.click(`#vue .onglets-page [data-onglet="${nom}"]`);

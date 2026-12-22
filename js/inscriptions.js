@@ -1,8 +1,8 @@
 // Inscriptions (lot O) : groupes d'amis invités par un lien, FAQ du GN, import d'une liste de joueurs.
 // (« tablées » dans la base, pour ne pas confondre avec les groupes et factions en jeu)
-import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj, telechargerCsv, lireFichierTexte } from './ui.js?v=107';
+import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj, telechargerCsv, lireFichierTexte } from './ui.js?v=108';
 
-export const VERSION = '?v=107'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=108'; // vérifiée par espace.js au chargement
 
 // Jeton d'un lien (groupe d'amis ou invitation) : un identifiant, rien d'autre
 export const estJeton = (t) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t || '');
