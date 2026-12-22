@@ -83,8 +83,10 @@ const couleur = (hex: string | null) => (hex && /^#[0-9a-f]{6}$/i.test(hex) ? pa
 // ---------------------------------------------------------------------
 function mdDiscord(texte: string | null | undefined, max: number): string {
   if (!texte) return '';
-  let t = String(texte).replace(/\r\n?/g, '\n')
-    .replace(/<[^>]+>/g, '')                                   // pas de HTML
+  let t = String(texte).replace(/\r\n?/g, '\n');
+  // pas de HTML ni de mention Discord ; on recommence tant qu'une balise imbriquée (« <<b>@id> ») en laisse une autre
+  for (let avant = ''; avant !== t;) { avant = t; t = t.replace(/<[^<>]+>/g, ''); }
+  t = t
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')                      // pas d'images
     .replace(/\[([^\]]+)\]\((?!https?:\/\/)[^)]*\)/g, '$1')    // liens non web : le texte seul
     .replace(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/gm, '**$1**')     // titres → gras

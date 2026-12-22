@@ -7,7 +7,7 @@
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { extname, join, dirname } from 'node:path';
+import { extname, join, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -33,7 +33,9 @@ if (DEMO) {
   serveur = createServer((req, res) => {
     const chemin = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html');
     try {
-      const f = readFileSync(join(racine, chemin));
+      const fichier = resolve(racine, `.${chemin}`);
+      if (!fichier.startsWith(racine + sep)) throw new Error('hors du dépôt'); // « ..%2f » dans l'adresse
+      const f = readFileSync(fichier);
       res.writeHead(200, { 'Content-Type': TYPES[extname(chemin)] || 'application/octet-stream' }).end(f);
     } catch { res.writeHead(404).end(); }
   });
