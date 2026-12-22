@@ -3,10 +3,10 @@
 import {
   esc, fmtDateCourte, euros, etatAbonnement, tarifsPour, joursAvant, encartActif, toast, action, lireFormulaire, nomComplet, redimensionnerImage,
   CATEGORIES_PARTENAIRE, GENRES_VITRINE, lienVitrine, texteEnParagraphes, STATUTS_GN, modulesActifs, TYPES_EVENEMENT, datesEvenement,
-} from './ui.js?v=99';
+} from './ui.js?v=100';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=99';
+export const VERSION = '?v=100';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, ongletsHtml, brancherOnglets, lignesHtml, lireLignes, mod, dessinerMenu;
@@ -217,7 +217,7 @@ async function vueMaVitrine(ouverte) {
   const auj = new Date().toISOString().slice(0, 10);
   const gnsOuverts = gnsVisibles.filter((g) => g.statut === 'publie' && !g.desactive_le && modulesActifs(g).partenaires
     && (g.date_fin || g.date_debut || auj) >= auj && g.association_id !== v.id && !presences.some((l) => l.gn_id === g.id));
-  const etat = brouillon ? STATUTS_VITRINE[brouillon.statut] : null;
+  const etatBrouillon = brouillon ? STATUTS_VITRINE[brouillon.statut] : null;
   const options = Object.entries(CATEGORIES_PARTENAIRE).filter(([k]) => k !== 'association')
     .map(([k, l]) => `<option value="${k}"${d.categorie === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
   const lienPage = `vitrine.html?v=${encodeURIComponent(v.slug)}`;
@@ -234,7 +234,7 @@ async function vueMaVitrine(ouverte) {
       En attendant, les visiteurs voient la version actuelle.</p>
     <div class="carte">
       <p><strong>En ligne :</strong> ${v.valide_le ? `version validée le ${esc(fmtDateCourte(v.valide_le))}` : 'version créée par ForgeRôle'}${v.actif === false ? ' · <span class="badge badge-vide">masquée de l\'annuaire</span>' : ''}</p>
-      <p><strong>Modifications :</strong> ${etat ? `<span class="badge ${etat[1]}">${esc(etat[0])}</span>` : 'aucune en cours'}</p>
+      <p><strong>Modifications :</strong> ${etatBrouillon ? `<span class="badge ${etatBrouillon[1]}">${esc(etatBrouillon[0])}</span>` : 'aucune en cours'}</p>
       ${locale ? '<p class="encart encart-attention">Modifications pas encore enregistrées : pensez à « Enregistrer le brouillon ».</p>' : ''}
       ${brouillon?.motif_refus ? `<div class="encart encart-attention"><strong>Motif du refus :</strong> ${texteEnParagraphes(brouillon.motif_refus)}</div>` : ''}
     </div>

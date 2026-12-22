@@ -1,5 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=99';
+import { markdownHtml } from './markdown.js?v=100';
+import { debutEnregistrement } from './saisie.js?v=100';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,12 +65,16 @@ export function toast(message, type = 'ok') {
 // Exécute une action en affichant les erreurs proprement
 // (l'événement « forge-action » prévient l'espace : une action qui finit après un changement de page ne doit pas
 // redessiner l'ancienne page par-dessus la nouvelle)
+// (debutEnregistrement : le texte du formulaire envoyé n'est plus « non enregistré », voir saisie.js)
 export async function action(bouton, fn, messageOk) {
+  const finSaisie = debutEnregistrement(bouton);
+  let reussi = false;
   if (bouton) bouton.disabled = true;
   try {
     const travail = fn();
     document.dispatchEvent(new CustomEvent('forge-action', { detail: Promise.resolve(travail).catch(() => {}) }));
     const r = await travail;
+    reussi = true;
     if (messageOk) toast(messageOk);
     return r;
   } catch (e) {
@@ -78,6 +83,7 @@ export async function action(bouton, fn, messageOk) {
     return undefined;
   } finally {
     if (bouton) bouton.disabled = false;
+    finSaisie(reussi);
   }
 }
 
