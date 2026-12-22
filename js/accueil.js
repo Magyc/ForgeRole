@@ -28,7 +28,7 @@ function carteGn(g, nb, passe = false) {
   const compte = compteARebours(g);
   const accent = /^#[0-9a-f]{6}$/i.test(g.accent || '') ? g.accent : null;
   return `
-    <article class="carte carte-gn carte-gn-publique"${accent ? ` style="--accent:${accent}; border-top-color:${accent}"` : ''}>
+    <article class="carte carte-gn carte-gn-publique${accent ? ` accent-perso" style="--accent-base:${accent}` : ''}">
       ${g.banniere_url ? `<div class="gn-banniere" style="background-image:url('${esc(g.banniere_url)}')"></div>` : ''}
       <div>
         ${!passe && compte && compte !== 'Événement passé' ? `<p class="surtitre">${esc(compte)}</p>` : ''}

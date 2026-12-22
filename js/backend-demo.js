@@ -786,6 +786,10 @@ export function create() {
     return gn;
   };
   const duGn = (x) => x.gn_id === gn;
+  // Prénom et nom à montrer : les vrais pour les orgas, sinon le pseudo de ceux qui ont choisi de l'afficher
+  const nomMontre = (p, reel = false) => (!reel && p?.afficher_pseudo && p.pseudo ? { prenom: p.pseudo, nom: null } : { prenom: p?.prenom, nom: p?.nom });
+  const nomMontreTexte = (p, reel) => { const n = nomMontre(p, reel); return `${n.prenom || ''} ${n.nom || ''}`.trim(); };
+  const orgaDe = (db, g = G()) => !!moiBrut()?.super_admin || ORGA.includes(participation(db, moiBrut()?.id, g)?.role);
   const moiBrut = () => {
     const uid = localStorage.getItem(CLE_SESSION);
     return uid ? lireDb().profiles.find((p) => p.id === uid) : null;
@@ -874,7 +878,7 @@ export function create() {
   };
   const messagesSignalement = (db, sid, pourAuteur) => (db.signalement_messages || []).filter((m) => m.signalement_id === sid).map((m) => {
     const a = db.profiles.find((y) => y.id === m.auteur) || {};
-    return { ...copie(m), auteur: pourAuteur ? (m.du_referent ? a.prenom || 'Référent' : 'Vous') : `${a.prenom || ''} ${a.nom || ''}`.trim() };
+    return { ...copie(m), auteur: pourAuteur ? (m.du_referent ? nomMontre(a).prenom || 'Référent' : 'Vous') : `${a.prenom || ''} ${a.nom || ''}`.trim() };
   });
   // Demandes : le super admin traite celles de ForgeRôle, les orgas chargés des questions celles de leur GN
   const traiteDemande = (x) => (x?.gn_id ? (x.gn_id === gn && aDroit('questions')) || !!moiBrut()?.super_admin : !!moiBrut()?.super_admin);
@@ -1166,7 +1170,7 @@ export function create() {
       return copie({ id: t.id, nom: t.nom, jeton: t.jeton, created_at: t.created_at,
         membres: db.tablee_membres.filter((x) => x.tablee_id === t.id).map((x) => {
           const pr = db.profiles.find((y) => y.id === x.user_id) || {};
-          return { prenom: pr.prenom, nom: pr.nom, role: participation(db, x.user_id, g)?.role, moi: x.user_id === uid, createur: x.user_id === t.cree_par };
+          return { ...nomMontre(pr), role: participation(db, x.user_id, g)?.role, moi: x.user_id === uid, createur: x.user_id === t.cree_par };
         }) });
     },
     async creerTablee(nom) {
@@ -1214,7 +1218,7 @@ export function create() {
       const g = t && db.gns.find((x) => x.id === t.gn_id);
       if (!t || !g) return null;
       const membres = db.tablee_membres.filter((x) => x.tablee_id === t.id);
-      return { gn_id: g.id, slug: g.slug, gn_nom: g.nom, nom: t.nom, par: db.profiles.find((y) => y.id === t.cree_par)?.prenom || null, nb: membres.length, membre: membres.some((x) => x.user_id === moiBrut()?.id) };
+      return { gn_id: g.id, slug: g.slug, gn_nom: g.nom, nom: t.nom, par: nomMontre(db.profiles.find((y) => y.id === t.cree_par)).prenom || null, nb: membres.length, membre: membres.some((x) => x.user_id === moiBrut()?.id) };
     },
     async tableesGn() {
       exigerMj();
@@ -1370,7 +1374,7 @@ export function create() {
       const membre = !!participation(db, moiBrut()?.id, g) || !!moiBrut()?.super_admin;
       return (db.referents_bienetre || []).filter((r) => r.gn_id === g).map((r) => {
         const p = db.profiles.find((y) => y.id === r.user_id) || {};
-        return { user_id: r.user_id, prenom: p.prenom, nom: p.nom, contact: membre ? r.contact || null : null };
+        return { user_id: r.user_id, ...nomMontre(p, orgaDe(db, g)), contact: membre ? r.contact || null : null };
       });
     },
     async nommerReferentBienetre(userId) {
@@ -1535,7 +1539,7 @@ export function create() {
       }).map((m) => {
         const p = db.profiles.find((x) => x.id === m.user_id) || {};
         const perso = (db.personnages || []).find((x) => duGn(x) && x.joueur_id === m.user_id);
-        return { groupe_id: m.groupe_id, user_id: m.user_id, prenom: p.prenom, nom: p.nom, perso: perso?.nom || null, role: participation(db, m.user_id)?.role };
+        return { groupe_id: m.groupe_id, user_id: m.user_id, ...nomMontre(p, orgaDe(db)), perso: perso?.nom || null, role: participation(db, m.user_id)?.role };
       });
     },
     async ajouterMembresGroupe(groupeId, userIds) {
@@ -1667,7 +1671,7 @@ export function create() {
       const db = lireDb();
       return db.participations.filter((x) => duGn(x) && ORGA.includes(x.role)).map((x) => {
         const p = db.profiles.find((y) => y.id === x.user_id) || {};
-        return { id: p.id, prenom: p.prenom, nom: p.nom, role: x.role };
+        return { id: p.id, ...nomMontre(p, orgaDe(db)), role: x.role };
       }).sort((a, b) => (a.prenom || '').localeCompare(b.prenom || ''));
     },
 
@@ -2447,7 +2451,7 @@ export function create() {
       if (!p) throw new Error('Profil introuvable.');
       if (pid !== moi()?.id && niveau() < 2) throw new Error('Réservé aux ORGA+.');
       const champs = { ...d };
-      if (pid !== moi()?.id) { delete champs.consentement_sante_le; delete champs.accord_parental_le; }
+      if (pid !== moi()?.id) { delete champs.consentement_sante_le; delete champs.accord_parental_le; delete champs.pseudo; delete champs.afficher_pseudo; }
       const accord = 'consentement_sante_le' in champs ? champs.consentement_sante_le : p.consentement_sante_le;
       if (!accord && p.consentement_sante_le) { champs.sante = null; champs.regime = null; }
       const sante = 'sante' in champs ? champs.sante : p.sante;
@@ -2815,7 +2819,7 @@ export function create() {
       return (db.liens_persos || []).filter((l) => duGn(l) && l.connu && (l.de === moiId || (l.reciproque && l.vers === moiId))).map((l) => {
         const autre = l.de === moiId ? l.vers : l.de;
         const pr = db.profiles.find((x) => x.id === autre);
-        return { id: l.id, type: l.type, description: l.description, autre_perso: db.personnages.find((x) => duGn(x) && x.joueur_id === autre)?.nom || 'Personnage sans nom', autre_joueur: `${pr?.prenom || ''} ${pr?.nom || ''}`.trim() };
+        return { id: l.id, type: l.type, description: l.description, autre_perso: db.personnages.find((x) => duGn(x) && x.joueur_id === autre)?.nom || 'Personnage sans nom', autre_joueur: nomMontreTexte(pr, orgaDe(db)) };
       });
     },
     async persosCarte() {
@@ -3029,7 +3033,8 @@ export function create() {
       if (!moduleActif(db, 'logistique')) return [];
       return (db.logistique || []).filter((l) => duGn(l) && l.covoit && l.covoit_visible && participe(l.user_id)).map((l) => {
         const pr = db.profiles.find((y) => y.id === l.user_id) || {};
-        return { user_id: l.user_id, prenom: pr.prenom, nom: `${(pr.nom || '').slice(0, 1)}.`, covoit: l.covoit, covoit_ville: l.covoit_ville, covoit_places: l.covoit_places,
+        const n = nomMontre(pr, orgaDe(db));
+        return { user_id: l.user_id, prenom: n.prenom, nom: n.nom ? `${n.nom.slice(0, 1)}.` : null, covoit: l.covoit, covoit_ville: l.covoit_ville, covoit_places: l.covoit_places,
           covoit_contact: l.covoit_contact, arrivee: l.arrivee, arrivee_jour: l.arrivee_jour, arrivee_heure: l.arrivee_heure, depart_jour: l.depart_jour, depart_heure: l.depart_heure };
       }).sort((a, b) => (a.covoit_ville || '').localeCompare(b.covoit_ville || ''));
     },
@@ -3048,7 +3053,7 @@ export function create() {
       if (!moduleActif(db, 'trombi')) return [];
       return db.participations.filter((x) => duGn(x) && x.trombi_accord && !x.liste_attente).map((x) => {
         const pr = db.profiles.find((y) => y.id === x.user_id) || {};
-        return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, role: x.role, photo_url: pr.photo_url || null, perso: db.personnages.find((y) => duGn(y) && y.joueur_id === x.user_id)?.nom || null };
+        return { user_id: x.user_id, ...nomMontre(pr, orgaDe(db)), role: x.role, photo_url: pr.photo_url || null, perso: db.personnages.find((y) => duGn(y) && y.joueur_id === x.user_id)?.nom || null };
       }).sort((a, b) => (a.prenom || '').localeCompare(b.prenom || ''));
     },
     // Retours après le jeu
@@ -3074,7 +3079,7 @@ export function create() {
       const db = lireDb();
       return (db.retours || []).filter(duGn).map((r) => {
         const pr = db.profiles.find((y) => y.id === r.user_id) || {};
-        return { id: r.id, auteur: r.anonyme ? null : `${pr.prenom || ''} ${pr.nom || ''}`.trim(), role: r.anonyme ? null : participation(db, r.user_id)?.role || null,
+        return { id: r.id, auteur: r.anonyme ? null : `${pr.prenom || ''} ${pr.nom || ''}`.trim(), auteur_public: r.anonyme ? null : nomMontre(pr).prenom || null, role: r.anonyme ? null : participation(db, r.user_id)?.role || null,
           note: r.note ?? null, reponses: r.reponses || {}, anonyme: !!r.anonyme, citation_ok: !!r.citation_ok, created_at: r.created_at };
       }).sort((a, b) => b.created_at.localeCompare(a.created_at));
     },

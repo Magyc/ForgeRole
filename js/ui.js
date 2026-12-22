@@ -233,6 +233,11 @@ export function nomComplet(p) {
   return n || p?.email || 'Sans nom';
 }
 
+// Nom montré aux autres participants : le pseudo si la personne l'a choisi. Les orgas voient nomComplet().
+export const nomPublic = (p) => (p?.afficher_pseudo && p.pseudo ? p.pseudo : nomComplet(p));
+// Rappel du pseudo à côté du vrai nom, pour les orgas (les joueurs entre eux ne connaissent que lui)
+export const pseudoHtml = (p) => (p?.pseudo ? ` <small class="aide" title="${p.afficher_pseudo ? 'Pseudo affiché aux autres participants' : 'Pseudo (non affiché aux autres participants)'}">« ${esc(p.pseudo)} »</small>` : '');
+
 export function champsProfilHtml(p) {
   return CHAMPS_PROFIL.map((c) => {
     const v = p?.[c.k] ?? '';
@@ -480,14 +485,30 @@ export async function gnDeLAdresse(api) {
 // ---------------------------------------------------------------------
 //  Apparence et modules de chaque GN
 // ---------------------------------------------------------------------
-// Ambiances proposées (toutes sombres, pour rester lisibles)
+// Thèmes proposés : pour un GN (Infos du GN, choix de l'ORGA+) et pour les pages ForgeRôle (Mon profil).
+// Leurs couleurs, en mode sombre et en mode clair, sont dans css/style.css ; accent = couleur principale par défaut.
 export const AMBIANCES = {
-  sombre: { nom: 'Sombre (par défaut)', fond: '#0e1215', carte: '#161c21', menu: '#12181c', champ: '#0f1418', bordure: '#2a333a', halo: '#2b3a40' },
-  nuit: { nom: 'Nuit bleue', fond: '#0b1020', carte: '#131a2e', menu: '#0f1527', champ: '#0c1222', bordure: '#26304a', halo: '#24345e' },
-  foret: { nom: 'Forêt', fond: '#0c130e', carte: '#142019', menu: '#101a13', champ: '#0d150f', bordure: '#25362b', halo: '#2a4532' },
-  braise: { nom: 'Braise', fond: '#140d0c', carte: '#201513', menu: '#1a1110', champ: '#160e0d', bordure: '#3a2724', halo: '#4a2620' },
-  brume: { nom: 'Brume', fond: '#111016', carte: '#1b1a23', menu: '#16151d', champ: '#121118', bordure: '#2f2d3b', halo: '#3a3550' },
+  sombre: { nom: 'Forge (par défaut)', accent: '#d9a441' },
+  nuit: { nom: 'Nuit bleue', accent: '#d9a441' },
+  foret: { nom: 'Forêt', accent: '#d9a441' },
+  braise: { nom: 'Braise', accent: '#d9a441' },
+  brume: { nom: 'Brume', accent: '#d9a441' },
+  abysses: { nom: 'Abysses', accent: '#4fc3c7' },
+  givre: { nom: 'Givre', accent: '#8ecbec' },
+  arcanes: { nom: 'Arcanes', accent: '#bd93f0' },
+  velours: { nom: 'Velours', accent: '#e8859c' },
+  dunes: { nom: 'Dunes', accent: '#e6b877' },
+  parchemin: { nom: 'Parchemin', accent: '#d3bd8d' },
+  neon: { nom: 'Néon', accent: '#ff6ad5' },
+  acier: { nom: 'Acier', accent: '#b4c0ca' },
 };
+
+// Choix d'un thème : une vignette par thème, à ses propres couleurs (champ radio « nom »)
+export function choixThemeHtml(nom, actuel, { legende = 'Thème', aide = '' } = {}) {
+  return `<fieldset class="choix-themes pleine"><legend>${esc(legende)}</legend>
+    ${Object.entries(AMBIANCES).map(([k, a]) => `<label class="choix-theme accent-perso" data-ambiance="${k}" style="--accent-base:${a.accent}"><input type="radio" name="${esc(nom)}" value="${k}"${(AMBIANCES[actuel] ? actuel : 'sombre') === k ? ' checked' : ''}> ${esc(a.nom)}</label>`).join('')}
+    ${aide ? `<small>${esc(aide)}</small>` : ''}</fieldset>`;
+}
 
 // Modules qu'un GN peut activer ou non
 export const MODULES = [
@@ -525,28 +546,21 @@ function rgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-// Applique les couleurs, l'ambiance et la bannière d'un GN à la page
+// Applique la couleur, le thème et la bannière d'un GN à la page (sans GN : le thème choisi par la personne)
 export function appliquerApparence(g) {
-  const st = document.documentElement.style;
-  const a = AMBIANCES[g?.ambiance] || AMBIANCES.sombre;
-  st.setProperty('--fond', a.fond);
-  st.setProperty('--fond-carte', a.carte);
-  st.setProperty('--fond-menu', a.menu);
-  st.setProperty('--fond-champ', a.champ);
-  st.setProperty('--bordure', a.bordure);
-  const halo = `radial-gradient(ellipse at 50% 0%, ${a.halo} 0%, ${a.fond} 70%)`;
-  st.setProperty('--hero', g?.banniere_url
-    ? `linear-gradient(${a.fond}99, ${a.fond}ee), url("${g.banniere_url}") center / cover no-repeat`
-    : halo);
+  const racine = document.documentElement;
+  const st = racine.style;
+  window.forgeTheme?.themeDuGn(g?.id ? (AMBIANCES[g.ambiance] ? g.ambiance : 'sombre') : null);
+  racine.toggleAttribute('data-banniere', !!g?.banniere_url);
+  if (g?.banniere_url) st.setProperty('--image-hero', `url("${g.banniere_url}")`);
+  else st.removeProperty('--image-hero');
   if (/^#[0-9a-f]{6}$/i.test(g?.accent || '')) {
     const [r, v, b] = rgb(g.accent);
     const lum = (0.299 * r + 0.587 * v + 0.114 * b) / 255;
-    st.setProperty('--accent', g.accent);
-    st.setProperty('--accent-fonce', `rgb(${Math.round(r * 0.82)}, ${Math.round(v * 0.82)}, ${Math.round(b * 0.82)})`);
-    st.setProperty('--accent-clair', `rgba(${r}, ${v}, ${b}, .14)`);
-    st.setProperty('--accent-texte', lum > 0.55 ? '#17120a' : '#ffffff');
+    st.setProperty('--accent-base', g.accent);
+    st.setProperty('--accent-base-texte', lum > 0.55 ? '#17120a' : '#ffffff');
   } else {
-    ['--accent', '--accent-fonce', '--accent-clair', '--accent-texte'].forEach((k) => st.removeProperty(k));
+    ['--accent-base', '--accent-base-texte'].forEach((k) => st.removeProperty(k));
   }
 }
 

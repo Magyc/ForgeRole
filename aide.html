@@ -17,6 +17,7 @@
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css?v=96">
+  <script src="js/theme.js?v=96"></script>
   <link rel="modulepreload" href="js/api.js?v=96">
   <link rel="modulepreload" href="js/config.js?v=96">
   <link rel="modulepreload" href="js/ui.js?v=96">
@@ -110,7 +111,7 @@
       <h2>Tuto joueur : de l'inscription au jeu</h2>
       <ol class="aide-etapes">
         <li><strong>Créez votre compte.</strong> Sur <a href="connexion.html">Se connecter</a>, choisissez « Créer un compte ». Le mot de passe doit faire au moins 10 caractères, avec une minuscule, une majuscule et un chiffre. Confirmez votre adresse avec l'e-mail reçu.</li>
-        <li><strong>Complétez votre profil.</strong> Dans <em>Mon profil</em> : nom, date de naissance, téléphone, contact d'urgence, infos santé et régime alimentaire. Ces infos ne sont visibles que de vous et des ORGA+ des GN où vous êtes inscrit (et des ORGA chargés des inscriptions).</li>
+        <li><strong>Complétez votre profil.</strong> Dans <em>Mon profil</em> : nom, date de naissance, téléphone, contact d'urgence, infos santé et régime alimentaire. Ces infos ne sont visibles que de vous et des ORGA+ des GN où vous êtes inscrit (et des ORGA chargés des inscriptions). Vous pouvez aussi choisir un <a href="#faq-pseudo">pseudo</a> à montrer aux autres participants.</li>
         <li><strong>Trouvez votre GN.</strong> Sur l'<a href="index.html#gns">accueil</a> ou le <a href="calendrier.html">calendrier</a>, ouvrez la page du GN : présentation, dates, lieu, tarifs, équipe orga, documents publics, FAQ.</li>
         <li><strong>Inscrivez-vous.</strong> Bouton « S'inscrire » : choisissez joueur ou PNJ (si le GN recrute des PNJ), entrez le code d'invitation si le GN est sur invitation, lisez et acceptez la charte, et dites ce que l'orga peut faire des photos où vous apparaissez (droit à l'image). Si le GN est complet, vous passez en liste d'attente quand l'orga en a ouvert une ; sinon, les inscriptions sont fermées.</li>
         <li><strong>Attendez la validation.</strong> Un ORGA+ valide votre inscription. Vous recevez un e-mail. Sur liste d'attente, vous ne pouvez pas encore créer de personnage.</li>
@@ -128,7 +129,7 @@
       <h2>Tuto orga : préparer son GN pas à pas</h2>
       <ol class="aide-etapes">
         <li><strong>Demandez l'ouverture du GN.</strong> Écrivez via le <a href="contact.html?motif=creer_gn">formulaire de contact</a> (motif « Ouvrir un GN »). L'admin ForgeRôle crée le GN en brouillon et vous nomme ORGA+ responsable. Une association autorisée par l'admin ForgeRôle peut aussi créer ses GN elle-même depuis sa vitrine.</li>
-        <li><strong>Remplissez les infos du GN.</strong> <em>Réglages du GN → Infos du GN</em> : présentation et dates, inscriptions et tarifs (places joueurs et PNJ, prix, lien de billetterie, inscription directe ou sur code d'invitation, âge minimum), page publique, apparence (couleur, ambiance, logo, bannière) et <strong>modules</strong>.</li>
+        <li><strong>Remplissez les infos du GN.</strong> <em>Réglages du GN → Infos du GN</em> : présentation et dates, inscriptions et tarifs (places joueurs et PNJ, prix, lien de billetterie, inscription directe ou sur code d'invitation, âge minimum), page publique, apparence (couleur, thème, logo, bannière) et <strong>modules</strong>.</li>
         <li><strong>Constituez l'équipe.</strong> <em>Réglages du GN → Équipe orga</em> : nommez des ORGA parmi les inscrits et cochez les responsabilités que vous leur confiez. Présentez l'équipe sur la page publique.</li>
         <li><strong>Préparez le contenu.</strong> <em>Modèles de fiches</em> (champs de la fiche perso, fiche PNJ, questionnaire de retour), <em>Compétences</em> (budget de points, archétypes, compétences et prérequis), <em>Documents publics</em> (règles, guide du joueur), <em>FAQ</em>, <em>Charte et référents</em>.</li>
         <li><strong>Planifiez les tâches des joueurs.</strong> <em>Communication → Tâches des joueurs</em> : profil complet, fiche envoyée, BG reçu, « Venir au GN » rempli… avec une échéance.</li>
@@ -237,7 +238,7 @@
         </article>
         <article class="aide-page" id="p-trombi">
           <h4>Trombinoscope</h4>
-          <p>Les photos et noms de persos des inscrits qui l'ont accepté, visibles des seuls membres du GN. Vous y apparaissez seulement si vous cochez l'accord, et vous pouvez le retirer à tout moment. Votre photo se règle dans <em>Mon profil</em>.</p>
+          <p>Les photos et noms de persos des inscrits qui l'ont accepté, visibles des seuls membres du GN. Vous y apparaissez seulement si vous cochez l'accord, et vous pouvez le retirer à tout moment. Votre photo et votre <a href="#faq-pseudo">pseudo</a> se règlent dans <em>Mon profil</em>.</p>
         </article>
         <article class="aide-page" id="p-envois">
           <h4>Préparer le GN → Envoyer un document</h4>
@@ -261,7 +262,7 @@
         </article>
         <article class="aide-page" id="p-profil">
           <h4>Mon profil (espace ForgeRôle)</h4>
-          <p>Vos infos personnelles communes à tous vos GN, votre photo (facultative), votre pseudo Discord, la <strong>liaison de votre compte Discord</strong> (facultative : vos rôles arrivent alors tout seuls sur le Discord des GN qui utilisent le bot ForgeRôle), vos choix de lettres d'infos, le changement de mot de passe, la <strong>double authentification</strong> (un code à 6 chiffres donné par une application sur votre téléphone, en plus du mot de passe ; conseillée aux orgas, obligatoire pour l'admin ForgeRôle), les durées de conservation de vos données et la suppression de votre compte (avec confirmation ; impossible si vous êtes le seul ORGA+ d'un GN en cours).</p>
+          <p>Vos infos personnelles communes à tous vos GN, votre photo (facultative), votre pseudo Discord, la <strong>liaison de votre compte Discord</strong> (facultative : vos rôles arrivent alors tout seuls sur le Discord des GN qui utilisent le bot ForgeRôle), vos choix de lettres d'infos, le changement de mot de passe, la <strong>double authentification</strong> (un code à 6 chiffres donné par une application sur votre téléphone, en plus du mot de passe ; conseillée aux orgas, obligatoire pour l'admin ForgeRôle), les durées de conservation de vos données et la suppression de votre compte (avec confirmation ; impossible si vous êtes le seul ORGA+ d'un GN en cours). Vous pouvez y choisir un <a href="#faq-pseudo">pseudo</a>, et dans « Apparence » le <a href="#faq-mode">mode clair ou sombre et votre thème</a>.</p>
         </article>
         <article class="aide-page" id="p-mes-demandes">
           <h4>Mes demandes (espace ForgeRôle)</h4>
@@ -359,7 +360,7 @@
         <p>L'ORGA+ a tout ce que fait l'ORGA (voir <a href="#guide-orga">le guide de l'ORGA</a>), voit tous les joueurs et leurs infos personnelles, et règle le GN. Seul l'admin ForgeRôle nomme les ORGA+.</p>
         <article class="aide-page" id="p-evenement">
           <h4>Réglages du GN → Infos du GN</h4>
-          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu), <strong>Page publique</strong>, <strong>Apparence et modules</strong> (couleur d'accent, ambiance, logo, bannière, et les <a href="#modules">modules</a> à activer), <strong>ORGA et responsabilités</strong>. Dans Présentation et dates, réglez aussi le lien Discord du GN et le <a href="#tuto-discord">bot ForgeRôle</a>. Vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
+          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu), <strong>Page publique</strong>, <strong>Apparence et modules</strong> (couleur d'accent, thème, logo, bannière, et les <a href="#modules">modules</a> à activer), <strong>ORGA et responsabilités</strong>. Dans Présentation et dates, réglez aussi le lien Discord du GN et le <a href="#tuto-discord">bot ForgeRôle</a>. Vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
         </article>
         <article class="aide-page" id="p-attente">
           <h4>Participants → Liste d'attente</h4>
@@ -516,6 +517,10 @@
         <p>Dans <em>Mon profil</em>, en bas : « Supprimer mon compte », avec confirmation. C'est impossible si vous êtes le seul ORGA+ d'un GN en cours : demandez d'abord à l'admin ForgeRôle de nommer un autre ORGA+.</p></details>
       <details class="aide-faq"><summary>Combien de temps mes données sont-elles gardées ?</summary>
         <p>Les infos santé, régime alimentaire et contacts d'urgence sont effacées 3 mois après la fin de votre dernier GN. Un compte sans connexion depuis 2 ans est supprimé, après deux e-mails de rappel (30 jours et 7 jours avant). Le détail est dans <em>Mon profil</em> et dans la <a href="confidentialite.html">politique de confidentialité</a>.</p></details>
+      <details class="aide-faq" id="faq-pseudo"><summary>Puis-je afficher un pseudo à la place de mon nom ?</summary>
+        <p>Oui. Dans <em>Mon profil</em>, remplissez « Pseudo » et cochez « Afficher mon pseudo à la place de mon prénom et de mon nom ». Les autres participants voient alors votre pseudo partout : trombinoscope, groupes, groupes d'amis, covoiturage, liens entre persos. Si vous êtes orga ou référent bien-être, les joueurs voient aussi votre pseudo (sur la page publique « L'équipe orga », c'est le nom écrit par l'ORGA+). Les orgas de vos GN et l'admin ForgeRôle voient toujours votre vrai nom, tout comme les référents bien-être quand vous leur écrivez sans rester anonyme.</p></details>
+      <details class="aide-faq" id="faq-mode"><summary>Comment passer en mode clair ou changer les couleurs ?</summary>
+        <p>Le bouton ☀ / ☾ en haut de chaque page passe du mode sombre au mode clair, même sans compte. Dans <em>Mon profil → Apparence</em>, vous pouvez aussi suivre le réglage de votre appareil et choisir un thème de couleurs pour les pages ForgeRôle. L'espace et la page d'un GN gardent le thème choisi par son ORGA+, en clair ou en sombre selon votre mode. Ces choix sont gardés sur l'appareil que vous utilisez.</p></details>
       <details class="aide-faq"><summary>Qui voit mes infos personnelles ?</summary>
         <p>Vous, et les ORGA+ des GN où vous êtes inscrit (ainsi que les ORGA à qui ils ont confié les inscriptions). Les autres joueurs ne les voient jamais. Ces règles sont appliquées par la base de données elle-même, pas seulement par l'affichage.</p></details>
 

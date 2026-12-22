@@ -572,7 +572,7 @@ export function creerOutils(ctx) {
       b.onclick = () => {
         const r = retours[Number(b.dataset.citer)];
         const texte = String(r.reponses[b.dataset.cle]);
-        const auteur = r.anonyme ? 'Un participant' : (r.auteur || '').split(' ')[0] || 'Un participant';
+        const auteur = r.anonyme ? 'Un participant' : r.auteur_public || 'Un participant';
         action(b, async () => {
           const s = { ...(gn().souvenir || {}) };
           s.citations = [...(s.citations || []), { texte, auteur }];

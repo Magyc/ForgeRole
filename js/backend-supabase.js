@@ -39,7 +39,7 @@ function nomDeFichierSur(nom) {
   return nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
-const CHAMPS_PUBLICS = ['prenom', 'nom'];
+const CHAMPS_PUBLICS = ['prenom', 'nom', 'pseudo', 'afficher_pseudo'];
 const CLE_GN = 'forge-gn';
 const CHAMPS_PERSO = ['lettres_gn', 'lettres_forge', 'date_naissance', 'telephone', 'discord', 'urgence_nom', 'urgence_telephone', 'regime', 'sante', 'remarques', 'consentement_sante_le', 'accord_parental_le'];
 // Réglages de ForgeRôle modifiables par le super admin
@@ -640,12 +640,9 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.from('referents').delete().eq('gn_id', G()).eq('joueur_id', joueurId));
       if (mjIds.length) check(await sb.from('referents').insert(mjIds.map((m) => ({ gn_id: G(), joueur_id: joueurId, mj_id: m }))));
     },
-    // L'équipe orga (ORGA et ORGA+) du GN courant
+    // L'équipe orga (ORGA et ORGA+) du GN courant ; un joueur reçoit le pseudo de ceux qui l'ont choisi
     async listOrganisateurs() {
-      const parts = check(await sb.from('participations').select('user_id, role').eq('gn_id', G()).in('role', ['mj', 'mjplus']));
-      if (!parts.length) return [];
-      const p = check(await sb.from('profiles').select('id, prenom, nom').in('id', parts.map((x) => x.user_id)).order('prenom'));
-      return p.map((x) => ({ ...x, role: parts.find((y) => y.user_id === x.id).role }));
+      return check(await sb.rpc('organisateurs_gn', { g: G() }));
     },
     // ----- Super admin -----
     async listComptes(g = G()) {

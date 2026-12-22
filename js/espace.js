@@ -2,7 +2,7 @@
 import { getApi } from './api.js?v=96';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
-  lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, fmtDateHeure,
+  lireFormulaire, bandeauDemo, champsProfilHtml, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
   badgeStatut, STATUTS_PERSO, age, boutonsFichierHtml, brancherBoutonsFichier, ROLES, ROLES_GN, STATUTS_GN, niveauRole, badgeRole, carteMembreHtml, redimensionnerImage, avatarHtml,
   AMBIANCES, MODULES, modulesActifs, appliquerApparence, marqueHtml, estOrgaRole, demanderInscription, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFiche, TYPES_CHAMP, champsFichePnj, champsHtml, lireChamps, recrutePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT,
@@ -541,7 +541,7 @@ async function rafraichirSession() {
   session = await api.getSession();
   // la photo arrive ensuite (serveur de fichiers) : la page ne l'attend pas
   const p = moi();
-  const dessinerQui = (url) => { document.getElementById('qui').innerHTML = `${avatarHtml(url, nomComplet(p))} <span class="qui-nom">${esc(nomComplet(p))}${badgeRole(p.role) ? ' ' + badgeRole(p.role) : ''}</span>`; };
+  const dessinerQui = (url) => { document.getElementById('qui').innerHTML = `${avatarHtml(url, nomPublic(p))} <span class="qui-nom">${esc(nomPublic(p))}${badgeRole(p.role) ? ' ' + badgeRole(p.role) : ''}</span>`; };
   dessinerQui();
   api.photoUrls([p]).then((urls) => { if (urls[p.id] && moi() === p) dessinerQui(urls[p.id]); }).catch(() => {});
   document.getElementById('qui').title = nomComplet(moi());
@@ -884,6 +884,11 @@ async function vueProfil() {
     <form id="form-profil" class="formulaire grille carte">
       <div class="champ pleine"><label>Email du compte</label><input value="${esc(p.email)}" disabled></div>
       ${champsProfilHtml(p)}
+      <div class="champ pleine" id="bloc-pseudo"><label for="f-pseudo">Pseudo</label>
+        <input id="f-pseudo" name="pseudo" value="${esc(p.pseudo)}" minlength="2" maxlength="40" autocomplete="nickname">
+        <label class="case"><input type="checkbox" id="afficher-pseudo"${p.afficher_pseudo ? ' checked' : ''}> Afficher mon pseudo à la place de mon prénom et de mon nom</label>
+        <small id="apercu-pseudo" aria-live="polite"></small>
+        <small>Facultatif. Les orgas de vos GN, leurs référents bien-être (si vous leur écrivez sans rester anonyme) et l’admin ForgeRôle voient toujours votre vrai nom.</small></div>
       <div class="champ pleine accord">
         <label class="case"><input type="checkbox" id="accord-sante"${p.consentement_sante_le ? ' checked' : ''}>
         J'accepte que mes infos de santé et mon régime alimentaire soient conservés et transmis aux ORGA+ des GN où je m'inscris, uniquement pour ma sécurité et les repas.</label>
@@ -895,6 +900,15 @@ async function vueProfil() {
       </div>
       <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
+    <section class="carte" id="apparence">
+      <h2>Apparence</h2>
+      <form id="form-affichage" class="formulaire">
+        ${window.forgeTheme?.possible ? `<div class="champ"><label for="af-mode">Mode</label>
+          <select id="af-mode" name="mode">${[['sombre', 'Sombre'], ['clair', 'Clair'], ['auto', 'Comme mon appareil']].map(([k, l]) => `<option value="${k}"${window.forgeTheme.mode() === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+          <small>Vaut pour tout le site. Le bouton ☀ / ☾ en haut de chaque page fait la même chose.</small></div>` : ''}
+        ${choixThemeHtml('theme', window.forgeTheme?.theme(), { legende: 'Thème des pages ForgeRôle', aide: 'Dans l\'espace et sur la page d\'un GN, c\'est le thème choisi par son équipe qui s\'affiche. Ces deux choix sont gardés sur cet appareil.' })}
+      </form>
+    </section>
     <section class="carte" id="compte-discord">
       <h2>Compte Discord</h2>
       <div id="zone-discord"><p class="aide">Chargement…</p></div>
@@ -937,6 +951,13 @@ async function vueProfil() {
       <p class="aide">Si vous êtes le seul ORGA+ d'un GN en cours, demandez d'abord à l’admin ForgeRôle de nommer un autre ORGA+.</p>
       <button type="button" class="bouton bouton-danger" id="suppr-compte">Supprimer mon compte</button>
     </section>`;
+  // Apparence : appliquée tout de suite, sans bouton Enregistrer
+  const faff = document.getElementById('form-affichage');
+  faff.onchange = (e) => {
+    if (e.target.name === 'mode') window.forgeTheme?.choisirMode(e.target.value);
+    else window.forgeTheme?.choisirTheme(faff.theme.value);
+  };
+  faff.onsubmit = (e) => e.preventDefault();
   const fl = document.getElementById('form-lettres');
   fl.onsubmit = (e) => {
     e.preventDefault();
@@ -988,6 +1009,17 @@ async function vueProfil() {
     majAccord();
   };
   majAccord();
+  // Pseudo : on montre tout de suite le nom que verront les autres participants
+  const affPseudo = document.getElementById('afficher-pseudo');
+  const majPseudo = () => {
+    const pseudo = form.elements.pseudo.value.trim();
+    affPseudo.disabled = !pseudo;
+    const nom = nomPublic({ email: p.email, prenom: form.elements.prenom.value.trim(), nom: form.elements.nom.value.trim(), pseudo, afficher_pseudo: affPseudo.checked });
+    document.getElementById('apercu-pseudo').innerHTML = `Les autres participants verront : <strong>${esc(nom)}</strong>`;
+  };
+  ['prenom', 'nom', 'pseudo'].forEach((k) => form.elements[k].addEventListener('input', majPseudo));
+  affPseudo.addEventListener('change', majPseudo);
+  majPseudo();
   if (form.elements.date_naissance) {
     form.elements.date_naissance.addEventListener('change', () => {
       const a = age(form.elements.date_naissance.value);
@@ -998,6 +1030,7 @@ async function vueProfil() {
     e.preventDefault();
     const d = lireFormulaire(form);
     const maintenant = new Date().toISOString();
+    d.afficher_pseudo = !!d.pseudo && affPseudo.checked;
     d.consentement_sante_le = accordSante.checked ? (p.consentement_sante_le || maintenant) : null;
     if (!accordSante.checked) { d.sante = null; d.regime = null; }
     d.accord_parental_le = blocParental.hidden ? (p.accord_parental_le || null)
@@ -1020,6 +1053,12 @@ async function vueProfil() {
     supprPhoto.onclick = () => action(supprPhoto, async () => { await api.deletePhoto(p.id); await vueProfil(); }, 'Photo supprimée.');
   }
 }
+
+// Mode changé par le bouton de l'en-tête pendant que « Mon profil » est ouvert : la liste suit
+document.addEventListener('forge-mode', () => {
+  const liste = document.getElementById('af-mode');
+  if (liste) liste.value = window.forgeTheme.mode();
+});
 
 // Compte Discord lié (bot ForgeRôle) : rôles donnés automatiquement sur les Discord des GN
 async function dessinerDiscordProfil() {

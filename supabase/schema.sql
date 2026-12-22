@@ -91,6 +91,24 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
+-- Pseudo facultatif, affiché aux autres participants à la place du nom si la personne le choisit.
+-- Les orgas d'un GN et l'admin ForgeRôle voient toujours le vrai nom.
+alter table public.profiles add column if not exists pseudo text check (length(pseudo) between 2 and 40);
+alter table public.profiles add column if not exists afficher_pseudo boolean not null default false;
+-- Prénom et nom à montrer : les vrais si « reel » (orgas), sinon le pseudo (alors sans nom) quand il est choisi
+create or replace function public.prenom_montre(p public.profiles, reel boolean default false)
+returns text
+language sql immutable set search_path = public
+as $$
+  select case when not coalesce(reel, false) and p.afficher_pseudo and p.pseudo is not null then p.pseudo else p.prenom end;
+$$;
+create or replace function public.nom_montre(p public.profiles, reel boolean default false)
+returns text
+language sql immutable set search_path = public
+as $$
+  select case when not coalesce(reel, false) and p.afficher_pseudo and p.pseudo is not null then null else p.nom end;
+$$;
+
 -- ---------- Infos personnelles (communes à tous les GN de la personne) ----------
 create table if not exists public.coordonnees (
   id uuid primary key references public.profiles(id) on delete cascade,
@@ -264,8 +282,9 @@ as $$
   select public.is_mjplus(g) or (public.is_staff(g) and (public.est_referent(g, joueur) or public.a_droit(g, 'tous_joueurs')));
 $$;
 
--- Qui peut voir le nom d'une personne : elle-même, le super admin, les membres
+-- Qui peut lire le profil d'une personne (son vrai nom) : elle-même, le super admin, le reste de l'équipe
 -- d'un GN où elle est organisatrice, et les MJ qui la gèrent dans un GN.
+-- Les joueurs passent par des fonctions (organisateurs_gn, trombinoscope…) qui respectent le pseudo choisi.
 create or replace function public.voit_profil(cible uuid)
 returns boolean
 language sql stable security definer set search_path = public
@@ -273,9 +292,22 @@ as $$
   select cible = auth.uid() or public.is_super_admin() or exists (
     select 1 from public.participations p
     where p.user_id = cible
-      and ((p.role in ('mj', 'mjplus') and public.is_membre(p.gn_id)) or public.peut_gerer(p.gn_id, cible))
+      and ((p.role in ('mj', 'mjplus') and public.is_staff(p.gn_id)) or public.peut_gerer(p.gn_id, cible))
   );
 $$;
+
+-- L'équipe orga d'un GN, pour ses membres : vrais noms entre orgas, pseudo choisi pour les joueurs
+create or replace function public.organisateurs_gn(g uuid)
+returns table (id uuid, prenom text, nom text, role text)
+language sql stable security definer set search_path = public
+as $$
+  select p.id, public.prenom_montre(p, public.is_staff(g)), public.nom_montre(p, public.is_staff(g)), pa.role
+  from public.participations pa join public.profiles p on p.id = pa.user_id
+  where pa.gn_id = g and pa.role in ('mj', 'mjplus') and public.is_membre(g)
+  order by 2, 3;
+$$;
+revoke execute on function public.organisateurs_gn(uuid) from public, anon;
+grant execute on function public.organisateurs_gn(uuid) to authenticated;
 
 -- Infos personnelles : la personne, le super admin, les ORGA+ d'un GN où elle est inscrite et les ORGA chargés des inscriptions
 create or replace function public.voit_coordonnees(cible uuid)
@@ -320,6 +352,12 @@ begin
       raise exception 'Vous ne pouvez pas changer votre propre statut d’admin ForgeRôle';
     end if;
   end if;
+  -- le pseudo n'appartient qu'à la personne (un orga peut corriger un nom, pas ce choix)
+  if auth.uid() is not null and new.id <> auth.uid() and not public.is_super_admin() then
+    new.pseudo := old.pseudo;
+    new.afficher_pseudo := old.afficher_pseudo;
+  end if;
+  new.pseudo := nullif(trim(regexp_replace(new.pseudo, '\s+', ' ', 'g')), '');
   new.updated_at := now();
   return new;
 end;
@@ -2920,7 +2958,7 @@ returns table (id uuid, type text, description text, autre_perso text, autre_jou
 language sql stable security definer set search_path = public
 as $$
   select l.id, l.type, l.description,
-         coalesce(pe.nom, 'Personnage sans nom'), trim(coalesce(pr.prenom, '') || ' ' || coalesce(pr.nom, ''))
+         coalesce(pe.nom, 'Personnage sans nom'), concat_ws(' ', public.prenom_montre(pr, public.is_staff(g)), public.nom_montre(pr, public.is_staff(g)))
   from public.liens_persos l
   join lateral (select case when l.de = auth.uid() then l.vers else l.de end as autre) a on true
   left join public.personnages pe on pe.gn_id = l.gn_id and pe.joueur_id = a.autre
@@ -3150,7 +3188,7 @@ returns table (user_id uuid, prenom text, nom text, covoit text, covoit_ville te
                arrivee_jour date, arrivee_heure time, depart_jour date, depart_heure time)
 language sql stable security definer set search_path = public
 as $$
-  select l.user_id, pr.prenom, left(coalesce(pr.nom, ''), 1) || '.', l.covoit, l.covoit_ville, l.covoit_places, l.covoit_contact, l.arrivee,
+  select l.user_id, public.prenom_montre(pr, public.is_staff(g)), left(public.nom_montre(pr, public.is_staff(g)), 1) || '.', l.covoit, l.covoit_ville, l.covoit_places, l.covoit_contact, l.arrivee,
          l.arrivee_jour, l.arrivee_heure, l.depart_jour, l.depart_heure
   from public.logistique l join public.profiles pr on pr.id = l.user_id
   where l.gn_id = g and l.covoit is not null and l.covoit_visible and public.participe(g, l.user_id)
@@ -3201,13 +3239,13 @@ create or replace function public.trombinoscope(g uuid)
 returns table (user_id uuid, prenom text, nom text, role text, photo_chemin text, perso text)
 language sql stable security definer set search_path = public
 as $$
-  select pa.user_id, pr.prenom, pr.nom, pa.role, pr.photo_chemin, pe.nom
+  select pa.user_id, public.prenom_montre(pr, public.is_staff(g)), public.nom_montre(pr, public.is_staff(g)), pa.role, pr.photo_chemin, pe.nom
   from public.participations pa
   join public.profiles pr on pr.id = pa.user_id
   left join public.personnages pe on pe.gn_id = pa.gn_id and pe.joueur_id = pa.user_id
   where pa.gn_id = g and pa.trombi_accord and not pa.liste_attente
     and public.module_actif(g, 'trombi') and public.is_membre(g)
-  order by pr.prenom, pr.nom;
+  order by 2, 3;
 $$;
 revoke execute on function public.trombinoscope(uuid) from public, anon;
 grant execute on function public.trombinoscope(uuid) to authenticated;
@@ -3257,11 +3295,14 @@ create policy "retours: écriture" on public.retours for insert with check (user
 create policy "retours: modification" on public.retours for update using (user_id = auth.uid() and public.retour_ouvert(gn_id));
 create policy "retours: suppression" on public.retours for delete using (user_id = auth.uid() or public.is_mjplus(gn_id));
 
+-- auteur : vrai nom (pour les ORGA+) ; auteur_public : pseudo choisi ou prénom, pour citer un retour sur la page souvenir
+drop function if exists public.retours_gn(uuid);
 create or replace function public.retours_gn(g uuid)
-returns table (id uuid, auteur text, role text, note int, reponses jsonb, anonyme boolean, citation_ok boolean, created_at timestamptz)
+returns table (id uuid, auteur text, auteur_public text, role text, note int, reponses jsonb, anonyme boolean, citation_ok boolean, created_at timestamptz)
 language sql stable security definer set search_path = public
 as $$
   select r.id, case when r.anonyme then null else trim(coalesce(pr.prenom, '') || ' ' || coalesce(pr.nom, '')) end,
+         case when r.anonyme then null else public.prenom_montre(pr) end,
          case when r.anonyme then null else pa.role end, r.note, r.reponses, r.anonyme, r.citation_ok, r.created_at
   from public.retours r
   join public.profiles pr on pr.id = r.user_id
@@ -3970,10 +4011,10 @@ create or replace function public.referents_bienetre_gn(g uuid)
 returns table (user_id uuid, prenom text, nom text, contact text)
 language sql stable security definer set search_path = public
 as $$
-  select r.user_id, pr.prenom, pr.nom, case when public.is_membre(g) then r.contact end
+  select r.user_id, public.prenom_montre(pr, public.is_staff(g)), public.nom_montre(pr, public.is_staff(g)), case when public.is_membre(g) then r.contact end
   from public.referents_bienetre r join public.profiles pr on pr.id = r.user_id
   where r.gn_id = g and public.gn_visible(g)
-  order by pr.prenom, pr.nom;
+  order by 2, 3;
 $$;
 grant execute on function public.referents_bienetre_gn(uuid) to anon, authenticated;
 
@@ -4169,7 +4210,7 @@ language sql stable security definer set search_path = public
 as $$
   select s.id, s.moment, s.message, s.statut, s.created_at, s.updated_at,
     coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'du_referent', m.du_referent, 'texte', m.texte, 'created_at', m.created_at,
-                'auteur', case when m.du_referent then coalesce(a.prenom, 'Référent') else 'Vous' end) order by m.created_at)
+                'auteur', case when m.du_referent then coalesce(public.prenom_montre(a), 'Référent') else 'Vous' end) order by m.created_at)
               from public.signalement_messages m left join public.profiles a on a.id = m.auteur
               where m.signalement_id = s.id), '[]'::jsonb)
   from public.signalements_bienetre s
@@ -4554,7 +4595,7 @@ create or replace function public.tablee_invitation(j uuid)
 returns table (gn_id uuid, slug text, gn_nom text, nom text, par text, nb int, membre boolean)
 language sql stable security definer set search_path = public
 as $$
-  select t.gn_id, g.slug, g.nom, t.nom, pr.prenom,
+  select t.gn_id, g.slug, g.nom, t.nom, public.prenom_montre(pr),
          (select count(*)::int from public.tablee_membres m where m.tablee_id = t.id),
          exists (select 1 from public.tablee_membres m where m.tablee_id = t.id and m.user_id = auth.uid())
   from public.tablees t join public.gns g on g.id = t.gn_id
@@ -4608,7 +4649,7 @@ returns jsonb
 language sql stable security definer set search_path = public
 as $$
   select jsonb_build_object('id', t.id, 'nom', t.nom, 'jeton', t.jeton, 'created_at', t.created_at,
-    'membres', (select jsonb_agg(jsonb_build_object('prenom', pr.prenom, 'nom', pr.nom, 'role', p.role, 'moi', m.user_id = auth.uid(),
+    'membres', (select jsonb_agg(jsonb_build_object('prenom', public.prenom_montre(pr), 'nom', public.nom_montre(pr), 'role', p.role, 'moi', m.user_id = auth.uid(),
                                                    'createur', m.user_id = t.cree_par) order by m.rejoint_le)
                 from public.tablee_membres m join public.profiles pr on pr.id = m.user_id
                 join public.participations p on p.gn_id = m.gn_id and p.user_id = m.user_id
@@ -5001,7 +5042,7 @@ create or replace function public.membres_groupes(g uuid)
 returns table (groupe_id uuid, user_id uuid, prenom text, nom text, perso text, role text)
 language sql stable security definer set search_path = public
 as $$
-  select m.groupe_id, m.user_id, p.prenom, p.nom, x.nom, pa.role
+  select m.groupe_id, m.user_id, public.prenom_montre(p, public.is_staff(g)), public.nom_montre(p, public.is_staff(g)), x.nom, pa.role
   from public.groupe_membres m
   join public.groupes gr on gr.id = m.groupe_id
   join public.profiles p on p.id = m.user_id
@@ -5009,7 +5050,7 @@ as $$
   left join public.personnages x on x.gn_id = m.gn_id and x.joueur_id = m.user_id
   where m.gn_id = g and public.is_membre(g)
     and (public.is_staff(g) or (gr.membres_visibles and public.dans_groupe(gr.id)))
-  order by p.prenom, p.nom;
+  order by 3, 4;
 $$;
 revoke execute on function public.membres_groupes(uuid) from public, anon;
 grant execute on function public.membres_groupes(uuid) to authenticated;

@@ -30,7 +30,7 @@ export function brancherAntiRobot(form) {
   let jeton = null;
   const pret = chargerScript().then(() => {
     widget = window.turnstile.render(zone, {
-      sitekey: TURNSTILE_SITE_KEY, language: 'fr', theme: 'dark',
+      sitekey: TURNSTILE_SITE_KEY, language: 'fr', theme: document.documentElement.dataset.mode === 'clair' ? 'light' : 'dark',
       callback: (t) => { jeton = t; },
       'expired-callback': () => { jeton = null; },
       'error-callback': () => { jeton = null; },
