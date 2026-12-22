@@ -2,7 +2,7 @@
 // connexion, la création de compte et le mot de passe oublié. Active seulement quand une clé de site
 // est réglée dans js/config.js ET que la protection est activée dans Supabase (Authentication >
 // Attack Protection > Captcha, avec la clé secrète). Sans clé : rien ne s'affiche.
-import { TURNSTILE_SITE_KEY } from './config.js?v=97';
+import { TURNSTILE_SITE_KEY } from './config.js?v=99';
 
 let script = null;
 function chargerScript() {
@@ -30,7 +30,7 @@ export function brancherAntiRobot(form) {
   let jeton = null;
   const pret = chargerScript().then(() => {
     widget = window.turnstile.render(zone, {
-      sitekey: TURNSTILE_SITE_KEY, language: 'fr', theme: 'dark',
+      sitekey: TURNSTILE_SITE_KEY, language: 'fr', theme: document.documentElement.dataset.mode === 'clair' ? 'light' : 'dark',
       callback: (t) => { jeton = t; },
       'expired-callback': () => { jeton = null; },
       'error-callback': () => { jeton = null; },

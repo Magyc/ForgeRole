@@ -1,7 +1,7 @@
 // Page d'aide de ForgeRôle : guide par rôle, recherche, et ouverture directe sur une page
 // (aide.html?page=<vue de l'espace>&role=<joueur|pnj|orga|orgaplus|bienetre|vitrine>).
-import { getApi } from './api.js?v=97';
-import { bandeauDemo, completerPied } from './ui.js?v=97';
+import { getApi } from './api.js?v=99';
+import { bandeauDemo, completerPied } from './ui.js?v=99';
 
 const ROLES = ['joueur', 'pnj', 'orga', 'orgaplus', 'bienetre', 'vitrine'];
 const CLE_ROLE = 'forge.aide.role';
@@ -55,7 +55,8 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="#"]');
   if (!a || a.closest('.aide-roles')) return;
   const cible = document.getElementById(a.getAttribute('href').slice(1));
-  if (cible && cible.closest('.aide-guide')?.hidden) {
+  // guide replié, ou question fermée de la FAQ
+  if (cible && (cible.closest('.aide-guide')?.hidden || cible.tagName === 'DETAILS')) {
     e.preventDefault();
     history.replaceState(null, '', a.getAttribute('href'));
     allerA(cible);

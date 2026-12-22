@@ -2,13 +2,13 @@
 // Chargé à la demande par espace.js, à la première ouverture d'une de ces pages.
 import {
   esc, fmtDateCourte, toast, action, lireFormulaire, fmtDateHeure, nomComplet, boutonsFichierHtml, brancherBoutonsFichier, modulesActifs,
-  redimensionnerImage, AMBIANCES, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
+  redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
   champsRetour, badgeRole, carteMembreHtml, estOrgaRole,
-} from './ui.js?v=97';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=97';
+} from './ui.js?v=99';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=99';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=97';
+export const VERSION = '?v=99';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -285,6 +285,8 @@ async function dessinerBotDiscord(discord, ev) {
   };
 }
 
+const accentDuTheme = (t) => (AMBIANCES[t] || AMBIANCES.sombre).accent;
+
 async function vueEvenement() {
   const [ev, code, discord] = await Promise.all([api.getEvent(), api.getCodeInvitation().catch(() => ''), api.getDiscord().catch(() => null)]);
   vue.innerHTML = `
@@ -338,12 +340,10 @@ async function vueEvenement() {
 
     <form id="form-apparence" class="formulaire grille carte" data-panneau="apparence">
       <div class="champ"><label for="a-accent">Couleur principale</label>
-        <div class="en-ligne"><input id="a-accent" name="accent" type="color" value="${esc(ev.accent || '#d9a441')}">
+        <div class="en-ligne"><input id="a-accent" name="accent" type="color" value="${esc(ev.accent || accentDuTheme(ev.ambiance))}">
         <button type="button" class="lien" id="a-accent-defaut">Couleur par défaut</button></div>
         <small>Boutons, liens et titres du GN.</small></div>
-      <div class="champ"><label for="a-amb">Ambiance</label>
-        <select id="a-amb" name="ambiance">${Object.entries(AMBIANCES).map(([k, a]) => `<option value="${k}"${(ev.ambiance || 'sombre') === k ? ' selected' : ''}>${esc(a.nom)}</option>`).join('')}</select>
-        <small>Teinte du fond des pages.</small></div>
+      ${choixThemeHtml('ambiance', ev.ambiance, { aide: 'Fond des pages du GN. Chacun les voit en mode sombre ou clair, selon son réglage.' })}
       <div class="champ"><label for="a-logo">Logo</label>
         ${ev.logo_url ? `<p class="apercu-image"><img src="${esc(ev.logo_url)}" alt="Logo actuel" class="apercu-logo"> <label><input type="checkbox" name="retirer_logo"> Retirer</label></p>` : ''}
         <input id="a-logo" name="logo" type="file" accept="image/*"><small>Affiché à côté du nom du GN. PNG transparent conseillé.</small></div>
@@ -385,7 +385,9 @@ async function vueEvenement() {
   let accentDefaut = !ev.accent;
   const fa = document.getElementById('form-apparence');
   fa.accent.oninput = () => { accentDefaut = false; };
-  document.getElementById('a-accent-defaut').onclick = () => { fa.accent.value = '#d9a441'; accentDefaut = true; };
+  document.getElementById('a-accent-defaut').onclick = () => { fa.accent.value = accentDuTheme(fa.ambiance.value); accentDefaut = true; };
+  // sans couleur choisie, celle du thème
+  fa.querySelector('.choix-themes').onchange = () => { if (accentDefaut) fa.accent.value = accentDuTheme(fa.ambiance.value); };
   fa.onsubmit = (e) => {
     e.preventDefault();
     action(e.submitter, async () => {
@@ -898,7 +900,7 @@ async function vueEquipe() {
   const form = document.getElementById('form-membre');
   document.getElementById('m-choix').onchange = (e) => {
     const o = orgas.find((x) => x.id === e.target.value);
-    if (o) form.nom.value = nomComplet(o);
+    if (o) form.nom.value = nomPublic(o); // fiche publique : le pseudo de ceux qui l'ont choisi
   };
   const annuler = document.getElementById('annuler-membre');
   annuler.onclick = () => vueEquipe();

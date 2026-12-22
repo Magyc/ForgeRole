@@ -16,14 +16,15 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=97">
-  <link rel="modulepreload" href="js/api.js?v=97">
-  <link rel="modulepreload" href="js/config.js?v=97">
-  <link rel="modulepreload" href="js/ui.js?v=97">
-  <link rel="modulepreload" href="js/markdown.js?v=97">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=97">
-  <link rel="modulepreload" href="js/motdepasse.js?v=97">
-  <link rel="modulepreload" href="js/antirobot.js?v=97">
+  <link rel="stylesheet" href="css/style.css?v=99">
+  <script src="js/theme.js?v=99"></script>
+  <link rel="modulepreload" href="js/api.js?v=99">
+  <link rel="modulepreload" href="js/config.js?v=99">
+  <link rel="modulepreload" href="js/ui.js?v=99">
+  <link rel="modulepreload" href="js/markdown.js?v=99">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=99">
+  <link rel="modulepreload" href="js/motdepasse.js?v=99">
+  <link rel="modulepreload" href="js/antirobot.js?v=99">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -51,7 +52,7 @@
       <thead><tr><th>Données</th><th>À quoi elles servent</th><th>Base légale</th></tr></thead>
       <tbody>
         <tr><td>Compte : e-mail, mot de passe (chiffré, jamais lisible)</td><td>Vous connecter, vous envoyer les e-mails du service</td><td>Exécution des conditions d'utilisation</td></tr>
-        <tr><td>Profil : nom, prénom, date de naissance, téléphone, pseudo Discord, photo (facultative)</td><td>Vous inscrire aux GN, vérifier l'âge requis, vous joindre</td><td>Exécution des conditions d'utilisation</td></tr>
+        <tr><td>Profil : nom, prénom, date de naissance, téléphone, pseudo Discord, photo et pseudo (facultatifs ; le pseudo peut remplacer votre nom auprès des autres participants)</td><td>Vous inscrire aux GN, vérifier l'âge requis, vous joindre</td><td>Exécution des conditions d'utilisation</td></tr>
         <tr><td>Contact d'urgence</td><td>Prévenir un proche en cas d'accident pendant un jeu</td><td>Intérêt légitime (sécurité des participants)</td></tr>
         <tr><td>Infos de santé et régime alimentaire</td><td>Votre sécurité pendant le jeu et les repas</td><td>Votre consentement explicite, que vous pouvez retirer à tout moment</td></tr>
         <tr><td>Personnage, BG, fiches, tâches, documents déposés</td><td>Préparer le jeu avec l'équipe orga</td><td>Exécution des conditions d'utilisation</td></tr>
@@ -107,7 +108,7 @@
     <p>Avant 15 ans, l'accord d'un parent ou tuteur légal est obligatoire pour créer son profil. Chaque GN peut aussi fixer un âge minimum.</p>
 
     <h2>Cookies et traceurs</h2>
-    <p>ForgeRôle n'utilise aucun cookie publicitaire ni outil de mesure d'audience. Le site garde seulement dans votre navigateur ce qui est indispensable à son fonctionnement (votre session de connexion et le GN que vous avez ouvert). Ces éléments ne demandent pas de consentement.</p>
+    <p>ForgeRôle n'utilise aucun cookie publicitaire ni outil de mesure d'audience. Le site garde seulement dans votre navigateur ce qui est indispensable à son fonctionnement (votre session de connexion, le GN que vous avez ouvert et vos choix d'affichage). Ces éléments ne demandent pas de consentement.</p>
     <p>Sur les formulaires de connexion, de création de compte, de mot de passe oublié et de contact (sans compte), une vérification anti-robots (Cloudflare Turnstile) s'affiche. Elle analyse brièvement des informations techniques de votre navigateur (adresse IP, caractéristiques de l'appareil) pour distinguer un humain d'un robot, sans cookie publicitaire ni suivi d'un site à l'autre. Elle est nécessaire à la sécurité des comptes et du service et ne demande donc pas de consentement.</p>
     <p>Les encarts des partenaires affichés sur les pages publiques sont de simples liens vers leur site : ni cookie, ni pixel, ni comptage des affichages ou des clics.</p>
 
@@ -115,6 +116,6 @@
     <p>Connexion chiffrée (HTTPS), mots de passe robustes et chiffrés, droits d'accès vérifiés par la base de données, fichiers privés accessibles seulement par des liens temporaires, sauvegardes chiffrées.</p>
   </main>
   <footer class="pied">ForgeRôle · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a></footer>
-  <script type="module" src="js/legal.js?v=97"></script>
+  <script type="module" src="js/legal.js?v=99"></script>
 </body>
 </html>

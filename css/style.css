@@ -3,39 +3,125 @@
 @font-face { font-family: 'Inter'; src: url('polices/inter.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
 /* =====================================================================
-   Style du site. Changez les couleurs ici pour adapter l'ambiance du GN.
+   Style du site.
    ===================================================================== */
-:root {
-  /* Ambiance « Chronophages » : SF temporelle sombre */
+/* ---------- Couleurs : mode sombre (par défaut), thèmes, mode clair ----------
+   js/theme.js pose data-mode (sombre / clair) et data-ambiance (le thème) sur <html>.
+   --accent-base est la couleur choisie (thème ou GN) ; --accent en est la version lisible dans le mode affiché. */
+:root, [data-ambiance=sombre] {
+  /* Thème « Forge » */
   --fond: #0e1215;
   --fond-carte: #161c21;
   --fond-menu: #12181c;
   --fond-champ: #0f1418;
+  --bordure: #2a333a;
+  --halo: #2b3a40;
+  --teinte: #a8843f; /* couleur dont le mode clair tire ses fonds */
+  --accent-base: #d9a441;
+  --accent-base-texte: #17120a;
+  --fond-entete: #090c0e;
+  --bordure-champ: #36414a;
+  --fond-discret: #1b2227;
+  --fond-pastille: #242d33;
+}
+:root {
   --texte: #e4e0d8;
   --texte-doux: #9aa3a8;
-  --accent: #d9a441;
-  --accent-fonce: #b9862a;
-  --accent-texte: #17120a;
-  --accent-clair: rgba(217, 164, 65, .14);
-  --bordure: #2a333a;
   --ok: #6cc28a;
   --ok-clair: rgba(108, 194, 138, .15);
   --attention: #e0b85a;
   --attention-clair: rgba(224, 184, 90, .15);
+  --attention-texte: #17120a;
   --danger: #e06a5f;
   --danger-clair: rgba(224, 106, 95, .15);
+  --pnj: #b8c4ff;
+  --pnj-clair: rgba(140, 160, 255, .18);
+  --voile: rgba(255, 255, 255, .07);
   --rayon: 10px;
   --ombre: 0 1px 3px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
   --titres: 'Cinzel', 'Trebuchet MS', Georgia, serif;
   --texte-police: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --hero: radial-gradient(ellipse at 50% 0%, #2b3a40 0%, #0e1215 70%);
+  --hero: radial-gradient(ellipse at 50% 0%, var(--halo) 0%, var(--fond) 70%);
+  --fond-image: var(--fond); /* voile posé sur la bannière d'un GN */
+  color-scheme: dark;
 }
+
+/* Thèmes (liste et noms : AMBIANCES dans js/ui.js). Aussi posés sur les vignettes du choix d'un thème. */
+[data-ambiance=nuit] { --fond: #0b1020; --fond-carte: #131a2e; --fond-menu: #0f1527; --fond-champ: #0c1222; --bordure: #26304a; --halo: #24345e; --teinte: #4a6bc0; }
+[data-ambiance=foret] { --fond: #0c130e; --fond-carte: #142019; --fond-menu: #101a13; --fond-champ: #0d150f; --bordure: #25362b; --halo: #2a4532; --teinte: #4c8a55; }
+[data-ambiance=braise] { --fond: #140d0c; --fond-carte: #201513; --fond-menu: #1a1110; --fond-champ: #160e0d; --bordure: #3a2724; --halo: #4a2620; --teinte: #c0583a; }
+[data-ambiance=brume] { --fond: #111016; --fond-carte: #1b1a23; --fond-menu: #16151d; --fond-champ: #121118; --bordure: #2f2d3b; --halo: #3a3550; --teinte: #7d76a8; }
+[data-ambiance=abysses] { --fond: #071316; --fond-carte: #0e1f24; --fond-menu: #0a191d; --fond-champ: #08161a; --bordure: #1d383f; --halo: #11444c; --teinte: #2b8f99; --accent-base: #4fc3c7; --accent-base-texte: #06181a; }
+[data-ambiance=givre] { --fond: #0d1318; --fond-carte: #162028; --fond-menu: #111a21; --fond-champ: #0e161c; --bordure: #2a3b47; --halo: #34556a; --teinte: #4f9cc9; --accent-base: #8ecbec; --accent-base-texte: #0a1820; }
+[data-ambiance=arcanes] { --fond: #120c1c; --fond-carte: #1d1429; --fond-menu: #171023; --fond-champ: #140e1f; --bordure: #36274a; --halo: #452a6b; --teinte: #8a5bc7; --accent-base: #bd93f0; --accent-base-texte: #170c24; }
+[data-ambiance=velours] { --fond: #150a0e; --fond-carte: #221117; --fond-menu: #1b0d12; --fond-champ: #170b10; --bordure: #40212b; --halo: #5a1a2c; --teinte: #b03a58; --accent-base: #e8859c; --accent-base-texte: #22090f; }
+[data-ambiance=dunes] { --fond: #15110b; --fond-carte: #211b12; --fond-menu: #1b160e; --fond-champ: #17130c; --bordure: #3d3322; --halo: #57431f; --teinte: #c98f3a; --accent-base: #e6b877; --accent-base-texte: #1d1407; }
+[data-ambiance=parchemin] { --fond: #17140f; --fond-carte: #242019; --fond-menu: #1d1913; --fond-champ: #191610; --bordure: #433b2d; --halo: #4a3f2b; --teinte: #a5762f; --accent-base: #d3bd8d; --accent-base-texte: #1b160c; }
+[data-ambiance=neon] { --fond: #0a0814; --fond-carte: #141024; --fond-menu: #0f0c1c; --fond-champ: #0c0a18; --bordure: #2e2550; --halo: #3b1259; --teinte: #a03ad0; --accent-base: #ff6ad5; --accent-base-texte: #22051a; }
+[data-ambiance=acier] { --fond: #101112; --fond-carte: #1a1c1e; --fond-menu: #151718; --fond-champ: #121314; --bordure: #33373a; --halo: #3a3f44; --teinte: #7b858d; --accent-base: #b4c0ca; --accent-base-texte: #14181b; }
+/* gris de l'interface accordés au thème (Forge garde les siens) */
+[data-ambiance]:not([data-ambiance=sombre]) {
+  --fond-entete: color-mix(in srgb, var(--fond) 65%, #000);
+  --bordure-champ: color-mix(in srgb, var(--bordure) 85%, #fff);
+  --fond-discret: color-mix(in srgb, var(--fond-carte) 75%, var(--bordure));
+  --fond-pastille: color-mix(in srgb, var(--fond-carte) 40%, var(--bordure));
+}
+
+/* Mode clair : tous les fonds sont calculés à partir de --teinte */
+:root[data-mode=clair], :root[data-mode=clair] [data-ambiance] {
+  --fond: color-mix(in srgb, var(--teinte) 9%, #fff);
+  --fond-carte: color-mix(in srgb, var(--teinte) 2%, #fff);
+  --fond-menu: color-mix(in srgb, var(--teinte) 6%, #fff);
+  --fond-champ: #fff;
+  --bordure: color-mix(in srgb, var(--teinte) 28%, #e2e2e0);
+  --halo: color-mix(in srgb, var(--teinte) 34%, #fff);
+  --fond-entete: var(--fond-carte);
+  --bordure-champ: color-mix(in srgb, var(--teinte) 35%, #9a9a98);
+  --fond-discret: color-mix(in srgb, var(--teinte) 13%, #fff);
+  --fond-pastille: color-mix(in srgb, var(--teinte) 13%, #f5f5f3);
+  --texte: #22262a;
+  --texte-doux: #545b60;
+  --ok: #1c6b3c;
+  --ok-clair: rgba(28, 107, 60, .12);
+  --attention: #7d5200;
+  --attention-clair: rgba(200, 140, 20, .16);
+  --attention-texte: #fff;
+  --danger: #ab3026;
+  --danger-clair: rgba(171, 48, 38, .1);
+  --pnj: #3a4aa8;
+  --pnj-clair: rgba(70, 90, 200, .13);
+  --voile: rgba(0, 0, 0, .08);
+  --ombre: 0 1px 2px rgba(40, 30, 10, .08), 0 4px 14px rgba(40, 30, 10, .07);
+  --fond-image: #14181b;
+  color-scheme: light;
+}
+
+/* Couleur d'accent. .accent-perso : élément qui a sa propre --accent-base (carte d'un GN sur l'accueil) */
+:root, .accent-perso, :root[data-banniere] .hero {
+  --accent: var(--accent-base);
+  --accent-texte: var(--accent-base-texte);
+  --accent-fonce: color-mix(in srgb, var(--accent) 82%, #000);
+  --accent-clair: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+:root[data-mode=clair], :root[data-mode=clair] .accent-perso {
+  --accent: oklch(from var(--accent-base) min(l, .5) c h);
+  --accent-texte: #fff;
+  --accent-clair: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+/* Bannière d'un GN ou d'une vitrine : image voilée, avec un texte clair dans les deux modes */
+:root[data-banniere] {
+  --hero: linear-gradient(color-mix(in srgb, var(--fond-image) 60%, transparent), color-mix(in srgb, var(--fond-image) 93%, transparent)), var(--image-hero) center / cover no-repeat;
+}
+:root[data-mode=clair][data-banniere] .hero { --texte: #f1ede5; --texte-doux: #b9bfc3; --bordure: #4a545b; --attention: #e0b85a; --ok: #6cc28a; --danger: #ef8379; --voile: rgba(255, 255, 255, .07); }
+
+/* Logo prévu pour fond clair */
+:root[data-mode=clair] :is(.marque-logo, .hero-logo, .connexion-logo) { content: url('../img/logo-fond-clair.svg'); }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
-  color-scheme: dark;
   font: 16px/1.6 var(--texte-police);
   color: var(--texte);
   background: var(--fond);
@@ -69,7 +155,7 @@ code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
 /* ---------- En-tête et pied ---------- */
 .entete {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
-  padding: .8rem 1.5rem; background: #090c0e; color: var(--texte); border-bottom: 1px solid var(--bordure);
+  padding: .8rem 1.5rem; background: var(--fond-entete); color: var(--texte); border-bottom: 1px solid var(--bordure);
 }
 .entete a { color: var(--texte); text-decoration: none; }
 .entete nav { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; }
@@ -81,7 +167,12 @@ code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
 .connexion-logo { display: block; width: 110px; height: auto; margin: .5em auto 1em; }
 .utilisateur { display: flex; align-items: center; gap: .8rem; }
 .utilisateur .bouton-secondaire { color: var(--texte); border-color: var(--bordure); }
-.utilisateur .bouton-secondaire:hover { background: rgba(255, 255, 255, .1); }
+.utilisateur .bouton-secondaire:hover { background: var(--voile); }
+.bascule-mode {
+  flex: none; width: 2.1rem; height: 2.1rem; padding: 0; border: 1px solid var(--bordure); border-radius: 50%;
+  background: transparent; color: var(--texte); font: 1.05rem/1 system-ui, sans-serif; cursor: pointer;
+}
+.bascule-mode:hover { background: var(--accent-clair); border-color: var(--accent); }
 .pied { text-align: center; padding: 2rem; color: var(--texte-doux); font-size: .9rem; }
 
 .bandeau-demo {
@@ -122,7 +213,7 @@ code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
 .fond-connexion { background: var(--hero); min-height: 100vh; }
 .carte-connexion {
   max-width: 440px; margin: 3rem auto; background: var(--fond-carte); border-radius: 14px;
-  padding: 2rem; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); border: 1px solid var(--bordure);
+  padding: 2rem; box-shadow: var(--ombre); border: 1px solid var(--bordure);
 }
 .retour { font-size: .9rem; text-decoration: none; }
 .carte-connexion h1 { margin-top: 1rem; }
@@ -154,11 +245,11 @@ code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
 .champ small { color: var(--texte-doux); }
 .requis { color: var(--danger); }
 input, select, textarea {
-  font: inherit; color: inherit; padding: .55em .7em; border: 1px solid #36414a;
+  font: inherit; color: inherit; padding: .55em .7em; border: 1px solid var(--bordure-champ);
   border-radius: 8px; background: var(--fond-champ); width: 100%;
 }
 .en-ligne input, .en-ligne select { width: auto; }
-input:disabled, select:disabled, textarea:disabled { background: #1b2227; color: var(--texte-doux); }
+input:disabled, select:disabled, textarea:disabled { background: var(--fond-discret); color: var(--texte-doux); }
 textarea { resize: vertical; }
 .actions { display: flex; justify-content: flex-end; gap: .7rem; flex-wrap: wrap; }
 
@@ -189,16 +280,16 @@ textarea { resize: vertical; }
 .menu-bloc > summary:hover { background: var(--accent-clair); color: var(--texte); }
 .menu-bloc-actif > summary, .menu-bloc[open] > summary { color: var(--accent); }
 .menu-bloc[open] > summary .compteur { display: none; }
-.vue { flex: 1; padding: 2rem; max-width: 1050px; outline: none; }
+.vue { flex: 1; min-width: 0; padding: 2rem; max-width: 1050px; outline: none; }
 .aide { color: var(--texte-doux); font-size: .93rem; }
 .carte {
   background: var(--fond-carte); border: 1px solid var(--bordure); border-radius: var(--rayon);
   padding: 1.4rem; box-shadow: var(--ombre); margin-bottom: 1.5rem;
 }
-.carte-evenement { background: linear-gradient(135deg, #22323a, #12181c); border-color: #33454e; }
+.carte-evenement { background: linear-gradient(135deg, var(--fond-pastille), var(--fond-menu)); border-color: var(--bordure-champ); }
 .carte-evenement .hero-date { margin-top: .4rem; }
 .encart { background: var(--accent-clair); border-radius: var(--rayon); padding: 1rem 1.2rem; margin: 1rem 0; }
-.encart-discret { background: #1b2227; color: var(--texte-doux); }
+.encart-discret { background: var(--fond-discret); color: var(--texte-doux); }
 .encart-erreur { background: var(--danger-clair); color: var(--danger); }
 .a-faire { list-style: none; padding: 0; margin: 0; }
 .a-faire li { padding: .3rem 0; }
@@ -208,17 +299,17 @@ textarea { resize: vertical; }
 .annonce header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
 .annonce h3 { margin: 0 0 .4rem; }
 .annonce time { color: var(--texte-doux); font-size: .88rem; white-space: nowrap; }
-.carte-secrete { border-color: rgba(217, 164, 65, .45); border-style: dashed; }
+.carte-secrete { border-color: color-mix(in srgb, var(--accent) 45%, transparent); border-style: dashed; }
 .zone-danger { border-color: rgba(224, 106, 95, .4); }
 
 .badge {
   display: inline-block; padding: .1em .6em; border-radius: 999px; font-size: .78rem; font-weight: 700;
-  background: #242d33; color: var(--texte-doux); vertical-align: middle; font-family: system-ui, sans-serif;
+  background: var(--fond-pastille); color: var(--texte-doux); vertical-align: middle; font-family: system-ui, sans-serif;
 }
 .badge-mj { background: var(--accent); color: var(--accent-texte); }
 .badge-valide { background: var(--ok-clair); color: var(--ok); }
 .badge-soumis { background: var(--attention-clair); color: var(--attention); }
-.badge-brouillon { background: #242d33; color: var(--texte-doux); }
+.badge-brouillon { background: var(--fond-pastille); color: var(--texte-doux); }
 .badge-vide { background: var(--danger-clair); color: var(--danger); }
 .compteur { font-size: 1rem; background: var(--accent-clair); color: var(--accent); border-radius: 999px; padding: .1em .7em; vertical-align: middle; font-family: system-ui, sans-serif; }
 
@@ -243,7 +334,7 @@ textarea { resize: vertical; }
 .grille-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 1.5rem; }
 .barres { list-style: none; padding: 0; margin: 0; display: grid; gap: .55rem; }
 .barres li { display: grid; grid-template-columns: minmax(110px, 40%) 1fr 2.2rem; align-items: center; gap: .6rem; font-size: .92rem; }
-.barre { height: 12px; background: #242d33; border-radius: 999px; overflow: hidden; }
+.barre { height: 12px; background: var(--fond-pastille); border-radius: 999px; overflow: hidden; }
 .barre span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .barre-valeur { text-align: right; font-weight: 700; }
 
@@ -418,7 +509,7 @@ label.bouton { cursor: pointer; }
 .jauge-libelle { font-size: .85rem; opacity: .9; }
 .jauge-entete strong { color: var(--c); font-size: 1.15rem; white-space: nowrap; }
 .jauge-detail { margin-top: auto; }
-.jauge-barre { display: block; height: 8px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+.jauge-barre { display: block; height: 8px; border-radius: 4px; background: var(--voile); overflow: hidden; }
 .jauge-barre > span { display: block; height: 100%; background: var(--c); border-radius: 4px; transition: width .4s; }
 .jauge-detail { font-size: .75rem; opacity: .7; }
 
@@ -473,6 +564,15 @@ tr.ligne-active td { background: var(--accent-clair); }
 .module input { margin-top: .3rem; }
 .module small { color: var(--texte-doux); }
 .module input[type=checkbox], .apercu-image input[type=checkbox] { width: 1.1rem; height: 1.1rem; padding: 0; flex-shrink: 0; accent-color: var(--accent); }
+.choix-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: .6rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.choix-themes legend { font-weight: 600; font-size: .93rem; margin-bottom: .3rem; }
+.choix-themes > small { grid-column: 1 / -1; color: var(--texte-doux); }
+.choix-theme { position: relative; display: flex; align-items: center; gap: .5rem; padding: .7rem .8rem; border: 1px solid var(--bordure); border-radius: 8px; background: linear-gradient(120deg, var(--fond-carte) 45%, var(--halo)); color: var(--texte); font-size: .9rem; cursor: pointer; }
+.choix-theme input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.choix-theme::before { content: ''; flex: none; width: 1rem; height: 1rem; border-radius: 50%; background: var(--accent); }
+.choix-theme:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.choix-theme:has(input:checked)::before { content: '✓'; display: grid; place-items: center; color: var(--accent-texte); font: 700 .7rem/1 system-ui, sans-serif; }
+.choix-theme:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
 .module { font-weight: 400; }
 .module strong { font-weight: 600; }
 .module small { display: block; line-height: 1.4; }
@@ -481,7 +581,7 @@ tr.ligne-active td { background: var(--accent-clair); }
 input[type=color] { width: 4rem; height: 2.4rem; padding: 2px; cursor: pointer; }
 
 /* ----- Inscription : joueur ou PNJ, invitation ----- */
-.badge-pnj { background: rgba(140, 160, 255, .18); color: #b8c4ff; }
+.badge-pnj { background: var(--pnj-clair); color: var(--pnj); }
 .dialogue { background: var(--fond-carte); color: var(--texte); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 1.5rem; width: min(480px, 92vw); box-shadow: var(--ombre); }
 .dialogue::backdrop { background: rgba(0, 0, 0, .6); }
 .dialogue fieldset { border: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
@@ -494,7 +594,7 @@ input[type=color] { width: 4rem; height: 2.4rem; padding: 2px; cursor: pointer; 
 .hero .tarifs { justify-content: center; }
 
 /* ----- Fiche perso réglable ----- */
-.badge-mort { background: rgba(160, 160, 160, .18); color: #cfcfcf; }
+.badge-mort { background: var(--fond-pastille); color: var(--texte-doux); }
 .ligne-champ { padding: 1rem 1.2rem; margin-bottom: .8rem; }
 .ligne-champ .formulaire.grille { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .actions-champ { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .6rem; margin-top: .6rem; }
@@ -667,8 +767,8 @@ a.stat-tuile:hover { border-color: var(--accent); }
 .encarts-titre { margin: 0 0 .6rem; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--texte-doux); }
 .encarts-titre a { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--texte-doux); }
 .encarts-liste { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .8rem; }
-.encart-partenaire { display: flex; gap: .8rem; align-items: flex-start; padding: .8rem 1rem; border: 1px solid var(--bordure); border-radius: var(--rayon); background: rgba(255,255,255,.02); font-size: .9rem; }
-.encart-partenaire img, .encart-initiale { width: 48px; height: 48px; flex: none; border-radius: 8px; object-fit: contain; background: rgba(255,255,255,.05); }
+.encart-partenaire { display: flex; gap: .8rem; align-items: flex-start; padding: .8rem 1rem; border: 1px solid var(--bordure); border-radius: var(--rayon); background: color-mix(in srgb, var(--fond-carte) 40%, transparent); font-size: .9rem; }
+.encart-partenaire img, .encart-initiale { width: 48px; height: 48px; flex: none; border-radius: 8px; object-fit: contain; background: var(--voile); }
 .encart-initiale { display: grid; place-items: center; font-size: 1.4rem; font-weight: 700; color: var(--accent); }
 .encart-partenaire strong { display: block; }
 .encart-partenaire small { color: var(--texte-doux); }
@@ -768,7 +868,7 @@ mark { background: var(--accent-clair); color: inherit; padding: 0 .1em; border-
 .hero-vitrine { text-align: left; padding: 3.5rem 1.5rem 3rem; }
 .vitrine-tete { max-width: 1000px; margin: 0 auto; display: flex; gap: 1.5rem; align-items: center; }
 .vitrine-tete h1 { margin: 0 0 .2em; font-size: clamp(2rem, 5vw, 3rem); }
-.vitrine-logo { width: 110px; height: 110px; flex: none; border-radius: 14px; object-fit: contain; background: rgba(255,255,255,.06); }
+.vitrine-logo { width: 110px; height: 110px; flex: none; border-radius: 14px; object-fit: contain; background: var(--voile); }
 span.vitrine-logo { font-size: 3rem; }
 .vitrine-boutons { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 0; }
 .vitrine-corps { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 2rem; align-items: start; }
@@ -784,7 +884,7 @@ span.vitrine-logo { font-size: 3rem; }
 .evenement-date::first-letter { text-transform: uppercase; }
 .evenement p { margin: .3rem 0 0; color: var(--texte-doux); }
 .evenement .etiquette { margin-left: .4rem; }
-.bandeau-apercu { margin: 0; padding: .7rem 1.5rem; background: var(--attention); color: #17120a; text-align: center; }
+.bandeau-apercu { margin: 0; padding: .7rem 1.5rem; background: var(--attention); color: var(--attention-texte); text-align: center; }
 .bandeau-apercu a { color: inherit; }
 .partenaire-lien { color: inherit; text-decoration: none; }
 .partenaire-lien:hover h3 { text-decoration: underline; }
@@ -806,7 +906,7 @@ span.vitrine-logo { font-size: 3rem; }
 .diff { width: 100%; border-collapse: collapse; }
 .diff th, .diff td { text-align: left; vertical-align: top; padding: .5rem; border-bottom: 1px solid var(--bordure); }
 .diff td { width: 42%; overflow-wrap: anywhere; white-space: pre-line; }
-.diff .avant { color: var(--texte-doux); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.25); }
+.diff .avant { color: var(--texte-doux); text-decoration: line-through; text-decoration-color: var(--texte-doux); }
 .diff .apres { color: var(--ok); }
 .diff img { max-width: 120px; max-height: 80px; border-radius: 6px; }
 .hero-asso { margin: .4rem 0 0; opacity: .9; }

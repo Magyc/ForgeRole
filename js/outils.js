@@ -5,9 +5,9 @@ import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage, telechargerCsv, lireFichierTexte,
-} from './ui.js?v=97';
+} from './ui.js?v=99';
 
-export const VERSION = '?v=97'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=99'; // vérifiée par espace.js au chargement
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -87,7 +87,7 @@ export function creerOutils(ctx) {
   // Dotations de matériel (lot U, js/dotations.js) : récapitulatif sur les fiches et vues des orgas
   // (fichier chargé à la première utilisation, seulement si le module est activé)
   let dotations = null;
-  const chargerDotations = async () => (dotations ||= (await import('./dotations.js?v=97')).creerDotations(ctx, { telechargerCsv, imprimer, nomDe }));
+  const chargerDotations = async () => (dotations ||= (await import('./dotations.js?v=99')).creerDotations(ctx, { telechargerCsv, imprimer, nomDe }));
   const deDotations = (fonction, sinon = '') => async (...args) => (mod('dotations') ? (await chargerDotations())[fonction](...args) : sinon);
 
   // Ma fiche (joueur)
@@ -480,7 +480,7 @@ export function creerOutils(ctx) {
     l.aide_avant && 'aide au montage', l.aide_apres && 'aide au rangement'].filter(Boolean).join(' · ') || 'remplie' : '');
   let logistique = null;
   const vueLogistique = async (...args) => {
-    logistique ||= (await import('./logistique.js?v=97')).creerLogistique(ctx, {
+    logistique ||= (await import('./logistique.js?v=99')).creerLogistique(ctx, {
       telechargerCsv, imprimer, nomDe, dates: { versDate, fmtJour, fmtJourCourt, fmtHeure, quand },
     });
     return logistique.vueLogistique(...args);
@@ -600,7 +600,7 @@ export function creerOutils(ctx) {
       b.onclick = () => {
         const r = retours[Number(b.dataset.citer)];
         const texte = String(r.reponses[b.dataset.cle]);
-        const auteur = r.anonyme ? 'Un participant' : (r.auteur || '').split(' ')[0] || 'Un participant';
+        const auteur = r.anonyme ? 'Un participant' : r.auteur_public || 'Un participant';
         action(b, async () => {
           const s = { ...(gn().souvenir || {}) };
           s.citations = [...(s.citations || []), { texte, auteur }];
@@ -822,7 +822,7 @@ export function creerOutils(ctx) {
     };
     const nomPerso = (jid) => carte.find((c) => c.joueur_id === jid)?.perso || persos.find((p) => p.joueur_id === jid)?.nom || '?';
     const groupes = [
-      ['Participants', profils.filter((p) => correspond(p.prenom, p.nom, p.email, p.discord)).map((p) => [`#joueur/${encodeURIComponent(p.id)}`, marquer(nomComplet(p)), `${ROLES_GN[p.role] || ''}${p.email && correspond(p.email) ? ` · ${marquer(p.email)}` : ''}`])],
+      ['Participants', profils.filter((p) => correspond(p.prenom, p.nom, p.pseudo, p.email, p.discord)).map((p) => [`#joueur/${encodeURIComponent(p.id)}`, marquer(nomComplet(p)), `${ROLES_GN[p.role] || ''}${p.email && correspond(p.email) ? ` · ${marquer(p.email)}` : ''}`])],
       ['Personnages', persos.filter((p) => correspond(p.nom, ...Object.values(p.champs || {}), p.concept, p.description)).map((p) => {
         const j = profils.find((x) => x.id === p.joueur_id);
         return [`#joueur/${encodeURIComponent(p.joueur_id)}`, marquer(p.nom || 'Sans nom'), `${j ? `joué par ${esc(nomComplet(j))}` : ''}${correspond(p.nom) ? '' : ` · ${extrait([...Object.values(p.champs || {}), p.concept, p.description].filter(Boolean).find((v) => correspond(v)) || '')}`}`];

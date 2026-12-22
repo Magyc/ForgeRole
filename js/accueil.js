@@ -1,7 +1,7 @@
 // Page d'accueil de ForgeRôle : présentation de l'outil et liste des GN.
-import { getApi } from './api.js?v=97';
-import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, jaugeDonsHtml, completerPied, afficherEncarts } from './ui.js?v=97';
-import { markdownEnTexte } from './markdown.js?v=97';
+import { getApi } from './api.js?v=99';
+import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, jaugeDonsHtml, completerPied, afficherEncarts } from './ui.js?v=99';
+import { markdownEnTexte } from './markdown.js?v=99';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -28,7 +28,7 @@ function carteGn(g, nb, passe = false) {
   const compte = compteARebours(g);
   const accent = /^#[0-9a-f]{6}$/i.test(g.accent || '') ? g.accent : null;
   return `
-    <article class="carte carte-gn carte-gn-publique"${accent ? ` style="--accent:${accent}; border-top-color:${accent}"` : ''}>
+    <article class="carte carte-gn carte-gn-publique${accent ? ` accent-perso" style="--accent-base:${accent}` : ''}">
       ${g.banniere_url ? `<div class="gn-banniere" style="background-image:url('${esc(g.banniere_url)}')"></div>` : ''}
       <div>
         ${!passe && compte && compte !== 'Événement passé' ? `<p class="surtitre">${esc(compte)}</p>` : ''}

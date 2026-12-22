@@ -2,9 +2,9 @@
 // Aucun droit de plus : tout est lu avec les droits de l'ORGA+, puis trié ici comme la base le ferait pour cette personne.
 // Seules les lectures listées ci-dessous passent ; tout le reste (enregistrer, envoyer, supprimer…) est refusé.
 // Règles à garder alignées avec les « policies » de supabase/schema.sql (cible_pour_moi, groupes, dotations, BG…).
-import { esc, nomComplet, ROLES_GN } from './ui.js?v=97';
+import { esc, nomComplet, ROLES_GN } from './ui.js?v=99';
 
-export const VERSION = '?v=97'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=99'; // vérifiée par espace.js au chargement
 
 // Personnes fictives, pour voir l'espace d'un inscrit qui vient d'arriver (utile quand le GN est encore vide)
 export const EXEMPLES = { 'exemple-joueur': 'joueur', 'exemple-pnj': 'pnj' };
@@ -15,16 +15,21 @@ const personneExemple = (id) => ({
 
 // Lectures sans rien de personnel, identiques pour tous les inscrits
 const COMMUNES = new Set(['gnId', 'listGns', 'getEvent', 'getReglages', 'nbJoueurs', 'getDiscord', 'photoUrls', 'signOut',
-  'listArchetypes', 'listCompetences', 'listOrganisateurs', 'listFaq', 'getCharte', 'referentsBienetre',
-  'getLogistiqueReglages', 'comptesCouchages', 'listCovoiturages', 'partenairesDuGn', 'listDocumentsDemandes', 'trombinoscope',
+  'listArchetypes', 'listCompetences', 'listFaq', 'getCharte',
+  'getLogistiqueReglages', 'comptesCouchages', 'partenairesDuGn', 'listDocumentsDemandes',
   'listMessagesDemande', 'bgUrl', 'documentUrl', 'documentRecuUrl']);
 
 // reel : l'accès aux données de l'ORGA+ ; id : la personne (ou un exemple). Renvoie null si elle n'est plus inscrite.
 export async function creerVueComme({ reel, id, modules }) {
-  const inscrits = (await reel.listProfiles()).filter((p) => p.role === 'joueur' || p.role === 'pnj');
+  const profils = await reel.listProfiles();
+  const inscrits = profils.filter((p) => p.role === 'joueur' || p.role === 'pnj');
   const exemple = !!EXEMPLES[id];
   const personne = exemple ? personneExemple(id) : inscrits.find((p) => p.id === id);
   if (!personne) return null;
+
+  // les autres joueurs voient le pseudo de ceux qui l'ont choisi (l'ORGA+, lui, lit toujours le vrai nom)
+  const pseudoDe = new Map(profils.filter((p) => p.afficher_pseudo && p.pseudo).map((p) => [p.id, p.pseudo]));
+  const avecPseudos = (cle) => (liste) => liste.map((x) => (pseudoDe.has(x[cle]) ? { ...x, prenom: pseudoDe.get(x[cle]), nom: null } : x));
 
   const aMoi = (cle) => (x) => x[cle] === id;
   const mesGroupes = async () => (exemple ? new Set()
@@ -57,11 +62,15 @@ export async function creerVueComme({ reel, id, modules }) {
       const groupes = await mesGroupes();
       return (await reel.listGroupes()).filter((g) => !g.secret || groupes.has(g.id));
     },
+    listOrganisateurs: () => reel.listOrganisateurs().then(avecPseudos('id')),
+    referentsBienetre: () => reel.referentsBienetre().then(avecPseudos('user_id')),
+    listCovoiturages: () => reel.listCovoiturages().then(avecPseudos('user_id')),
+    trombinoscope: () => reel.trombinoscope().then(avecPseudos('user_id')),
     listGroupeMembres: async () => (await reel.listGroupeMembres()).filter(aMoi('user_id')),
     membresGroupes: async () => {
       const groupes = await mesGroupes();
       const montres = new Set((await reel.listGroupes()).filter((g) => groupes.has(g.id) && g.membres_visibles !== false).map((g) => g.id));
-      return (await reel.membresGroupes()).filter((m) => montres.has(m.groupe_id));
+      return avecPseudos('user_id')((await reel.membresGroupes()).filter((m) => montres.has(m.groupe_id)));
     },
     listDotations: async () => {
       if (!modules().dotations) return [];
@@ -76,14 +85,15 @@ export async function creerVueComme({ reel, id, modules }) {
       if (exemple) return [];
       const [liens, persos] = await Promise.all([reel.listLiens(), reel.persosCarte()]);
       return liens.filter((l) => l.connu && (l.de === id || (l.reciproque && l.vers === id))).map((l) => {
-        const autre = persos.find((p) => p.joueur_id === (l.de === id ? l.vers : l.de));
-        return { id: l.id, type: l.type, description: l.description, autre_perso: autre?.perso || 'Personnage sans nom', autre_joueur: autre?.joueur || '' };
+        const qui = l.de === id ? l.vers : l.de;
+        const autre = persos.find((p) => p.joueur_id === qui);
+        return { id: l.id, type: l.type, description: l.description, autre_perso: autre?.perso || 'Personnage sans nom', autre_joueur: pseudoDe.get(qui) || autre?.joueur || '' };
       });
     },
     // le lien d'invitation du groupe d'amis n'est pas montré : il permet de le rejoindre
     maTablee: async () => {
       const t = (await reel.tableesGn()).find((x) => x.membres.some(aMoi('user_id')));
-      return t ? { id: t.id, nom: t.nom, jeton: 'lien-masque', membres: t.membres.map((m) => ({ ...m, moi: m.user_id === id })) } : null;
+      return t ? { id: t.id, nom: t.nom, jeton: 'lien-masque', membres: avecPseudos('user_id')(t.membres).map((m) => ({ ...m, moi: m.user_id === id })) } : null;
     },
     listMesDemandes: async ({ gn } = {}) => (gn ? (await reel.listDemandes({ gn })).filter(aMoi('user_id')).map(({ notes_internes, ...d }) => d) : []),
     // confidentiels : jamais montrés, même vides (voir NOTES)

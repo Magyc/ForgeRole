@@ -15,17 +15,28 @@ import psycopg2
 with open(sys.argv[1], encoding='utf-8') as f:
     sql = f.read()
 
-connexion = psycopg2.connect(os.environ['DB_URL'], connect_timeout=30)
-debut = time.monotonic()
-try:
-    # « with » : valide la transaction à la fin, l'annule si une instruction échoue
-    with connexion, connexion.cursor() as c:
-        # une table occupée trop longtemps : on abandonne plutôt que de bloquer le site derrière nous
-        c.execute("set local lock_timeout = '60s'")
-        c.execute(sql)
-except psycopg2.Error as e:
-    print(f'::error::Base inchangée : {str(e).strip()}')
-    sys.exit(1)
-finally:
-    connexion.close()
+# Tout est dans une seule transaction : si le site ou une tâche planifiée bloque la base au même moment
+# (interblocage, table occupée), rien n'a changé et on peut recommencer.
+ESSAIS = 4
+for essai in range(1, ESSAIS + 1):
+    connexion = psycopg2.connect(os.environ['DB_URL'], connect_timeout=30)
+    debut = time.monotonic()
+    try:
+        # « with » : valide la transaction à la fin, l'annule si une instruction échoue
+        with connexion, connexion.cursor() as c:
+            # une table occupée trop longtemps : on abandonne plutôt que de bloquer le site derrière nous
+            c.execute("set local lock_timeout = '60s'")
+            c.execute(sql)
+        break
+    except (psycopg2.errors.DeadlockDetected, psycopg2.errors.LockNotAvailable) as e:
+        if essai == ESSAIS:
+            print(f'::error::Base inchangée après {ESSAIS} essais : {str(e).strip()}')
+            sys.exit(1)
+        print(f'Base occupée (essai {essai} sur {ESSAIS}), nouvel essai dans {5 * essai} s.')
+        time.sleep(5 * essai)
+    except psycopg2.Error as e:
+        print(f'::error::Base inchangée : {str(e).strip()}')
+        sys.exit(1)
+    finally:
+        connexion.close()
 print(f'Base à jour en {time.monotonic() - debut:.1f} s.')

@@ -1,17 +1,17 @@
 // Pages orga : tableau de bord, joueurs, PNJ, liste d'attente et clôture du GN.
 // Chargé à la demande par espace.js, à la première ouverture d'une de ces pages.
 import {
-  esc, fmtDateCourte, badgeDroitImage, datesEvenement, compteARebours, toast, action, profilComplet, nomComplet, fmtDateHeure, STATUTS_PERSO, age,
+  esc, fmtDateCourte, badgeDroitImage, datesEvenement, compteARebours, toast, action, profilComplet, nomComplet, pseudoHtml, fmtDateHeure, STATUTS_PERSO, age,
   recrutePnj, DROITS_IMAGE, gnTermine, badgeStatut, badgeRole, avatarHtml, estOrgaRole, telechargerCsv, champsFiche, SEXES, libelleDroitImage,
   lireFormulaire, champsProfilHtml, boutonsFichierHtml, brancherBoutonsFichier, champsPersoHtml, donneesPerso, champsFichePnj, champsHtml,
   lireChamps, joursAvant, enCsv,
-} from './ui.js?v=97';
-import { documentsManquants } from './envois.js?v=97';
-import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=97';
-import { creerZip } from './zip.js?v=97';
+} from './ui.js?v=99';
+import { documentsManquants } from './envois.js?v=99';
+import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=99';
+import { creerZip } from './zip.js?v=99';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=97';
+export const VERSION = '?v=99';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -546,11 +546,11 @@ async function vueJoueurs(filtreInitial) {
     const f = document.getElementById('recherche').value.toLowerCase();
     const cle = filtre?.value;
     const liste = trier(tous.filter((j) => (!cle || !Object.hasOwn(FILTRES, cle) || FILTRES[cle](j))
-      && (!f || [nomComplet(j), j.email, j.perso?.nom, j.perso?.archetype, ...j.referents.map(nomComplet)].join(' ').toLowerCase().includes(f))));
+      && (!f || [nomComplet(j), j.pseudo, j.email, j.perso?.nom, j.perso?.archetype, ...j.referents.map(nomComplet)].join(' ').toLowerCase().includes(f))));
     affiches = liste;
     tbody.innerHTML = liste.length ? liste.map((j) => `
       <tr>
-        <td><a class="nom-avatar" href="#joueur/${encodeURIComponent(j.id)}">${avatarHtml(photos[j.id], nomComplet(j))} ${esc(nomComplet(j))}</a>${plus && ageLeJourJ(j) != null && ageLeJourJ(j) < 18 ? ` <span class="badge badge-attente" title="Âge le premier jour du jeu">${ageLeJourJ(j)} ans le jour J</span>` : ''}</td>
+        <td><a class="nom-avatar" href="#joueur/${encodeURIComponent(j.id)}">${avatarHtml(photos[j.id], nomComplet(j))} ${esc(nomComplet(j))}</a>${pseudoHtml(j)}${plus && ageLeJourJ(j) != null && ageLeJourJ(j) < 18 ? ` <span class="badge badge-attente" title="Âge le premier jour du jeu">${ageLeJourJ(j)} ans le jour J</span>` : ''}</td>
         ${plus ? `<td>${esc(j.email)}<br><small>${esc(j.telephone || '')}${j.discord ? ` · Discord : ${esc(j.discord)}` : ''}</small></td>
         <td>${j.liste_attente ? '<span class="badge badge-attente">Liste d\'attente</span><br>' : ''}${j.inscription_valide_le ? '<span class="badge badge-valide">Validée</span>'
     : profilComplet(j) ? '<span class="badge badge-soumis">À valider</span>' : '<span class="badge badge-brouillon">Incomplète</span>'}</td>` : ''}
@@ -596,7 +596,7 @@ function suiviCelluleHtml(j, suivi) {
 
 function lignesCsvJoueurs(joueurs) {
   const cols = [
-    ['Prénom', (j) => j.prenom], ['Nom', (j) => j.nom], ['Email', (j) => j.email], ['Téléphone', (j) => j.telephone], ['Discord', (j) => j.discord],
+    ['Prénom', (j) => j.prenom], ['Nom', (j) => j.nom], ['Pseudo', (j) => j.pseudo], ['Email', (j) => j.email], ['Téléphone', (j) => j.telephone], ['Discord', (j) => j.discord],
     ['Date de naissance', (j) => j.date_naissance], ['Contact urgence', (j) => j.urgence_nom],
     ['Tél. urgence', (j) => j.urgence_telephone], ['Régime', (j) => j.regime], ['Santé', (j) => j.sante],
     ['Remarques', (j) => j.remarques], ['Personnage', (j) => j.perso?.nom], ['Âge du perso', (j) => j.perso?.age], ['Sexe du perso', (j) => SEXES[j.perso?.sexe] || ''],
@@ -660,7 +660,7 @@ async function vueFicheJoueur(id) {
 
   vue.innerHTML = `
     <p>${estPnj ? '<a href="#pnjs">← Tous les PNJ</a>' : `<a href="#joueurs">← ${aDroit('tous_joueurs') ? 'Tous les joueurs' : 'Mes joueurs'}</a>`}</p>
-    <h1 class="titre-avatar">${avatarHtml(photo, nomComplet(p), 'moyen')} ${esc(nomComplet(p))} ${badgeRole(p.role)}</h1>
+    <h1 class="titre-avatar">${avatarHtml(photo, nomComplet(p), 'moyen')} ${esc(nomComplet(p))}${pseudoHtml(p)} ${badgeRole(p.role)}</h1>
     <p class="aide">${voirInfos ? esc(p.email) + ' · ' : ''}inscrit le ${esc(fmtDateCourte(p.created_at))}</p>
 
     ${plus && (p.role === 'joueur' || p.role === 'pnj') ? '<p><button type="button" class="bouton bouton-secondaire bouton-petit" id="voir-comme">👁 Voir l\'espace comme cette personne</button></p>' : ''}
@@ -968,10 +968,10 @@ async function vuePnjs(filtreInitial) {
   function dessiner() {
     const f = document.getElementById('recherche-pnj').value.toLowerCase();
     const cle = document.getElementById('filtre-pnj')?.value;
-    const liste = trier(pnjs.filter((j) => (!cle || FILTRES[cle][1](j)) && (!f || [nomComplet(j), j.email].join(' ').toLowerCase().includes(f))));
+    const liste = trier(pnjs.filter((j) => (!cle || FILTRES[cle][1](j)) && (!f || [nomComplet(j), j.pseudo, j.email].join(' ').toLowerCase().includes(f))));
     tbody.innerHTML = liste.length ? liste.map((j) => `
       <tr>
-        <td><a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a></td>
+        <td><a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a>${pseudoHtml(j)}</td>
         ${plus ? `<td>${esc(j.email)}<br><small>${esc(j.telephone || '')}</small></td>
         <td>${j.liste_attente ? '<span class="badge badge-attente">Liste d\'attente</span>' : j.inscription_valide_le ? '<span class="badge badge-valide">Validée</span>'
     : profilComplet(j) ? '<span class="badge badge-soumis">À valider</span>' : '<span class="badge badge-brouillon">Incomplète</span>'}</td>` : ''}
