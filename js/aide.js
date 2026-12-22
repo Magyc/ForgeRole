@@ -55,7 +55,8 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="#"]');
   if (!a || a.closest('.aide-roles')) return;
   const cible = document.getElementById(a.getAttribute('href').slice(1));
-  if (cible && cible.closest('.aide-guide')?.hidden) {
+  // guide replié, ou question fermée de la FAQ
+  if (cible && (cible.closest('.aide-guide')?.hidden || cible.tagName === 'DETAILS')) {
     e.preventDefault();
     history.replaceState(null, '', a.getAttribute('href'));
     allerA(cible);
