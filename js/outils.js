@@ -5,9 +5,9 @@ import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage, telechargerCsv, lireFichierTexte,
-} from './ui.js?v=96';
-import { creerLogistique } from './logistique.js?v=96';
-import { creerDotations } from './dotations.js?v=96';
+} from './ui.js?v=97';
+
+export const VERSION = '?v=97'; // vérifiée par espace.js au chargement
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -58,7 +58,7 @@ export function creerOutils(ctx) {
       <table class="infos">${lignes.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
       ${champs.length ? `<h2>Fiche</h2>${champs.map(([k, v]) => `<div class="champ"><strong>${esc(k)}</strong>${texteEnParagraphes(String(v))}</div>`).join('')}` : ''}
       ${mod('competences') && comps.length ? `<h2>Compétences (${comps.reduce((t, c) => t + c.cout, 0)} points)</h2><ul>${comps.map((c) => `<li><strong>${esc(c.nom)}</strong> (${c.cout} pt${c.cout > 1 ? 's' : ''})${c.description ? ` : ${esc(c.description)}` : ''}${c.effet ? `<br><em>Effet :</em> ${esc(c.effet)}` : ''}</li>`).join('')}</ul>` : ''}
-      ${materiel ? dotations.materielImpressionHtml(materiel) : ''}
+      ${materiel && dotations ? dotations.materielImpressionHtml(materiel) : ''}
       ${liens.length ? `<h2>Liens</h2><ul>${liens.map((l) => `<li><strong>${esc(l.autre)}</strong> · ${esc(TYPES_LIEN[l.type]?.nom || l.type)}${l.description ? ` : ${esc(l.description)}` : ''}</li>`).join('')}</ul>` : ''}
       ${secret && (secret.traits_secrets || secret.notes) ? `<div class="secret"><h2>Réservé aux ORGA</h2>
         ${secret.traits_secrets ? `<div class="champ"><strong>Secrets du personnage</strong>${texteEnParagraphes(secret.traits_secrets)}</div>` : ''}
@@ -85,13 +85,16 @@ export function creerOutils(ctx) {
   }
 
   // Dotations de matériel (lot U, js/dotations.js) : récapitulatif sur les fiches et vues des orgas
-  const dotations = creerDotations(ctx, { telechargerCsv, imprimer, nomDe });
+  // (fichier chargé à la première utilisation, seulement si le module est activé)
+  let dotations = null;
+  const chargerDotations = async () => (dotations ||= (await import('./dotations.js?v=97')).creerDotations(ctx, { telechargerCsv, imprimer, nomDe }));
+  const deDotations = (fonction, sinon = '') => async (...args) => (mod('dotations') ? (await chargerDotations())[fonction](...args) : sinon);
 
   // Ma fiche (joueur)
   async function imprimerMaFiche() {
     const [perso, regles, liens] = await Promise.all([api.getPersonnage(moi().id), ctx.regles(), mod('liens') ? api.mesLiens() : []]);
     if (!perso) throw new Error('Vous n\'avez pas encore de fiche.');
-    const materiel = await dotations.materielPourFiches([moi()], [perso]).catch(() => null);
+    const materiel = await deDotations('materielPourFiches', null)([moi()], [perso]).catch(() => null);
     imprimer(`Fiche - ${perso.nom || 'perso'}`, ficheImpressionHtml({
       perso, joueur: nomComplet(moi()), regles, liens: liens.map((l) => ({ ...l, autre: l.autre_perso })), materiel: materiel?.get(moi().id),
     }));
@@ -107,7 +110,7 @@ export function creerOutils(ctx) {
     const choisis = persos.filter((p) => joueurIds.includes(p.joueur_id))
       .sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
     if (!choisis.length) throw new Error('Aucune fiche de personnage à exporter.');
-    const materiels = await dotations.materielPourFiches(profils.filter((p) => joueurIds.includes(p.id)), persos).catch(() => null);
+    const materiels = await deDotations('materielPourFiches', null)(profils.filter((p) => joueurIds.includes(p.id)), persos).catch(() => null);
     const corps = choisis.map((perso) => {
       const j = profils.find((p) => p.id === perso.joueur_id);
       const sesLiens = liens.filter((l) => l.de === perso.joueur_id || (l.reciproque && l.vers === perso.joueur_id))
@@ -456,7 +459,32 @@ export function creerOutils(ctx) {
   // ===================================================================
   //  Logistique : page « Venir au GN » et vues des orgas (js/logistique.js)
   // ===================================================================
-  const { vueLogistique, texteLogistique } = creerLogistique(ctx, { telechargerCsv, imprimer, nomDe });
+  // Dates et heures, partagées avec js/logistique.js (fichier chargé à la première ouverture de ces pages)
+  const versDate = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`);
+  const fmtJour = (iso) => (iso ? versDate(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '');
+  const fmtJourCourt = (iso) => (iso ? versDate(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
+  const fmtHeure = (t) => {
+    if (!t) return '';
+    const [h, m] = String(t).split(':');
+    return `${Number(h)} h${m && m !== '00' ? ` ${m}` : ''}`;
+  };
+  // « samedi 5 mars vers 9 h », ou l'ancien texte libre s'il n'y a pas de jour
+  const quand = (l, k, court = false) => {
+    if (!l) return '';
+    if (l[`${k}_jour`]) return `${court ? fmtJourCourt(l[`${k}_jour`]) : fmtJour(l[`${k}_jour`])}${l[`${k}_heure`] ? ` ${court ? '' : 'vers '}${fmtHeure(l[`${k}_heure`])}` : ''}`;
+    return l[k] || '';
+  };
+  // Résumé d'une ligne pour les listes de joueurs et le tableau de bord
+  const texteLogistique = (l) => (l ? [quand(l, 'arrivee', true) && `arrivée ${quand(l, 'arrivee', true)}`, l.couchage,
+    l.covoit === 'propose' ? `propose ${l.covoit_places ?? '?'} place(s) de covoit` : l.covoit === 'cherche' ? 'cherche un covoit' : null,
+    l.aide_avant && 'aide au montage', l.aide_apres && 'aide au rangement'].filter(Boolean).join(' · ') || 'remplie' : '');
+  let logistique = null;
+  const vueLogistique = async (...args) => {
+    logistique ||= (await import('./logistique.js?v=97')).creerLogistique(ctx, {
+      telechargerCsv, imprimer, nomDe, dates: { versDate, fmtJour, fmtJourCourt, fmtHeure, quand },
+    });
+    return logistique.vueLogistique(...args);
+  };
 
   // ===================================================================
   //  Trombinoscope
@@ -844,6 +872,6 @@ export function creerOutils(ctx) {
     suiviDe, chargerSuivi, badgePaiement, texteLogistique, ETATS_PAIEMENT, euros,
     imprimerMaFiche, imprimerFiches, vueLiens, mesLiensHtml, vuePaiements, monPaiementHtml, etatMonPaiement, vueLogistique,
     vueTrombi, vueMonRetour, vueRetours, vueSouvenir, vueRecherche,
-    vueDotations: dotations.vueDotations, monMaterielHtml: dotations.monMaterielHtml, materielCarteHtml: dotations.materielCarteHtml,
+    vueDotations: deDotations('vueDotations'), monMaterielHtml: deDotations('monMaterielHtml'), materielCarteHtml: deDotations('materielCarteHtml'),
   };
 }
