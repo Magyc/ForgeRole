@@ -468,7 +468,7 @@ function messageBienvenue(site: string, nomServeur: string) {
 // ---------------------------------------------------------------------
 //  Accueil du serveur ForgeRôle : messages illustrés, questions d'arrivée, rôles au choix, filtre
 // ---------------------------------------------------------------------
-// À augmenter quand l'accueil change : le site de test refait alors la mise en place tout seul (supabase.yml)
+// À augmenter quand l'accueil change : la publication refait alors la mise en place toute seule (supabase.yml)
 const VERSION_ACCUEIL = 4;
 
 // Règles de vie : affichées dans #bienvenue, à recopier dans Discord pour l'acceptation obligatoire
@@ -1080,7 +1080,7 @@ async function traiter(t: any, finAvant: number) {
       }] });
       return;
     }
-    // mise en place du serveur ForgeRôle relancée par la publication du site de test
+    // mise en place du serveur ForgeRôle relancée par la publication du site
     case 'installer': {
       if (bot.guild) await installerForge(bot.guild);
       return;

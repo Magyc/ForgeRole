@@ -5853,7 +5853,7 @@ alter table public.gns add column if not exists discord_calendrier_le timestampt
 -- ---------- File de travail du bot ----------
 -- quoi : roles (un membre, sur le serveur du GN ou de ForgeRôle), compte (tous les serveurs d'un membre),
 -- retirer (compte délié ou supprimé), roles_gn (créer les rôles du GN et resynchroniser tout le monde),
--- annonce, rappel, calendrier, alerte, sondage, installer (site de test)
+-- annonce, rappel, calendrier, alerte, sondage, installer (à la publication)
 create table if not exists public.discord_file (
   id bigint generated always as identity primary key,
   quoi text not null,
