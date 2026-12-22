@@ -77,9 +77,24 @@ async function allerA(s, hash, contexte) {
   const texte = await s.page.locator('#vue .encart-erreur').filter({ hasText: /^Erreur :/ }).allTextContents();
   texte.forEach((t) => echec(s.ou, t));
 }
+// Ouvre chaque onglet de la page : il doit montrer quelque chose, et son adresse doit rouvrir le même
+async function visiterOnglets(s, hash) {
+  const noms = await s.page.$$eval('#vue .onglets-page [data-onglet]', (l) => l.map((b) => b.dataset.onglet));
+  for (const nom of noms) {
+    await s.page.click(`#vue .onglets-page [data-onglet="${nom}"]`);
+    const etat = await s.page.evaluate((n) => {
+      const panneaux = [...document.querySelectorAll('#vue [data-panneau]')];
+      const est = (x) => x.dataset.panneau.split(' ').includes(n);
+      return { vide: !panneaux.some((x) => est(x) && x.innerText.trim()), intrus: panneaux.some((x) => !est(x) && x.offsetHeight), hash: location.hash.slice(1) };
+    }, nom);
+    if (etat.vide) echec(`${s.ou} (onglet ${nom})`, 'onglet vide');
+    if (etat.intrus) echec(`${s.ou} (onglet ${nom})`, 'un autre onglet reste affiché');
+    if (etat.hash !== hash && etat.hash !== `${hash}/${nom}`) echec(`${s.ou} (onglet ${nom})`, `adresse ${etat.hash}`);
+  }
+}
 async function visiterMenu(s, contexte) {
   const liens = await s.page.$$eval('#menu-contenu a[href^="#"]', (l) => [...new Set(l.map((a) => a.getAttribute('href').slice(1)))]);
-  for (const l of liens) await allerA(s, l, contexte);
+  for (const l of liens) { await allerA(s, l, contexte); await visiterOnglets(s, l); }
   return liens;
 }
 
@@ -126,7 +141,15 @@ async function parcourir(s, { gnsMax = 9 } = {}) {
   const gns = await s.page.$$eval('#vue [data-entrer]', (l) => [...new Set(l.map((b) => b.dataset.entrer))]);
   for (const [i, g] of gns.slice(0, gnsMax).entries()) {
     await entrer(s, g);
-    await visiterMenu(s, `GN ${i + 1}`);
+    const liens = await visiterMenu(s, `GN ${i + 1}`);
+    // la fiche d'un joueur n'est pas dans le menu
+    if (!liens.includes('joueurs')) continue;
+    await allerA(s, 'joueurs', `GN ${i + 1}`);
+    const fiche = await s.page.$$eval('#lignes a[href^="#joueur/"]', (l) => l[0]?.getAttribute('href').slice(1));
+    if (!fiche) continue;
+    await allerA(s, fiche, `GN ${i + 1}`);
+    s.ou = `${s.nom} > GN ${i + 1} > fiche d'un joueur`;
+    await visiterOnglets(s, fiche);
   }
 }
 
@@ -217,6 +240,8 @@ async function alerteSaisie(s) {
   await lien('accueil');
   await vuePrete(s);
   verifier('texte remis comme avant : aucune question', !s.dialogues.length, 'question posée pour rien');
+  await allerA(s, 'evenement/discord', 'adresse d\'un onglet');
+  verifier('adresse d\'un onglet : il s\'ouvre', await page.locator('#form-discord').isVisible() && !(await page.locator('#form-ev').isVisible()), 'autre onglet affiché');
   if (DEMO) { // écrit dans la base : seulement en démo
     await allerA(s, 'evenement', 'enregistrement');
     await page.fill('#e-infos', `${avant} essai`);
@@ -229,11 +254,14 @@ async function alerteSaisie(s) {
 
     await allerA(s, 'competences', 'deux formulaires');
     await page.fill('#c-desc', 'Description en cours');
+    await page.click('[data-onglet="archetypes"]');
     await page.fill('#form-nouvel-arch [name=nom]', 'Archétype essai');
     await page.click('#form-nouvel-arch [type=submit]');
     await page.waitForFunction(() => [...document.querySelectorAll('.archetype-carte input')].some((i) => i.value === 'Archétype essai'));
     await vuePrete(s);
     verifier('autre formulaire enregistré : le texte en cours est remis', await reste('#c-desc', 'Description en cours'), 'texte perdu');
+    verifier('onglet choisi gardé après un enregistrement', await page.locator('[data-onglet="archetypes"].actif').count() === 1, 'retour au premier onglet');
+    await page.click('[data-onglet="competences"]');
     s.dialogues = [];
     s.reponse = false;
     await page.locator('#vue [data-modif]').first().click();

@@ -4,11 +4,11 @@ import {
   esc, fmtDateCourte, toast, action, lireFormulaire, fmtDateHeure, nomComplet, boutonsFichierHtml, brancherBoutonsFichier, modulesActifs,
   redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
   champsRetour, badgeRole, carteMembreHtml, estOrgaRole,
-} from './ui.js?v=105';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=105';
+} from './ui.js?v=106';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=106';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=105';
+export const VERSION = '?v=106';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -227,7 +227,7 @@ async function dessinerBotDiscord(discord, ev) {
   if (!zone.isConnected) return; // page quittée pendant le chargement
   const options = (choisi) => `<option value="">— aucun</option>${salons.map((s) => `<option value="${esc(s.id)}"${s.id === choisi ? ' selected' : ''}>#${esc(s.nom)}${s.categorie ? ` (${esc(s.categorie)})` : ''}</option>`).join('')}`;
   zone.innerHTML = `
-    ${actif ? '' : '<p class="encart encart-attention">Le module « Bot Discord » est désactivé (onglet Apparence et modules) : le bot ne fait rien pour ce GN.</p>'}
+    ${actif ? '' : '<p class="encart encart-attention">Le module « Bot Discord » est désactivé (<a href="#evenement/modules">onglet Modules</a>) : le bot ne fait rien pour ce GN.</p>'}
     ${absent ? '<p class="encart encart-erreur">Le bot n\'a plus accès à ce serveur (il en a été retiré ?). Reconnectez-le.</p>' : ''}
     <p>Serveur connecté : <strong>${esc(discord.guild_nom || discord.guild_id)}</strong>${discord.relie_le ? ` <span class="aide">depuis le ${esc(fmtDateCourte(discord.relie_le))}</span>` : ''}</p>
     <form id="form-bot" class="formulaire grille">
@@ -292,7 +292,7 @@ async function vueEvenement() {
   vue.innerHTML = `
     <h1>Infos du GN</h1>
     <p class="aide">Ces informations s'affichent sur la page publique du GN et dans l'espace des joueurs.</p>
-    ${ongletsHtml('evenement', [['presentation', 'Présentation et dates'], ['inscriptions', 'Inscriptions et tarifs'], ['apparence', 'Apparence et modules']])}
+    ${ongletsHtml('evenement', [['presentation', 'Présentation et dates'], ['inscriptions', 'Inscriptions et tarifs'], ['apparence', 'Apparence'], ['modules', 'Modules'], ['discord', 'Discord']])}
     <form id="form-ev" class="formulaire grille carte" data-panneau="presentation inscriptions">
       <div class="panneau" data-panneau="presentation">
       <div class="champ"><label for="e-nom">Nom du GN</label><input id="e-nom" name="nom" value="${esc(ev.nom)}" required></div>
@@ -326,19 +326,20 @@ async function vueEvenement() {
       <div class="actions pleine"><a class="bouton bouton-secondaire" href="gn.html?g=${encodeURIComponent(etat.gnCourant.slug)}" target="_blank">Voir la page du GN</a><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
 
-    <form id="form-discord" class="formulaire grille carte" data-panneau="presentation">
+    <form id="form-discord" class="formulaire grille carte" data-panneau="discord">
       <h2 class="pleine">Discord du GN</h2>
       <div class="champ"><label for="d-url">Lien d'invitation</label><input id="d-url" name="url" type="url" value="${esc(discord?.url || '')}" placeholder="https://discord.gg/…"><small>Vide : pas de lien Discord. Choisissez une invitation sans date d'expiration.</small></div>
       <div class="champ"><label class="case"><input type="checkbox" name="public"${discord?.public ? ' checked' : ''}> Afficher aussi sur la page publique du GN</label>
         <small>Sinon, seuls les inscrits (joueurs, PNJ, orgas) voient le lien, dans leur espace et sur la page du GN.</small></div>
       <div class="actions pleine"><button class="bouton bouton-secondaire" type="submit">Enregistrer le lien Discord</button></div>
     </form>
-    <section class="carte" id="bot-discord" data-panneau="presentation">
+    <section class="carte" id="bot-discord" data-panneau="discord">
       <h2>Bot ForgeRôle sur le Discord du GN</h2>
       <div id="zone-bot-discord"><p class="aide">Chargement…</p></div>
     </section>
 
-    <form id="form-apparence" class="formulaire grille carte" data-panneau="apparence">
+    <form id="form-apparence" class="formulaire grille carte" data-panneau="apparence modules">
+      <div class="panneau" data-panneau="apparence">
       <div class="champ"><label for="a-accent">Couleur principale</label>
         <div class="en-ligne"><input id="a-accent" name="accent" type="color" value="${esc(ev.accent || accentDuTheme(ev.ambiance))}">
         <button type="button" class="lien" id="a-accent-defaut">Couleur par défaut</button></div>
@@ -350,19 +351,20 @@ async function vueEvenement() {
       <div class="champ"><label for="a-ban">Bannière</label>
         ${ev.banniere_url ? `<p class="apercu-image"><img src="${esc(ev.banniere_url)}" alt="Bannière actuelle" class="apercu-banniere"> <label><input type="checkbox" name="retirer_banniere"> Retirer</label></p>` : ''}
         <input id="a-ban" name="banniere" type="file" accept="image/*"><small>Image de fond en haut de la page du GN (format paysage).</small></div>
-      <fieldset class="champ pleine modules">
+      </div>
+      <fieldset class="champ pleine modules" data-panneau="modules">
         <legend>Modules activés</legend>
         ${MODULES.map(([m, nom, desc]) => `<label class="module"><input type="checkbox" name="mod-${m}"${modulesActifs(ev)[m] ? ' checked' : ''}> <span><strong>${esc(nom)}</strong><br><small>${esc(desc)}</small></span></label>`).join('')}
         <small>Un module désactivé disparaît des menus et des pages ; ses données sont gardées.</small>
       </fieldset>
-      <div class="actions pleine"><button class="bouton" type="submit">Enregistrer l'apparence</button></div>
+      <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
 
-    <section class="carte zone-danger">
-      <h2>Désactiver ce GN</h2>
+    <details class="carte zone-danger" data-panneau="presentation">
+      <summary><h2>Désactiver ce GN</h2></summary>
       <p>Le GN disparaît de ForgeRôle pour tout le monde (joueurs, PNJ et ORGA). <strong>Rien n'est effacé</strong> : seul l’admin ForgeRôle peut le réactiver ou le supprimer définitivement.</p>
       <button type="button" class="bouton bouton-danger" id="desactiver-gn">Désactiver ce GN</button>
-    </section>`;
+    </details>`;
   brancherOnglets();
   dessinerBotDiscord(discord, ev);
   const fd = document.getElementById('form-discord');
@@ -405,7 +407,7 @@ async function vueEvenement() {
       dessinerEntete();
       await vueEvenement();
       dessinerMenu('evenement');
-    }, 'Apparence enregistrée.');
+    }, 'Apparence et modules enregistrés.');
   };
   const form = document.getElementById('form-ev');
   form.inscription_mode.onchange = () => {
@@ -453,8 +455,9 @@ async function vueCompetences() {
   vue.innerHTML = `
     <h1>Compétences</h1>
     ${gere ? '' : '<p class="aide">Seuls les ORGA+ (et les ORGA à qui ils l\'ont confié) peuvent modifier les archétypes et les compétences.</p>'}
+    ${ongletsHtml('competences', [['competences', 'Compétences'], ['archetypes', 'Archétypes et points']])}
 
-    <section class="carte">
+    <section class="carte" data-panneau="archetypes">
       <h2>Points de départ</h2>
       <form id="form-points" class="formulaire en-ligne">
         <label for="pts">Chaque joueur dispose de</label>
@@ -464,7 +467,7 @@ async function vueCompetences() {
       </form>
     </section>
 
-    <section class="carte">
+    <section class="carte" data-panneau="archetypes">
       <h2>Archétypes</h2>
       <div class="archetypes">${archetypes.map((a) => `
         <form class="archetype-carte" data-arch="${esc(a.id)}">
@@ -482,7 +485,7 @@ async function vueCompetences() {
       </form>` : ''}
     </section>
 
-    ${gere ? `<section class="carte" id="edition-comp">
+    ${gere ? `<section class="carte" id="edition-comp" data-panneau="competences">
       <h2 id="titre-form-comp">Nouvelle compétence</h2>
       <form id="form-comp" class="formulaire grille">
         <input type="hidden" name="cid">
@@ -500,7 +503,7 @@ async function vueCompetences() {
 
     ${groupes.map(([aid, titre]) => {
     const liste = comps.filter((c) => (c.archetype_id || null) === aid);
-    return `<section>
+    return `<section data-panneau="competences">
       <h2>${esc(titre)} <span class="compteur">${liste.length}</span></h2>
       <div class="tableau-conteneur"><table class="tableau">
         <thead><tr><th>Compétence</th><th>Coût</th><th>Description et effet</th>${gere ? '<th></th>' : ''}</tr></thead>
@@ -514,6 +517,7 @@ async function vueCompetences() {
     </section>`;
   }).join('')}`;
 
+  brancherOnglets();
   const formPts = document.getElementById('form-points');
   if (reglePoints) {
     formPts.onsubmit = (e) => {

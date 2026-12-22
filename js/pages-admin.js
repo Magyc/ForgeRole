@@ -3,16 +3,16 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=105';
-import { demanderJetonAntiRobot } from './antirobot.js?v=105';
+} from './ui.js?v=106';
+import { demanderJetonAntiRobot } from './antirobot.js?v=106';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=105';
+export const VERSION = '?v=106';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
-let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri;
+let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri, ongletsHtml, brancherOnglets;
 export function brancher(partage) {
-  ({ api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri } = partage);
+  ({ api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri, ongletsHtml, brancherOnglets } = partage);
 }
 
 // ---------------------------------------------------------------------
@@ -23,6 +23,7 @@ const versAdresse = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\u
 
 // Jauge du stockage gratuit (Cloudflare R2) : au-delà du plafond, plus aucun envoi de fichier
 const enGo = (o) => (o < 1e9 ? `${(o / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: o < 1e7 ? 1 : 0 })} Mo` : `${(o / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go`);
+const stockagePlein = (e) => !!e && Math.max((Number(e.fichiers) + Number(e.sauvegardes)) / e.plafond, e.ops_a / e.ops_a_max, e.ops_b / e.ops_b_max) >= e.alerte;
 function blocStockage(e) {
   if (!e) return '';
   const utilise = Number(e.fichiers) + Number(e.sauvegardes);
@@ -32,7 +33,7 @@ function blocStockage(e) {
     ['Lectures ce mois-ci', e.ops_b / e.ops_b_max, `${Number(e.ops_b).toLocaleString('fr-FR')} sur ${Number(e.ops_b_max).toLocaleString('fr-FR')}`, ''],
   ];
   const max = Math.max(...lignes.map((l) => l[1]));
-  return `<section class="carte" id="stockage">
+  return `<section class="carte" id="stockage" data-panneau="stockage">
       <h2>Stockage des fichiers</h2>
       ${max >= 1 ? '<p class="encart encart-erreur">Limite atteinte : les envois de fichiers sont bloqués. Faites du tri (GN terminés, vieux documents) pour en libérer.</p>'
         : max >= e.alerte ? `<p class="encart encart-attention">Attention : plus de ${Math.round(e.alerte * 100)}\u00a0% de la limite gratuite est utilisée. Pensez à faire du tri.</p>` : ''}
@@ -66,8 +67,8 @@ async function vueTableau() {
   const tauxStockage = (Number(st.fichiers) + Number(st.sauvegardes)) / st.plafond;
   const aFaire = [
     s.demandes.nouvelles && `<a href="#demandes">${nb(s.demandes.nouvelles)} nouvelle(s) demande(s) de contact</a>`,
-    s.courriels.en_echec && `<a href="#site">${nb(s.courriels.en_echec)} e-mail(s) en échec</a>`,
-    tauxStockage >= st.alerte && `<a href="#site">stockage à ${Math.round(tauxStockage * 100)}\u00a0% de la limite gratuite</a>`,
+    s.courriels.en_echec && `<a href="#site/emails">${nb(s.courriels.en_echec)} e-mail(s) en échec</a>`,
+    tauxStockage >= st.alerte && `<a href="#site/stockage">stockage à ${Math.round(tauxStockage * 100)}\u00a0% de la limite gratuite</a>`,
     s.comptes.relances_inactivite && `<a href="#comptes">${nb(s.comptes.relances_inactivite)} compte(s) inactif(s) relancé(s)</a>`,
     s.partenaires?.a_valider && `<a href="#vitrines">${nb(s.partenaires.a_valider)} vitrine(s) à valider</a>`,
     abosARenouveler && `<a href="#abonnements">${nb(abosARenouveler)} abonnement(s) à renouveler dans le mois</a>`,
@@ -94,14 +95,14 @@ async function vueTableau() {
     <div class="stats-forge">
       ${tuile('Demandes à traiter', s.demandes.nouvelles + s.demandes.en_cours, `${nb(s.demandes.nouvelles)} nouvelle(s), ${nb(s.demandes.en_cours)} en cours`, '#demandes')}
       ${tuile('Questions aux orgas', s.demandes.questions_gn, 'ouvertes, tous GN confondus')}
-      ${tuile('E-mails envoyés', s.courriels.envoyes_30j, `ces 30 derniers jours ; ${nb(s.courriels.en_attente)} en attente`, '#site')}
+      ${tuile('E-mails envoyés', s.courriels.envoyes_30j, `ces 30 derniers jours ; ${nb(s.courriels.en_attente)} en attente`, '#site/emails')}
       ${tuile('Partenaires et assos', s.partenaires?.actifs, `dont ${nb(s.partenaires?.associations)} association(s), ${nb(s.partenaires?.encarts)} encart(s) en cours, ${nb(s.partenaires?.gerants)} gérant(s)`, '#partenaires')}
       ${tuile('Abonnés à la lettre', s.lettres_abonnes, 'lettre d\'infos de ForgeRôle', '#lettres')}
       ${r.abonnements_actifs ? tuile('Abonnements en cours', abosActifs, `${nb(abosARenouveler)} à renouveler dans le mois`, '#abonnements') : ''}
-      ${r.dons_actifs ? `<a href="#site" class="stat-tuile"><span class="stat-titre">Dons${r.dons_periode ? ` ${esc(r.dons_periode)}` : ''}</span>
+      ${r.dons_actifs ? `<a href="#site/dons" class="stat-tuile"><span class="stat-titre">Dons${r.dons_periode ? ` ${esc(r.dons_periode)}` : ''}</span>
         <strong class="stat-valeur">${euros(r.dons_recus)}</strong>
         <span class="stat-detail">${objectifDonsPct(r)}</span></a>` : ''}
-      <a href="#site" class="stat-tuile"><span class="stat-titre">Stockage des fichiers</span>
+      <a href="#site/stockage" class="stat-tuile"><span class="stat-titre">Stockage des fichiers</span>
         <strong class="stat-valeur">${Math.round(tauxStockage * 100)}\u00a0%</strong>
         <span class="stat-detail">de la limite gratuite ; détail dans Réglages du site</span></a>
     </div>
@@ -120,7 +121,7 @@ async function vueTableau() {
 // Bêta (version de test seulement) : code d'invitation, date de fin, effacement
 function carteBetaHtml(b) {
   if (!b) return '';
-  return `<section class="carte" id="carte-beta">
+  return `<section class="carte" id="carte-beta" data-panneau="beta">
       <h2>Bêta-test</h2>
       <p>${b.testeurs} compte(s) de testeur sur ${b.max}, ${b.gns} GN créé(s) par les testeurs.</p>
       <form id="form-beta" class="formulaire grille">
@@ -148,7 +149,7 @@ function brancherBeta() {
   };
 }
 
-// Réglages du site (super admin) : stockage, dons, e-mails, association, entretien
+// Réglages du site (super admin), en onglets : association, e-mails, Discord, dons, abonnements, stockage et RGPD, bêta
 async function vueSite() {
   const [reglages, courriels, stockage] = await Promise.all([api.getReglages(), api.listCourriels().catch(() => []), api.etatStockage().catch(() => null)]);
   const beta = reglages.beta ? await api.etatBeta().catch(() => null) : null;
@@ -156,19 +157,20 @@ async function vueSite() {
   vue.innerHTML = `
     <h1>Réglages du site</h1>
     <p class="aide">Ce qui concerne ForgeRôle dans son ensemble. La création et la gestion des jeux sont dans <a href="#gns">GN</a>.</p>
-    ${carteBetaHtml(beta)}
-    ${blocStockage(stockage)}
+    ${ongletsHtml('site', [
+    ['association', 'Association'],
+    ['emails', 'E-mails', courriels.some((c) => !c.envoye_le && c.erreur) && 'Des e-mails ne sont pas partis'],
+    ['discord', 'Discord'],
+    ['dons', 'Dons'],
+    ['abonnements', 'Abonnements'],
+    ['stockage', 'Stockage et RGPD', stockagePlein(stockage) && 'Le stockage est presque plein'],
+    ...(beta ? [['beta', 'Bêta-test']] : []),
+  ])}
 
-    <section class="carte">
-      <h2>Réglages de ForgeRôle</h2>
-      <form id="form-reglages" class="formulaire grille">
-        ${champReglage('discord_url', 'Discord de ForgeRôle ou de l\'association', 'type="url" placeholder="https://discord.gg/…"', 'Vide : pas de bloc « Rejoindre la communauté » sur l\'accueil.')}
-        <h3 class="pleine">E-mails automatiques</h3>
-        ${champReglage('site_url', 'Adresse du site', 'type="url" placeholder="https://forgerole.fr"', 'Sert aux liens « Répondre sur ForgeRôle » des e-mails.')}
-        ${champReglage('email_expediteur', 'Adresse d\'envoi', 'type="email" placeholder="ne-pas-repondre@forgerole.fr"', 'Doit être validée dans Brevo. Vide : aucun e-mail ne part.')}
-        ${champReglage('nom_expediteur', 'Nom affiché', 'placeholder="ForgeRôle"')}
-        <div class="champ"><label for="r-quota">E-mails par 24 heures, au maximum</label><input id="r-quota" name="courriels_par_jour" type="number" min="1" value="${esc(reglages.courriels_par_jour ?? 280)}" required><small class="aide">Offre gratuite de Brevo : 300 par jour. Au-delà, les e-mails attendent et partent le lendemain ; les lettres d'infos passent après les autres.</small></div>
-        <h3 class="pleine">Association éditrice <small class="aide">(mentions légales, confidentialité, CGU)</small></h3>
+    <section class="carte" data-panneau="association">
+      <h2>Association éditrice</h2>
+      <p class="aide">Ces informations paraissent dans les <a href="mentions-legales.html" target="_blank">mentions légales</a>, la page Confidentialité et les CGU.</p>
+      <form class="formulaire grille" data-reglages>
         ${champReglage('asso_nom', 'Nom de l\'association', 'placeholder="Association ForgeRôle"')}
         ${champReglage('asso_rna', 'N° RNA ou SIREN', 'placeholder="W123456789"')}
         ${champReglage('asso_adresse', 'Adresse du siège', '', '')}
@@ -177,7 +179,37 @@ async function vueSite() {
         ${champReglage('directeur_publication', 'Directeur ou directrice de la publication', 'placeholder="Nom du ou de la président(e)"')}
         <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
       </form>
-      <h3>Serveur Discord de ForgeRôle</h3>
+    </section>
+
+    <section class="carte" data-panneau="emails">
+      <h2>E-mails automatiques</h2>
+      <form class="formulaire grille" data-reglages>
+        ${champReglage('site_url', 'Adresse du site', 'type="url" placeholder="https://forgerole.fr"', 'Sert aux liens « Répondre sur ForgeRôle » des e-mails.')}
+        ${champReglage('email_expediteur', 'Adresse d\'envoi', 'type="email" placeholder="ne-pas-repondre@forgerole.fr"', 'Doit être validée dans Brevo. Vide : aucun e-mail ne part.')}
+        ${champReglage('nom_expediteur', 'Nom affiché', 'placeholder="ForgeRôle"')}
+        <div class="champ"><label for="r-quota">E-mails par 24 heures, au maximum</label><input id="r-quota" name="courriels_par_jour" type="number" min="1" value="${esc(reglages.courriels_par_jour ?? 280)}" required><small class="aide">Offre gratuite de Brevo : 300 par jour. Au-delà, les e-mails attendent et partent le lendemain ; les lettres d'infos passent après les autres.</small></div>
+        <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
+      </form>
+    </section>
+    <section class="carte" data-panneau="emails">
+      <h2>Derniers e-mails <span class="compteur">${courriels.length}</span></h2>
+      ${api.mode === 'demo' ? '<p class="aide">En démo, aucun e-mail ne part : ils restent ici, pour voir ce qui serait envoyé.</p>' : ''}
+      <div class="tableau-conteneur"><table class="tableau">
+        <thead><tr><th>Date</th><th>À</th><th>Sujet</th><th>État</th></tr></thead>
+        <tbody>${courriels.map((c) => `<tr><td>${esc(dateHeure(c.created_at))}</td><td>${esc(c.destinataire)}</td><td>${esc(c.sujet)}</td>
+          <td>${c.envoye_le ? '<span class="badge badge-valide">Envoyé</span>' : c.erreur ? `<span class="badge badge-vide" title="${esc(c.erreur)}">Échec (${c.essais} essai(s))</span>` : '<span class="badge badge-attente">En attente</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="vide">Aucun e-mail pour l\'instant.</td></tr>'}</tbody>
+      </table></div>
+    </section>
+
+    <section class="carte" data-panneau="discord">
+      <h2>Lien d'invitation</h2>
+      <form class="formulaire grille" data-reglages>
+        ${champReglage('discord_url', 'Discord de ForgeRôle ou de l\'association', 'type="url" placeholder="https://discord.gg/…"', 'Vide : pas de bloc « Rejoindre la communauté » sur l\'accueil.')}
+        <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
+      </form>
+    </section>
+    <section class="carte" data-panneau="discord">
+      <h2>Serveur Discord de ForgeRôle</h2>
       ${(() => {
         const b = reglages.discord_bot || {};
         return b.guild
@@ -187,16 +219,14 @@ async function vueSite() {
           : `<p class="aide">Invitez le bot ForgeRôle sur le serveur Discord de ForgeRôle : il crée les catégories, salons, forums et rôles, puis donne les rôles selon le site. Activez d'abord la « communauté » dans les paramètres du serveur (pour les forums et le salon d'annonces).</p>
              <p><button type="button" class="bouton bouton-secondaire" id="discord-forge-connecter">Connecter le serveur ForgeRôle</button></p>`;
       })()}
-      <details class="journal-courriels">
-        <summary><strong>Derniers e-mails automatiques</strong> <span class="aide">(${courriels.length})</span></summary>
-        ${api.mode === 'demo' ? '<p class="aide">En démo, aucun e-mail ne part : ils restent ici, pour voir ce qui serait envoyé.</p>' : ''}
-        <div class="tableau-conteneur"><table class="tableau">
-          <thead><tr><th>Date</th><th>À</th><th>Sujet</th><th>État</th></tr></thead>
-          <tbody>${courriels.map((c) => `<tr><td>${esc(dateHeure(c.created_at))}</td><td>${esc(c.destinataire)}</td><td>${esc(c.sujet)}</td>
-            <td>${c.envoye_le ? '<span class="badge badge-valide">Envoyé</span>' : c.erreur ? `<span class="badge badge-vide" title="${esc(c.erreur)}">Échec (${c.essais} essai(s))</span>` : '<span class="badge badge-attente">En attente</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="vide">Aucun e-mail pour l\'instant.</td></tr>'}</tbody>
-        </table></div>
-      </details>
-      <h3>Entretien RGPD</h3>
+    </section>
+
+    ${carteDonsHtml(reglages)}
+    ${carteAbonnementsHtml(reglages)}
+
+    ${blocStockage(stockage)}
+    <section class="carte" data-panneau="stockage">
+      <h2>Entretien RGPD</h2>
       <ul class="aide">
         <li>Santé, régime et contact d'urgence : effacés 3 mois après le dernier GN de la personne, sauf si elle est inscrite à un GN en cours ou à venir, ou les a mis à jour il y a moins de 3 mois.</li>
         <li>Comptes sans connexion depuis 2 ans : e-mail de rappel un mois avant, dernier rappel 7 jours avant, puis suppression. Jamais pour un admin ForgeRôle ni pour un compte inscrit à un GN en cours ou à venir ; une connexion annule tout.</li>
@@ -204,8 +234,8 @@ async function vueSite() {
       <p class="aide">En mode réel, cet entretien tourne seul chaque nuit et envoie aussi les rappels de tâches (3 jours avant l'échéance). Le suivi des comptes relancés est dans <a href="#comptes">Comptes</a>.</p>
       <button type="button" class="bouton bouton-secondaire" id="rgpd">Lancer l'entretien maintenant</button>
     </section>
-    ${carteDonsHtml(reglages)}
-    ${carteAbonnementsHtml(reglages)}`;
+    ${carteBetaHtml(beta)}`;
+  brancherOnglets();
   brancherCartesSoutien(reglages);
   if (beta) brancherBeta();
 
@@ -223,11 +253,13 @@ async function vueSite() {
     if (!confirm('Déconnecter le serveur ForgeRôle ? Le bot n\'y donnera plus de rôles ni d\'alertes (rien n\'est effacé sur Discord).')) return;
     action(b, async () => { await api.discordDeconnecterForge(); await vueSite(); }, 'Serveur déconnecté.');
   });
-  const fr = document.getElementById('form-reglages');
-  fr.onsubmit = (e) => {
-    e.preventDefault();
-    action(e.submitter, () => api.saveReglages(lireFormulaire(fr)), 'Réglages enregistrés.');
-  };
+  // chaque onglet n'enregistre que ses propres champs
+  vue.querySelectorAll('[data-reglages]').forEach((f) => {
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      action(e.submitter, () => api.saveReglages(lireFormulaire(f)), 'Réglages enregistrés.');
+    };
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -242,7 +274,7 @@ function carteDonsHtml(r) {
   const couts = Array.isArray(r.dons_couts) ? r.dons_couts : [];
   const donateurs = Array.isArray(r.dons_donateurs) ? r.dons_donateurs : [];
   return `
-    <section class="carte" id="carte-dons">
+    <section class="carte" id="carte-dons" data-panneau="dons">
       <h2>Dons et soutien</h2>
       <form id="form-dons" class="formulaire grille">
         <label class="case pleine interrupteur"><input type="checkbox" name="dons_actifs"${r.dons_actifs ? ' checked' : ''}> <strong>Activer les dons</strong></label>
@@ -269,7 +301,7 @@ function carteDonsHtml(r) {
 function carteAbonnementsHtml(r) {
   const tarifs = (Array.isArray(r.tarifs) ? r.tarifs : []).map((t) => ({ ...t, encart: t.encart ? 'oui' : '' }));
   return `
-    <section class="carte" id="carte-abonnements">
+    <section class="carte" id="carte-abonnements" data-panneau="abonnements">
       <h2>Abonnements partenaires et associations</h2>
       <form id="form-abonnements" class="formulaire grille">
         <label class="case pleine interrupteur"><input type="checkbox" name="abonnements_actifs"${r.abonnements_actifs ? ' checked' : ''}> <strong>Activer les abonnements</strong></label>
@@ -373,7 +405,7 @@ async function vueAbonnements(ouvert) {
   const optionsVitrines = vitrines.map((v) => `<option value="${esc(v.id)}"${choisi?.vitrine_id === v.id ? ' selected' : ''}>${esc(v.nom)} (${esc(GENRES_VITRINE[v.genre] || 'Partenaire')})</option>`).join('');
   vue.innerHTML = `
     <h1>Abonnements</h1>
-    ${r.abonnements_actifs ? '' : '<p class="encart encart-attention">Les abonnements sont éteints (Réglages du site) : rien n\'en paraît sur le site, et aucun rappel ne part.</p>'}
+    ${r.abonnements_actifs ? '' : '<p class="encart encart-attention">Les abonnements sont éteints (<a href="#site/abonnements">Réglages du site</a>) : rien n\'en paraît sur le site, et aucun rappel ne part.</p>'}
     <p class="aide">Quand un partenaire ou une association a payé sur HelloAsso, enregistrez ici son abonnement. Ses gérants voient l'état et la date de fin dans « Ma vitrine », et reçoivent un rappel par e-mail 30 jours avant la fin. Un abonnement « avec encart » met le partenaire en avant sur les pages publiques jusqu'à la fin : ensuite l'encart s'arrête tout seul, la vitrine reste.</p>
     ${aRenouveler.length ? `<div class="encart encart-attention"><strong>À renouveler dans le mois :</strong> ${aRenouveler.map((a) => esc(a.partenaires?.nom || '?')).join(', ')}</div>` : ''}
     <p><a class="bouton" href="#abonnements/nouveau">Enregistrer un abonnement</a></p>
@@ -456,7 +488,7 @@ async function vueLettres() {
       <ul class="aide">
         <li><strong>Abonnés</strong> : les personnes qui ont coché « lettre d'infos de ForgeRôle » à la création de leur compte ou dans leur profil. C'est la seule cible possible pour parler des nouveaux GN ou des nouveautés (règle de la CNIL : il faut leur accord).</li>
         <li><strong>Tous les comptes</strong> : réservé aux informations importantes sur le service (changement des CGU, sécurité, fermeture…), pas à la promotion.</li>
-        <li>Au plus ${esc(quota)} e-mails partent par 24 heures (réglable dans <a href="#site">Réglages du site</a>) : au-delà, la suite part les jours suivants, après les e-mails du service. 5 lettres par jour au maximum.</li>
+        <li>Au plus ${esc(quota)} e-mails partent par 24 heures (réglable dans <a href="#site/emails">Réglages du site</a>) : au-delà, la suite part les jours suivants, après les e-mails du service. 5 lettres par jour au maximum.</li>
       </ul>
     </section>
     <h2>Lettres envoyées</h2>
@@ -509,7 +541,8 @@ async function vueGns(ouvert) {
   vue.innerHTML = `
     <h1>GN <span class="compteur">${tous.length}</span></h1>
     <p class="aide">Un GN <strong>désactivé</strong> par son ORGA+ n'est plus visible que de vous : réactivez-le ou supprimez-le. Un GN en <strong>brouillon</strong> n'est visible que de son équipe. <strong>Publié</strong>, il apparaît sur l'accueil de ForgeRôle et accepte les inscriptions. <strong>Terminé</strong> (clos par son ORGA+), il passe dans les GN passés et devient en lecture seule, sauf pour ses ORGA+.</p>
-    <div class="tableau-conteneur">
+    ${ongletsHtml('gns', [['liste', 'Tous les GN'], ['creation', 'Créer un GN']])}
+    <div class="tableau-conteneur" data-panneau="liste">
       <table class="tableau">
         <thead><tr><th>GN</th><th>Adresse</th><th>Dates</th><th>Statut</th><th>Association</th><th>Joueurs</th><th>Équipe orga</th><th>Actions</th></tr></thead>
         <tbody>${tous.map((g) => {
@@ -536,9 +569,9 @@ async function vueGns(ouvert) {
       </table>
     </div>
 
-    <div id="zone-equipe"></div>
+    <div id="zone-equipe" data-panneau="liste"></div>
 
-    <section class="carte" id="carte-creation">
+    <section class="carte" id="carte-creation" data-panneau="creation">
       <h2 id="titre-creation">Créer un GN</h2>
       <form id="form-gn" class="formulaire grille">
         <div class="champ"><label for="g-nom">Nom du GN</label><input id="g-nom" name="nom" required></div>
@@ -563,6 +596,7 @@ async function vueGns(ouvert) {
       </form>
     </section>`;
 
+  const ouvrirOnglet = brancherOnglets();
   const form = document.getElementById('form-gn');
   let slugTouche = false;
   const apercu = () => { document.getElementById('g-apercu').textContent = form.slug.value || '…'; };
@@ -587,8 +621,8 @@ async function vueGns(ouvert) {
       ${compte ? 'Son compte est choisi comme ORGA+ responsable.' : 'Cette personne n\'a pas encore de compte : vous la nommerez ORGA+ quand elle en aura créé un.'}
       <button type="button" class="lien" id="annuler-demande">Annuler</button>`;
     form.before(note);
-    document.getElementById('annuler-demande').onclick = () => { sessionStorage.removeItem('forge-gn-demande'); vueGns(); };
-    setTimeout(() => document.getElementById('carte-creation').scrollIntoView({ behavior: 'smooth' }), 50);
+    document.getElementById('annuler-demande').onclick = () => { sessionStorage.removeItem('forge-gn-demande'); ouvrirOnglet('liste'); vueGns(); };
+    ouvrirOnglet('creation');
   }
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -605,6 +639,7 @@ async function vueGns(ouvert) {
         sessionStorage.removeItem('forge-gn-demande');
         depuisDemande = null;
       }
+      ouvrirOnglet('liste');
       await vueGns(g.id);
     }, 'GN créé.');
   };
@@ -645,7 +680,7 @@ async function vueGns(ouvert) {
         slugTouche = true;
         apercu();
         document.getElementById('titre-creation').textContent = `Créer la suite de ${g.nom}`;
-        document.getElementById('carte-creation').scrollIntoView({ behavior: 'smooth' });
+        ouvrirOnglet('creation');
         form.nom.focus();
       };
     }
@@ -660,7 +695,7 @@ async function vueGns(ouvert) {
       slugTouche = true;
       apercu();
       document.getElementById('titre-creation').textContent = `Dupliquer ${g.nom}`;
-      document.getElementById('carte-creation').scrollIntoView({ behavior: 'smooth' });
+      ouvrirOnglet('creation');
       form.nom.focus();
     };
     tr.querySelector('[data-supprimer]').onclick = async (e) => {
@@ -757,7 +792,8 @@ async function vueAdmin(recherche) {
   vue.innerHTML = `
     <h1>Comptes</h1>
     <p class="aide">Tous les comptes de ForgeRôle. Les rôles ORGA et ORGA+ se donnent GN par GN, dans <a href="#gns">GN</a> (bouton « Équipe orga »).</p>
-    <div class="tuiles">
+    ${ongletsHtml('comptes', [['liste', 'Tous les comptes'], ['droits', 'Qui peut faire quoi ?']])}
+    <div class="tuiles" data-panneau="liste">
       <div class="tuile"><span class="tuile-valeur">${comptes.length}</span><span class="tuile-libelle">comptes</span></div>
       <div class="tuile"><span class="tuile-valeur">${orgas}</span><span class="tuile-libelle">organisateurs (ORGA ou ORGA+ d'au moins un GN)</span></div>
       <div class="tuile"><span class="tuile-valeur">${comptes.filter((c) => c.super_admin).length}</span><span class="tuile-libelle">admin(s) ForgeRôle</span></div>
@@ -767,21 +803,21 @@ async function vueAdmin(recherche) {
       <div class="tuile"><span class="tuile-valeur">${relances.length}</span><span class="tuile-libelle">relancés pour inactivité (2 ans sans connexion)</span></div>
     </div>
 
-    <div class="barre-outils">
+    <div class="barre-outils" data-panneau="liste">
       <input type="search" id="recherche" placeholder="Rechercher un nom ou un email…" aria-label="Rechercher" value="${esc(recherche || '')}">
       <select id="filtre-role" aria-label="Filtrer"><option value="">Tous les comptes</option>
         <optgroup label="Par GN">${tous.map((g) => `<option value="gn:${esc(g.id)}">${esc(g.nom)}</option>`).join('')}</optgroup>
         <option value="orga">Organisateurs</option><option value="aucun">Inscrits à aucun GN</option><option value="super">Admin ForgeRôle</option></select>
       <button type="button" class="bouton bouton-secondaire" id="export-comptes">Exporter les comptes</button>
     </div>
-    <div class="tableau-conteneur">
+    <div class="tableau-conteneur" data-panneau="liste">
       <table class="tableau">
         <thead><tr><th data-tri="nom">Nom</th><th data-tri="email">Email</th><th data-tri="gns">GN et rôles</th><th data-tri="super">Admin ForgeRôle</th><th data-tri="inscrit">Inscrit le</th><th data-tri="connexion">Dernière connexion</th><th>Actions</th></tr></thead>
         <tbody id="lignes"></tbody>
       </table>
     </div>
 
-    <section class="carte">
+    <section class="carte" data-panneau="droits">
       <h2>Qui peut faire quoi ?</h2>
       <div class="tableau-conteneur">
         <table class="tableau tableau-droits">
@@ -793,6 +829,7 @@ async function vueAdmin(recherche) {
     </section>`;
 
   const tbody = document.getElementById('lignes');
+  brancherOnglets();
   const champRecherche = document.getElementById('recherche');
   const filtre = document.getElementById('filtre-role');
   const etatTri = { cle: 'nom', sens: 'asc' };

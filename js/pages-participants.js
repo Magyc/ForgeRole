@@ -5,24 +5,24 @@ import {
   recrutePnj, DROITS_IMAGE, gnTermine, badgeStatut, badgeRole, avatarHtml, estOrgaRole, telechargerCsv, champsFiche, SEXES, libelleDroitImage,
   lireFormulaire, champsProfilHtml, boutonsFichierHtml, brancherBoutonsFichier, champsPersoHtml, donneesPerso, champsFichePnj, champsHtml,
   lireChamps, joursAvant, enCsv,
-} from './ui.js?v=105';
-import { documentsManquants } from './envois.js?v=105';
-import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=105';
-import { creerZip } from './zip.js?v=105';
+} from './ui.js?v=106';
+import { documentsManquants } from './envois.js?v=106';
+import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=106';
+import { creerZip } from './zip.js?v=106';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=105';
+export const VERSION = '?v=106';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
   api, vue, etat, estMjPlus, mod, moi, outils, chargerReglesCompetences, aDroit, accesVue, tachesDuGn, tacheFaite, etatValidations, brancherTri,
   groupesDuGn, estSuperAdmin, dessinerMenu, brancherSuppressions, rendreCompetences, verrouillee, nomsReferents, competencesCochees,
-  marquerLectureSeule, dessinerEntete, voirComme;
+  marquerLectureSeule, dessinerEntete, voirComme, ongletsHtml, brancherOnglets;
 export function brancher(partage) {
   ({
     api, vue, etat, estMjPlus, mod, moi, outils, chargerReglesCompetences, aDroit, accesVue, tachesDuGn, tacheFaite, etatValidations, brancherTri,
     groupesDuGn, estSuperAdmin, dessinerMenu, brancherSuppressions, rendreCompetences, verrouillee, nomsReferents, competencesCochees,
-    marquerLectureSeule, dessinerEntete, voirComme,
+    marquerLectureSeule, dessinerEntete, voirComme, ongletsHtml, brancherOnglets,
   } = partage);
 }
 
@@ -41,9 +41,9 @@ async function carteGnPretHtml(ev, suivi) {
     ['Dates du jeu', !!ev.date_debut, '#evenement'],
     ['Lieu', !!ev.lieu, '#evenement'],
     ['Présentation du jeu', !!(ev.presentation || '').trim(), '#evenement'],
-    ['Nombre de places', ev.places_max != null, '#evenement'],
-    ['Prix ou lien de billetterie', !!(ev.prix_joueur || ev.billetterie_url), '#evenement'],
-    ['Bannière ou logo', !!(ev.banniere_url || ev.logo_url), '#evenement'],
+    ['Nombre de places', ev.places_max != null, '#evenement/inscriptions'],
+    ['Prix ou lien de billetterie', !!(ev.prix_joueur || ev.billetterie_url), '#evenement/inscriptions'],
+    ['Bannière ou logo', !!(ev.banniere_url || ev.logo_url), '#evenement/apparence'],
     ['Modèle de fiche de perso adapté', Array.isArray(ev.champs_fiche), '#fiches'],
     mod('competences') && ['Compétences créées', competences.length > 0, '#competences'],
     mod('equipe') && ['Équipe orga présentée', equipe.length > 0, '#equipe'],
@@ -328,22 +328,26 @@ async function vueTableauDeBord() {
   vue.innerHTML = `
     <h1>Tableau de bord</h1>
     <p class="aide">${esc(ev.nom || 'Le GN')} · ${esc(datesEvenement(ev))} · ${esc(compteARebours(ev))}${aDroit('tous_joueurs') ? '' : ' · statistiques de vos joueurs'}</p>
+    ${ongletsHtml('accueil', [['a-faire', `À faire${restants.length ? ` (${restants.length})` : ''}`], ['avancement', 'Avancement'], ['statistiques', 'Statistiques']])}
+    <div data-panneau="a-faire">
     ${await carteGnPretHtml(ev, suivi)}
     ${jauges}
-    <div class="tuiles">
+    ${aFaireHtml}
+    </div>
+    <div data-panneau="statistiques" class="tuiles">
       <a class="tuile tuile-lien" href="#joueurs"><span class="tuile-valeur">${n}</span><span class="tuile-libelle">${aDroit('tous_joueurs') ? 'joueurs inscrits' : 'joueurs suivis'} →</span></a>
       ${avecPnj && pnjs.length ? `<a class="tuile tuile-lien" href="#pnjs"><span class="tuile-valeur">${pnjs.length}</span><span class="tuile-libelle">PNJ inscrits →</span></a>` : ''}
       ${perso ? `<div class="tuile"><span class="tuile-valeur">${pct(complets)} %</span><span class="tuile-libelle">profils complets (${complets}/${n})</span></div>` : ''}
       ${perso ? `<a class="tuile tuile-lien" href="#joueurs/mineurs" title="Voir la liste"><span class="tuile-valeur">${mineurs}</span><span class="tuile-libelle">mineurs le jour J →</span></a>` : ''}
     </div>
-    ${aFaireHtml}
+    <div data-panneau="avancement">
     <h2>Avancement des joueurs</h2>
     <div class="jauges">${etapes.join('')}</div>
     <p class="aide">Cliquez sur une étape pour voir les joueurs qui n'y sont pas encore. Le détail complet est sur la page <a href="#joueurs">Joueurs</a>.</p>
     ${consentementHtml}
     ${modulesTableauHtml(presents, joueurs, suivi, retours)}
-    <h2>Statistiques</h2>
-    <div class="grille-2">
+    </div>
+    <div class="grille-2" data-panneau="statistiques">
       <section class="carte">
         <h2>Personnages</h2>
         ${barres([['Pas encore de perso', sansPerso], [STATUTS_PERSO.brouillon, parStatut.brouillon], [STATUTS_PERSO.soumis, parStatut.soumis], [STATUTS_PERSO.valide, parStatut.valide]])}
@@ -362,7 +366,8 @@ async function vueTableauDeBord() {
         ${ageMoyen != null ? `<p>Âge moyen le jour J : <strong>${ageMoyen} ans</strong> (sur ${ages.length} joueurs renseignés)</p>` : '<p class="vide">Pas encore de dates de naissance.</p>'}
       </section>` : ''}
     </div>
-    ${perso ? '' : '<p class="aide">Les statistiques sur les infos personnelles (profils, âges, régimes) sont réservées aux ORGA+ et aux ORGA chargés des inscriptions.</p>'}`;
+    ${perso ? '' : '<p class="aide" data-panneau="statistiques">Les statistiques sur les infos personnelles (profils, âges, régimes) sont réservées aux ORGA+ et aux ORGA chargés des inscriptions.</p>'}`;
+  brancherOnglets();
   const pret = vue.querySelector('[data-gn-pret]');
   if (pret) pret.ontoggle = () => localStorage.setItem(pret.dataset.gnPret, pret.open ? '0' : '1');
   vue.querySelectorAll('[data-relance]').forEach((b) => {
@@ -474,9 +479,11 @@ async function vueJoueurs(filtreInitial) {
     <h1>${vueComplete ? 'Joueurs' : 'Mes joueurs'} <span class="compteur">${joueurs.length}</span>${pnjs.length && mod('pnj') ? ` <a class="aide" href="#pnjs">+ ${pnjs.length} PNJ</a>` : ''}</h1>
     ${vueComplete ? '' : '<p class="aide">Vous voyez les joueurs dont vous êtes ORGA référent. Les ORGA+ attribuent les joueurs aux ORGA.</p>'}
     ${plus ? '' : '<p class="aide">Les coordonnées et infos personnelles sont réservées aux ORGA+ et aux ORGA chargés des inscriptions.</p>'}
-    <h2 class="titre-jauges">Avancement ${moyenneTaches != null ? `<small class="aide">· tâches accomplies en moyenne : ${moyenneTaches} %</small>` : ''}</h2>
-    ${jaugesHtml}
-    <p class="aide">Cliquez sur une jauge pour afficher les joueurs qui n'y sont pas encore.</p>
+    <details class="carte avancement" id="avancement"${localStorage.getItem('forge.avancement') === '1' ? ' open' : ''}>
+      <summary><h2 class="titre-jauges">Avancement ${moyenneTaches != null ? `<small class="aide">· tâches accomplies en moyenne : ${moyenneTaches} %</small>` : ''}</h2></summary>
+      ${jaugesHtml}
+      <p class="aide">Cliquez sur une jauge pour afficher les joueurs qui n'y sont pas encore.</p>
+    </details>
     <div class="barre-outils">
       <input type="search" id="recherche" placeholder="Rechercher un nom, un perso, un ORGA…" aria-label="Rechercher">
       <select id="filtre" aria-label="Filtrer">
@@ -565,6 +572,8 @@ async function vueJoueurs(filtreInitial) {
   dessiner();
   document.getElementById('recherche').oninput = dessiner;
   filtre.onchange = dessiner;
+  const avancement = document.getElementById('avancement');
+  avancement.ontoggle = () => localStorage.setItem('forge.avancement', avancement.open ? '1' : '0');
   vue.querySelectorAll('[data-jauge]').forEach((b) => {
     b.onclick = () => {
       const val = `manque-${b.dataset.jauge}`;
@@ -657,16 +666,28 @@ async function vueFicheJoueur(id) {
   const saCharte = charte ? etatCharteDe(acceptations.find((a) => a.user_id === id), charte) : null;
   if (etat.ficheDePnj !== estPnj) { etat.ficheDePnj = estPnj; dessinerMenu('joueur'); }
   const materielHtml = await outils.materielCarteHtml(p, perso).catch(() => '');
+  const inscrit = ['joueur', 'pnj'].includes(p.role);
+  // une fiche ou un BG qui attend MA validation : point rouge sur son onglet
+  const attendMoi = (x) => (jeSuisReferent && !x.valide_referent_le) || (plus && !x.valide_mjplus_le);
+  const onglets = [
+    inscrit && ['suivi', 'Suivi'],
+    voirInfos && ['infos', 'Inscription et infos', inscrit && !p.inscription_valide_le && profilComplet(p) && 'Inscription à valider'],
+    estPnj && ['pnj', 'Fiche PNJ'],
+    p.role === 'joueur' && ['perso', 'Personnage', perso && perso.statut !== 'brouillon' && attendMoi(perso) && 'Fiche à valider'],
+    p.role === 'joueur' && ['secret', 'Fiche secrète'],
+    p.role === 'joueur' && mod('bg') && ['bg', 'BG', bgs.some(attendMoi) && 'BG à valider'],
+  ].filter(Boolean);
 
   vue.innerHTML = `
     <p>${estPnj ? '<a href="#pnjs">← Tous les PNJ</a>' : `<a href="#joueurs">← ${aDroit('tous_joueurs') ? 'Tous les joueurs' : 'Mes joueurs'}</a>`}</p>
     <h1 class="titre-avatar">${avatarHtml(photo, nomComplet(p), 'moyen')} ${esc(nomComplet(p))}${pseudoHtml(p)} ${badgeRole(p.role)}</h1>
     <p class="aide">${voirInfos ? esc(p.email) + ' · ' : ''}inscrit le ${esc(fmtDateCourte(p.created_at))}</p>
 
-    ${plus && (p.role === 'joueur' || p.role === 'pnj') ? '<p><button type="button" class="bouton bouton-secondaire bouton-petit" id="voir-comme">👁 Voir l\'espace comme cette personne</button></p>' : ''}
+    ${plus && inscrit ? '<p><button type="button" class="bouton bouton-secondaire bouton-petit" id="voir-comme">👁 Voir l\'espace comme cette personne</button></p>' : ''}
 
-    ${p.role === 'joueur' || p.role === 'pnj' ? `
-    <section class="carte">
+    ${ongletsHtml('joueur', onglets)}
+    ${inscrit ? `
+    <section class="carte" data-panneau="suivi">
       <h2>ORGA référents</h2>
       ${plus ? `<form id="form-referents" class="formulaire">
         <div class="cases">${orgas.map((o) => `<label class="case"><input type="checkbox" name="ref" value="${esc(o.id)}"${refIds.includes(o.id) ? ' checked' : ''}> ${esc(nomComplet(o))} ${badgeRole(o.role)}</label>`).join('')}</div>
@@ -674,7 +695,7 @@ async function vueFicheJoueur(id) {
       </form>` : `<p>${nomsReferents(refs)}</p>`}
     </section>` : ''}
 
-    ${['joueur', 'pnj'].includes(p.role) ? `<section class="carte">
+    ${inscrit ? `<section class="carte" data-panneau="suivi">
       <h2>Suivi</h2>
       <ul class="liste-simple">
         ${groupes.length ? `<li><a href="#groupes">Groupes et factions</a> : ${sesGroupes.length ? sesGroupes.map(pastilleGroupeHtml).join(' ') : '<span class="vide">aucun</span>'}</li>` : ''}
@@ -687,9 +708,9 @@ async function vueFicheJoueur(id) {
         ${'trombi' in suivi ? `<li>Trombinoscope : ${suivi.trombi ? 'apparaît (accord donné)' : 'n\'apparaît pas'}</li>` : ''}
       </ul>
     </section>` : ''}
-    ${materielHtml}
+    ${materielHtml ? `<div data-panneau="suivi">${materielHtml}</div>` : ''}
 
-    ${voirInfos ? `<section class="carte">
+    ${voirInfos ? `<section class="carte" data-panneau="infos">
       <h2>Inscription et infos personnelles
         ${p.inscription_valide_le ? '<span class="badge badge-valide">Validée ✔</span>' : '<span class="badge badge-soumis">À valider</span>'}
         ${p.liste_attente ? '<span class="badge badge-attente">Liste d\'attente</span>' : ''}</h2>
@@ -704,10 +725,10 @@ async function vueFicheJoueur(id) {
           <button class="bouton" type="submit">Enregistrer le profil</button>
         </div>
       </form>
-    </section>` : '<p class="encart encart-discret">Les coordonnées et infos personnelles de ce joueur sont réservées aux ORGA+ et aux ORGA chargés des inscriptions.</p>'}
+    </section>` : '<p class="encart encart-discret" data-panneau="suivi">Les coordonnées et infos personnelles de ce joueur sont réservées aux ORGA+ et aux ORGA chargés des inscriptions.</p>'}
 
     ${estPnj ? `
-    <section class="carte">
+    <section class="carte" data-panneau="pnj">
       <h2>Fiche PNJ ${fichePnj ? `<small class="aide">mise à jour le ${esc(fmtDateCourte(fichePnj.updated_at))}</small>` : '<span class="badge badge-brouillon">Pas encore remplie</span>'}</h2>
       <form id="form-fiche-pnj" class="formulaire grille">
         ${champsHtml(champsFichePnj(etat.gnCourant), (cle) => fichePnj?.champs?.[cle], { orga: true, prefixe: 'fp' })}
@@ -716,7 +737,7 @@ async function vueFicheJoueur(id) {
     </section>` : ''}
 
     ${p.role === 'joueur' ? `
-    <section class="carte">
+    <section class="carte" data-panneau="perso">
       <h2>Fiche de personnage ${badgeStatut(perso?.statut)} ${perso?.vivant === false ? '<span class="badge badge-mort">☠ Mort</span>' : ''}</h2>
       ${perso?.importe_de ? '<p class="aide">Personnage repris du GN précédent.</p>' : ''}
       ${perso ? '<p class="boutons-pdf"><button type="button" class="bouton bouton-secondaire bouton-petit" data-pdf="">📄 Fiche en PDF</button> <button type="button" class="bouton bouton-secondaire bouton-petit" data-pdf="secrets">📄 PDF avec la fiche secrète ORGA</button></p>' : ''}
@@ -751,7 +772,7 @@ async function vueFicheJoueur(id) {
       </form>
     </section>
 
-    <section class="carte carte-secrete">
+    <section class="carte carte-secrete" data-panneau="secret">
       <h2>Fiche secrète ORGA</h2>
       <p class="aide">Invisible pour le joueur.</p>
       <form id="form-secret" class="formulaire grille">
@@ -761,7 +782,7 @@ async function vueFicheJoueur(id) {
       </form>
     </section>
 
-    <section class="carte"${mod('bg') ? '' : ' hidden'}>
+    ${mod('bg') ? `<section class="carte" data-panneau="bg">
       <h2>BG du joueur</h2>
       <p class="aide">Le joueur ne voit un BG qu'après sa double validation (ORGA référent + ORGA+).</p>
       <ul class="liste-fichiers" id="liste-bg">${bgs.length ? bgs.map((b, i) => `
@@ -774,10 +795,10 @@ async function vueFicheJoueur(id) {
         <input id="bg-fichier" name="fichier" type="file" required>
         <button class="bouton" type="submit">Déposer</button>
       </form>
-    </section>` : ''}
+    </section>` : ''}` : ''}
 
     ${estSuperAdmin() ? `<p><a href="#comptes/${encodeURIComponent(p.email || nomComplet(p))}">Gérer ce compte dans l'administration (rôle, suppression…)</a></p>` : ''}
-    ${aDroit('inscriptions') && ['joueur', 'pnj'].includes(p.role) && etat.gnCourant?.statut !== 'archive' && p.id !== moi().id ? `<details class="carte zone-danger">
+    ${aDroit('inscriptions') && ['joueur', 'pnj'].includes(p.role) && etat.gnCourant?.statut !== 'archive' && p.id !== moi().id ? `<details class="carte zone-danger" data-panneau="suivi">
       <summary><h2>Retirer du GN</h2></summary>
       <form id="form-retrait" class="formulaire">
         <p class="aide">${esc(nomComplet(p))} ne sera plus inscrit(e) à ${esc(etat.gnCourant.nom)} et recevra un e-mail avec le motif. Ses groupes, ses ORGA référents et ses documents envoyés sont retirés ; ses rôles Discord du GN aussi. Le retrait est noté au journal.</p>
@@ -790,6 +811,7 @@ async function vueFicheJoueur(id) {
       </form>
     </details>` : ''}`;
 
+  brancherOnglets();
   const recharger = () => vueFicheJoueur(id);
   const formRetrait = document.getElementById('form-retrait');
   if (formRetrait) {
@@ -1001,8 +1023,9 @@ async function vueCloture() {
     <h1>Fin du GN</h1>
     <p class="aide">${clos ? `${esc(ev.nom)} est terminé. Il apparaît dans les GN passés et il est en lecture seule pour tous, sauf les ORGA+.`
       : 'Quand le jeu est fini : fixez le sort de chaque personnage, exportez tout le GN, puis clôturez-le.'}</p>
+    ${ongletsHtml('cloture', [['statuts', '1. Personnages'], ['export', '2. Export'], ['cloture', '3. Clôture']])}
 
-    <section class="carte">
+    <section class="carte" data-panneau="statuts">
       <h2>1. Statut final des personnages</h2>
       <p class="aide">Un personnage vivant pourra être repris dans une suite de ce GN. Les joueurs voient ce statut dans l'historique de leurs GN.</p>
       ${avecPerso.length ? `<div class="tableau-conteneur"><table class="tableau">
@@ -1016,14 +1039,14 @@ async function vueCloture() {
         </tr>`).join('')}</tbody></table></div>` : '<p class="vide">Aucun personnage dans ce GN.</p>'}
     </section>
 
-    <section class="carte">
+    <section class="carte" data-panneau="export">
       <h2>2. Export complet</h2>
       <p class="aide">Un fichier ZIP avec la liste des joueurs (tableur), toutes les fiches, les fiches secrètes et PNJ, les réglages du GN, les BG, les documents publics et ceux de l'espace ORGA. À garder avant l'archivage. Il contient des infos personnelles : rangez-le en lieu sûr.</p>
       <button type="button" class="bouton" id="export-zip">Télécharger l'export (.zip)</button>
       <p class="aide" id="export-etat"></p>
     </section>
 
-    <section class="carte${clos ? '' : ' zone-danger'}">
+    <section class="carte${clos ? '' : ' zone-danger'}" data-panneau="cloture">
       <h2>3. Clôturer le GN</h2>
       ${clos ? '<p>Le GN est clôturé. Seul l’admin ForgeRôle peut le rouvrir.</p>'
         : `<p>Le GN passe dans les « GN passés » de ForgeRôle. Joueurs, PNJ et ORGA peuvent tout relire mais plus rien modifier ; les ORGA+ gardent la main. Seul l’admin ForgeRôle peut le rouvrir.</p>
@@ -1031,6 +1054,7 @@ async function vueCloture() {
       <button type="button" class="bouton bouton-danger" id="cloturer">Clôturer ${esc(ev.nom)}</button>`}
     </section>`;
 
+  brancherOnglets();
   vue.querySelectorAll('[data-vivant]').forEach((sel) => {
     sel.onchange = () => action(sel, async () => {
       const j = avecPerso.find((x) => x.id === sel.dataset.vivant);

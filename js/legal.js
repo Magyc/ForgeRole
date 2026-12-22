@@ -1,6 +1,6 @@
 // Pages légales : complète les infos de l'association à partir des réglages du super admin.
-import { getApi } from './api.js?v=105';
-import { bandeauDemo, completerPied } from './ui.js?v=105';
+import { getApi } from './api.js?v=106';
+import { bandeauDemo, completerPied } from './ui.js?v=106';
 
 const api = await getApi();
 bandeauDemo(api);

@@ -2,11 +2,11 @@
 // covoiturage, aide au montage et au rangement) et les vues des orgas, prêtes à imprimer :
 // liste d'accueil avec pointage, fiche cuisine, plan de couchage, covoiturage par ville, bénévoles.
 // Chaque question est facultative : l'ORGA+ choisit ce qu'il demande dans les réglages.
-import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=105';
+import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=106';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates }) {
-  const { api, vue, moi, estMj, estMjPlus, mod, gn } = ctx;
+  const { api, vue, ongletsHtml, brancherOnglets, moi, estMj, estMjPlus, mod, gn } = ctx;
 
   const { versDate, fmtJour, fmtJourCourt, fmtHeure, quand } = dates; // définis dans outils.js, qui résume aussi la logistique de chacun
 
@@ -84,16 +84,17 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
     vue.innerHTML = `
       ${estMj() ? '<p><a href="#logistique">← Logistique (vue orga)</a></p>' : ''}
       <h1>Venir au GN</h1>
-      ${infos.length || aApporter.length ? `<section class="carte infos-pratiques"><h2>Infos pratiques</h2>
-        ${infos.length ? `<ul class="liste-infos">${infos.map(([k, v]) => `<li><strong>${k}</strong> ${v}</li>`).join('')}</ul>` : ''}
-        ${aApporter.length ? `<h3>À apporter</h3><ul>${aApporter.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      </section>` : ''}
       ${l?.place || (l?.arrive_le) ? `<div class="encart encart-ok">${l.place ? `Votre place : <strong>${esc(texteCouchage(l))}</strong>. ` : ''}${l.arrive_le ? `Arrivée enregistrée le ${esc(fmtDateCourte(l.arrive_le))}. Bon jeu !` : ''}</div>` : ''}
-      ${limite ? `<div class="encart ${passee ? 'encart-attention' : 'encart-discret'}">${passee
+      ${ongletsHtml(estMj() ? 'venir' : 'logistique', [
+    ['reponses', 'Ma venue'],
+    ...(infos.length || aApporter.length || surPlace.length ? [['infos', 'Infos pratiques']] : []),
+    ...(pose(R, 'covoit') ? [['covoit', `Covoiturages${autres.length ? ` (${autres.length})` : ''}`]] : []),
+  ])}
+      ${limite ? `<div data-panneau="reponses" class="encart ${passee ? 'encart-attention' : 'encart-discret'}">${passee
     ? (verrouille ? `La date limite (${esc(fmtJour(limite))}) est passée : vos réponses ne sont plus modifiables. Pour un changement, écrivez à l'orga.` : `La date limite (${esc(fmtJour(limite))}) est passée : prévenez l'orga si vous changez quelque chose.`)
     : `À remplir avant le <strong>${esc(fmtJour(limite))}</strong>. Vous pourrez modifier vos réponses jusque-là.`}</div>` : ''}
-      <p class="aide">Ces infos aident l'orga à prévoir l'accueil, les repas, les couchages et les trajets.${pose(R, 'repas') ? ' Votre régime alimentaire se règle dans votre <a href="#profil/sante">profil</a>.' : ''}</p>
-      <form id="form-logistique" class="formulaire carte"><fieldset class="sans-cadre"${verrouille ? ' disabled' : ''}>
+      <p class="aide" data-panneau="reponses">Ces infos aident l'orga à prévoir l'accueil, les repas, les couchages et les trajets.${pose(R, 'repas') ? ' Votre régime alimentaire se règle dans votre <a href="#profil/sante">profil</a>.' : ''}</p>
+      <form id="form-logistique" class="formulaire carte" data-panneau="reponses"><fieldset class="sans-cadre"${verrouille ? ' disabled' : ''}>
         ${pose(R, 'arrivee') ? `<h2>Arrivée et départ</h2>
         <div class="formulaire grille">
           <div class="champ"><label for="lg-arr-j">Jour d'arrivée</label>${choixJour('arrivee_jour', l?.arrivee_jour, 'lg-arr-j')}${ancien('arrivee')}</div>
@@ -126,19 +127,24 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
         <div class="champ"><label for="lg-rem">Autre chose à savoir</label><textarea id="lg-rem" name="remarques" rows="3">${esc(l?.remarques || '')}</textarea></div>
         <div class="actions"><button class="bouton" type="submit">Enregistrer</button>${l?.rempli_le || l?.updated_at ? ` <small class="aide">Dernier enregistrement : ${esc(fmtDateCourte(l.rempli_le || l.updated_at))}</small>` : ''}</div>
       </fieldset></form>
-      ${pose(R, 'covoit') ? `<section class="carte"><h2>Covoiturages proposés et cherchés</h2>
+      ${pose(R, 'covoit') ? `<section class="carte" data-panneau="covoit"><h2>Covoiturages proposés et cherchés</h2>
         ${autres.length ? `<ul class="liste-covoit">${autres.map((c) => `<li><span class="badge ${c.covoit === 'propose' ? 'badge-valide' : 'badge-attente'}">${c.covoit === 'propose' ? `Propose${c.covoit_places ? ` ${c.covoit_places} place(s)` : ''}` : 'Cherche'}</span>
           <strong>${esc(c.prenom || '')} ${esc(c.nom || '')}</strong> · ${esc(c.covoit_ville || 'ville non précisée')}${maVille && sansAccent(c.covoit_ville) === maVille ? ' <span class="badge">même ville</span>' : ''}
           ${quand(c, 'arrivee') ? `<br><small>Arrivée ${esc(quand(c, 'arrivee'))}${quand(c, 'depart') ? ` · départ ${esc(quand(c, 'depart'))}` : ''}</small>` : ''}${c.covoit_contact ? `<br><small>Contact : ${esc(c.covoit_contact)}</small>` : ''}</li>`).join('')}</ul>`
     : '<p class="vide">Aucune annonce visible pour l\'instant.</p>'}
       </section>` : ''}
-      ${surPlace.length ? `<section class="carte"><h2>Sur place : artisans et boutiques</h2>
+      ${infos.length || aApporter.length ? `<section class="carte infos-pratiques" data-panneau="infos"><h2>Infos pratiques</h2>
+        ${infos.length ? `<ul class="liste-infos">${infos.map(([k, v]) => `<li><strong>${k}</strong> ${v}</li>`).join('')}</ul>` : ''}
+        ${aApporter.length ? `<h3>À apporter</h3><ul>${aApporter.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      </section>` : ''}
+      ${surPlace.length ? `<section class="carte" data-panneau="infos"><h2>Sur place : artisans et boutiques</h2>
         <p class="aide">Les partenaires présents sur le GN : pensez-y pour une réparation, un costume ou un accessoire.</p>
         <ul class="liste-infos">${surPlace.map((p) => `<li><strong><a href="${esc(lienVitrine(p))}" target="_blank">${esc(p.nom)}</a></strong>
           <small class="aide">${esc(p.genre === 'association' ? 'Association' : CATEGORIES_PARTENAIRE[p.categorie] || 'Partenaire')}</small>
           ${p.presence ? `<br>${esc(p.presence)}` : ''}${p.emplacement ? `<br><small>Où : ${esc(p.emplacement)}</small>` : ''}</li>`).join('')}</ul>
       </section>` : ''}`;
 
+    brancherOnglets();
     const form = document.getElementById('form-logistique');
     form.querySelectorAll('[name=covoit]').forEach((r) => {
       r.onchange = () => {

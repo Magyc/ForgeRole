@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=105">
-  <script src="js/theme.js?v=105"></script>
-  <link rel="modulepreload" href="js/api.js?v=105">
-  <link rel="modulepreload" href="js/config.js?v=105">
-  <link rel="modulepreload" href="js/ui.js?v=105">
-  <link rel="modulepreload" href="js/markdown.js?v=105">
-  <link rel="modulepreload" href="js/saisie.js?v=105">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=105">
-  <link rel="modulepreload" href="js/motdepasse.js?v=105">
-  <link rel="modulepreload" href="js/antirobot.js?v=105">
+  <link rel="stylesheet" href="css/style.css?v=106">
+  <script src="js/theme.js?v=106"></script>
+  <link rel="modulepreload" href="js/api.js?v=106">
+  <link rel="modulepreload" href="js/config.js?v=106">
+  <link rel="modulepreload" href="js/ui.js?v=106">
+  <link rel="modulepreload" href="js/markdown.js?v=106">
+  <link rel="modulepreload" href="js/saisie.js?v=106">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=106">
+  <link rel="modulepreload" href="js/motdepasse.js?v=106">
+  <link rel="modulepreload" href="js/antirobot.js?v=106">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -131,12 +131,12 @@
       <h2>Tuto orga : préparer son GN pas à pas</h2>
       <ol class="aide-etapes">
         <li><strong>Demandez l'ouverture du GN.</strong> Écrivez via le <a href="contact.html?motif=creer_gn">formulaire de contact</a> (motif « Ouvrir un GN »). L'admin ForgeRôle crée le GN en brouillon et vous nomme ORGA+ responsable. Une association autorisée par l'admin ForgeRôle peut aussi créer ses GN elle-même depuis sa vitrine.</li>
-        <li><strong>Remplissez les infos du GN.</strong> <em>Réglages du GN → Infos du GN</em> : présentation et dates, inscriptions et tarifs (places joueurs et PNJ, prix, lien de billetterie, inscription directe ou sur code d'invitation, âge minimum), page publique, apparence (couleur, thème, logo, bannière) et <strong>modules</strong>.</li>
+        <li><strong>Remplissez les infos du GN.</strong> <em>Réglages du GN → Infos du GN</em> : présentation et dates, inscriptions et tarifs (places joueurs et PNJ, prix, lien de billetterie, inscription directe ou sur code d'invitation, âge minimum), apparence (couleur, thème, logo, bannière), <strong>modules</strong> et Discord, un onglet pour chaque.</li>
         <li><strong>Constituez l'équipe.</strong> <em>Réglages du GN → Équipe orga</em> : nommez des ORGA parmi les inscrits et cochez les responsabilités que vous leur confiez. Présentez l'équipe sur la page publique.</li>
         <li><strong>Préparez le contenu.</strong> <em>Modèles de fiches</em> (champs de la fiche perso, fiche PNJ, questionnaire de retour), <em>Compétences</em> (budget de points, archétypes, compétences et prérequis), <em>Documents publics</em> (règles, guide du joueur), <em>FAQ</em>, <em>Charte et référents</em>.</li>
         <li><strong>Planifiez les tâches des joueurs.</strong> <em>Communication → Tâches des joueurs</em> : profil complet, fiche envoyée, BG reçu, « Venir au GN » rempli… avec une échéance.</li>
         <li><strong>Ouvrez les inscriptions.</strong> L'admin ForgeRôle publie le GN (ou l'association si elle en a le droit). Partagez le lien de la page, le code d'invitation, ou importez votre liste de joueurs (<em>Participants → Importer des joueurs</em>).</li>
-        <li><strong>Suivez l'avancement.</strong> Le <em>Tableau de bord</em> montre les jauges de places, l'avancement des joueurs, la charte et le droit à l'image. Cliquez sur une jauge pour voir qui est en retard. Validez les inscriptions, les fiches, écrivez et déposez les BG.</li>
+        <li><strong>Suivez l'avancement.</strong> Le <em>Tableau de bord</em> montre ce qu'il vous reste à faire et les jauges de places ; son onglet Avancement, où en sont les joueurs, la charte et le droit à l'image. Cliquez sur une jauge pour voir qui est en retard. Validez les inscriptions, les fiches, écrivez et déposez les BG.</li>
         <li><strong>Communiquez.</strong> Annonces (par e-mail si vous le voulez, pour tout le GN ou certains groupes), réponses aux questions des joueurs, FAQ. Avec le <a href="#tuto-discord">bot Discord</a>, vos annonces et les rappels de tâches arrivent aussi sur le Discord du GN, et les rôles des joueurs s'y mettent à jour tout seuls.</li>
         <li><strong>Organisez la logistique.</strong> Selon vos modules : logistique (accueil, cuisine, couchage, covoiturage, bénévoles), paiements, dotations de matériel, groupes et factions, liens entre persos, trombinoscope.</li>
         <li><strong>Clôturez.</strong> <em>Fin du GN → Clôture</em> : statut final des persos (vivant ou mort), export complet, puis clôture (le GN passe en lecture seule). Ouvrez les retours des joueurs et publiez la page souvenir.</li>
@@ -158,7 +158,7 @@
       </ol>
       <h3>Pour l'ORGA+ : brancher le bot sur le Discord du GN</h3>
       <ol class="aide-etapes">
-        <li><strong>Connectez le serveur.</strong> <em>Réglages du GN → Infos du GN → Présentation et dates</em>, bloc « Bot ForgeRôle sur le Discord du GN » : <strong>Connecter le Discord du GN</strong>, puis choisissez votre serveur sur Discord (il faut y avoir le droit « Gérer le serveur »). Le module « Bot Discord » s'active et le bot crée les rôles Joueur, PNJ et Orga.</li>
+        <li><strong>Connectez le serveur.</strong> <em>Réglages du GN → Infos du GN → Discord</em>, bloc « Bot ForgeRôle sur le Discord du GN » : <strong>Connecter le Discord du GN</strong>, puis choisissez votre serveur sur Discord (il faut y avoir le droit « Gérer le serveur »). Le module « Bot Discord » s'active et le bot crée les rôles Joueur, PNJ et Orga.</li>
         <li><strong>Placez le rôle du bot.</strong> Sur Discord, <em>Paramètres du serveur → Rôles</em> : glissez le rôle du bot <strong>au-dessus</strong> des rôles Joueur, PNJ, Orga et des groupes, sinon il ne peut pas les donner.</li>
         <li><strong>Choisissez les salons.</strong> Annonces (chaque annonce pour tout le GN y est postée à son heure de publication), rappels (chaque matin, les tâches dont l'échéance est dans 3 jours), accueil (message avec le bouton « Recevoir mes rôles »). Le bot doit pouvoir écrire dans ces salons.</li>
         <li><strong>Options.</strong> Un rôle par groupe ou faction (jamais pour les groupes secrets), mention de @Joueur et @PNJ dans les annonces et rappels. « Mettre à jour les rôles de tout le monde » refait le point pour tous les inscrits.</li>
@@ -169,7 +169,7 @@
       <h3>Pour l'admin ForgeRôle : le serveur de ForgeRôle</h3>
       <ol class="aide-etapes">
         <li><strong>Préparez le serveur.</strong> Activez la « communauté » dans les paramètres du serveur Discord (pour les forums et le salon d'annonces).</li>
-        <li><strong>Connectez-le.</strong> <em>Réglages du site → Serveur Discord de ForgeRôle → Connecter le serveur ForgeRôle</em> (double authentification obligatoire). Laissez le droit « Administrateur » coché : le bot crée les catégories Accueil, Communauté, Aide, Espace orgas et Équipe ForgeRôle, leurs salons et forums, et les rôles Admin ForgeRôle, Modération, Orga, Association, Partenaire et Joueur.</li>
+        <li><strong>Connectez-le.</strong> <em>Réglages du site → Discord → Connecter le serveur ForgeRôle</em> (double authentification obligatoire). Laissez le droit « Administrateur » coché : le bot crée les catégories Accueil, Communauté, Aide, Espace orgas et Équipe ForgeRôle, leurs salons et forums, et les rôles Admin ForgeRôle, Modération, Orga, Association, Partenaire et Joueur.</li>
         <li><strong>Ce qu'il fait ensuite.</strong> Il donne les rôles selon le site (Orga à qui est ORGA d'un GN, Joueur à qui est inscrit, Partenaire et Association aux gérants de vitrine, Admin ForgeRôle à l'admin), annonce chaque GN publié dans #calendrier-des-gn par une fiche soignée aux couleurs du GN (bannière, logo, association organisatrice, début de la présentation avec sa mise en forme, dates et compte à rebours, lieu, places, tarifs, mode d'inscription, et des boutons « Voir le GN et s'inscrire », « Billetterie » et « Événement Discord ») et le crée dans l'onglet Événements du serveur, chaque nouveau partenaire ou nouvelle association en ligne dans #partenaires-et-assos, les nouveaux événements des vitrines (une fois validés) et les partenaires acceptés sur un GN publié dans #événements-partenaires, et chaque nouvelle demande (contact, « Mes demandes », suggestion) dans #alertes, avec seulement le motif et le sujet.</li>
         <li><strong>Forums #aide et #suggestions</strong> : de l'entraide entre utilisateurs, sans lien avec le site. Un message épinglé rappelle que les demandes à l'équipe passent par le formulaire de contact et les suggestions par le bouton « Suggérer une amélioration ».</li>
         <li><strong>Annoncer une nouveauté.</strong> <em>Lettre d'infos → Où publier</em> : par e-mail, par e-mail et dans #annonces, ou dans #annonces seulement. Les serveurs des GN qui suivent #annonces reçoivent aussi l'annonce.</li>
@@ -236,7 +236,7 @@
         </article>
         <article class="aide-page" id="p-logistique">
           <h4>Venir au GN</h4>
-          <p>Les infos pratiques de l'orga (adresse, accueil, accès, quoi apporter) et votre formulaire : jour et heure d'arrivée et de départ, repas, couchage, covoiturage (je propose ou je cherche des places), aide au montage avant le jeu ou au rangement après. Après la date limite, le formulaire est verrouillé. Votre place de couchage s'affiche ici quand l'orga l'a attribuée. Si le GN accueille des partenaires, un bloc <strong>Sur place</strong> liste les artisans, costumiers et boutiques présents, avec leur emplacement.</p>
+          <p>Trois onglets. <strong>Ma venue</strong> est votre formulaire : jour et heure d'arrivée et de départ, repas, couchage, covoiturage (je propose ou je cherche des places), aide au montage avant le jeu ou au rangement après. Après la date limite, le formulaire est verrouillé. Votre place de couchage s'affiche en haut de la page quand l'orga l'a attribuée. <strong>Infos pratiques</strong> donne l'adresse, l'accueil, l'accès, quoi apporter et, si le GN accueille des partenaires, les artisans, costumiers et boutiques présents sur place, avec leur emplacement. <strong>Covoiturages</strong> liste les places proposées et cherchées par les autres inscrits.</p>
         </article>
         <article class="aide-page" id="p-trombi">
           <h4>Trombinoscope</h4>
@@ -295,17 +295,17 @@
         <p>Par défaut, un ORGA suit les joueurs dont il est <strong>référent</strong>, valide leurs fiches et BG et dépose des documents. Il ne voit pas les infos personnelles (santé, contacts) et ne publie pas d'annonces. Un ORGA+ peut lui confier en plus : voir tous les joueurs, gérer les inscriptions, publier les annonces, gérer compétences et archétypes, répondre aux questions, supprimer des documents, suivre les paiements, gérer les groupes, gérer les dotations.</p>
         <article class="aide-page" id="p-accueil-orga">
           <h4>Tableau de bord</h4>
-          <p>Le compte à rebours, les jauges de places joueurs et PNJ, l'avancement des joueurs étape par étape (profil, inscription, fiche, BG, tâches), le suivi de la charte et du droit à l'image, et des statistiques (persos, archétypes, régimes alimentaires, âges, mineurs). Cliquez sur une jauge ou une étape pour voir qui n'y est pas encore. Un ORGA sans « voir tous les joueurs » voit les chiffres de ses joueurs.</p>
+          <p>Le compte à rebours, puis trois onglets : <strong>À faire</strong> (ce qui attend une action, avec leur nombre, et les jauges de places joueurs et PNJ), <strong>Avancement</strong> (les joueurs étape par étape, la charte, le droit à l'image et les modules du GN) et <strong>Statistiques</strong> (persos, archétypes, régimes alimentaires, âges, mineurs). Cliquez sur une jauge ou une étape pour voir qui n'y est pas encore. Un ORGA sans « voir tous les joueurs » voit les chiffres de ses joueurs.</p>
           <p>Dans <strong>À faire</strong>, le bouton <strong>Relancer par e-mail</strong> envoie un rappel court, avec un lien vers la bonne page, à toutes les personnes de la ligne (profil incomplet, charte, droit à l'image, fiche pas envoyée, paiement, « Venir au GN », documents). Un seul rappel par sujet et par jour ; la date de la dernière relance est affichée. Réservé aux ORGA+ et aux ORGA chargés des annonces ou des inscriptions. Les personnes en liste d'attente ne sont relancées que pour leur profil.</p>
           <p>Les ORGA+ voient aussi la carte <strong>Votre GN est-il prêt ?</strong> : un pense-bête de ce qu'il reste à préparer (dates, lieu, présentation, places, prix, bannière, modèle de fiche, et selon les modules : compétences, équipe, charte, FAQ, tâches, « Venir au GN »). Elle se replie, et disparaît quand tout est prêt et le GN publié.</p>
         </article>
         <article class="aide-page" id="p-joueurs">
           <h4>Participants → Joueurs</h4>
-          <p>La liste des joueurs, triable par colonne (cliquez sur l'en-tête), avec des filtres (mineurs au moment du jeu, charte non acceptée, droit à l'image non réglé…) et un export en tableur. Cliquez sur un joueur pour ouvrir sa fiche.</p>
+          <p>La liste des joueurs, triable par colonne (cliquez sur l'en-tête), avec des filtres (mineurs au moment du jeu, charte non acceptée, droit à l'image non réglé…) et un export en tableur. Le bandeau <strong>Avancement</strong> se déplie pour montrer les jauges ; ForgeRôle retient votre choix. Cliquez sur un joueur pour ouvrir sa fiche.</p>
         </article>
         <article class="aide-page" id="p-joueur">
           <h4>Fiche d'un joueur</h4>
-          <p>Son inscription, sa fiche de perso, ses ORGA référents, son archétype (que vous attribuez ; le joueur ne peut pas le changer), la <strong>fiche secrète ORGA</strong> (secrets du perso et notes, jamais visibles du joueur), son BG, et selon les modules ses liens, ses groupes, son paiement, sa logistique et son matériel. C'est ici que vous <strong>validez la fiche</strong> et <strong>déposez puis validez le BG</strong> (double validation : ORGA référent + ORGA+). Seul un ORGA+ peut dépasser le budget de points, avec une note de justification signalée aux autres ORGA.</p>
+          <p>Rangée en onglets : <strong>Suivi</strong> (ses ORGA référents et, selon les modules, ses liens, ses groupes, son paiement, sa logistique et son matériel), <strong>Inscription et infos</strong>, <strong>Personnage</strong> (fiche, compétences et archétype, que vous attribuez ; le joueur ne peut pas le changer), <strong>Fiche secrète</strong> (secrets du perso et notes, jamais visibles du joueur) et <strong>BG</strong>. Un point rouge signale un onglet où une validation vous attend. L'onglet ouvert reste le même quand vous passez d'un joueur à l'autre. C'est ici que vous <strong>validez la fiche</strong> et <strong>déposez puis validez le BG</strong> (double validation : ORGA référent + ORGA+). Seul un ORGA+ peut dépasser le budget de points, avec une note de justification signalée aux autres ORGA.</p>
           <p>Tout en bas, <strong>Retirer du GN</strong> (ORGA+ et ORGA chargés des inscriptions) : annule l'inscription d'un joueur ou d'un PNJ avec un motif envoyé par e-mail ; vous choisissez de garder ou d'effacer sa fiche et son BG. Si quelqu'un attend en liste d'attente, le site vous signale la place libérée.</p>
         </article>
         <article class="aide-page" id="p-pnjs">
@@ -330,7 +330,7 @@
         </article>
         <article class="aide-page" id="p-competences">
           <h4>Contenu du jeu → Compétences</h4>
-          <p>Le budget de points de départ, les archétypes et les compétences (coût, description, effet, générale ou réservée à un archétype, un prérequis possible). Tout ORGA consulte ; les ORGA+ et les ORGA chargés des règles modifient.</p>
+          <p>Deux onglets : <strong>Compétences</strong> (coût, description, effet, générale ou réservée à un archétype, un prérequis possible) et <strong>Archétypes et points</strong> (les archétypes et le budget de points de départ). Tout ORGA consulte ; les ORGA+ et les ORGA chargés des règles modifient.</p>
         </article>
         <article class="aide-page" id="p-dotations">
           <h4>Contenu du jeu → Dotations de matériel</h4>
@@ -373,7 +373,7 @@
         </article>
         <article class="aide-page" id="p-evenement">
           <h4>Réglages du GN → Infos du GN</h4>
-          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu), <strong>Page publique</strong>, <strong>Apparence et modules</strong> (couleur d'accent, thème, logo, bannière, et les <a href="#modules">modules</a> à activer), <strong>ORGA et responsabilités</strong>. Dans Présentation et dates, réglez aussi le lien Discord du GN et le <a href="#tuto-discord">bot ForgeRôle</a>. Vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
+          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu), <strong>Apparence</strong> (couleur d'accent, thème, logo, bannière), <strong>Modules</strong> (les <a href="#modules">modules</a> à activer) et <strong>Discord</strong> (lien d'invitation et <a href="#tuto-discord">bot ForgeRôle</a>). En bas de Présentation et dates, vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
         </article>
         <article class="aide-page" id="p-attente">
           <h4>Participants → Liste d'attente</h4>
@@ -413,7 +413,7 @@
         </article>
         <article class="aide-page" id="p-charte">
           <h4>Sécurité et bien-être → Charte et référents</h4>
-          <p>Rédigez la charte en blocs libres (une trame est proposée : sécurité émotionnelle, mots de sécurité, consentement, règlement). Elle est à accepter pour s'inscrire. Chaque modification crée une <strong>nouvelle version</strong> : les anciennes sont gardées, avec qui a accepté laquelle et quand, et les inscrits voient une alerte tant qu'ils n'ont pas accepté la dernière. Nommez ici les <strong>référents bien-être</strong>, affichés sur la page publique du GN.</p>
+          <p>Dans l'onglet <strong>Charte</strong>, rédigez-la en blocs libres (une trame est proposée : sécurité émotionnelle, mots de sécurité, consentement, règlement). Elle est à accepter pour s'inscrire. Chaque modification crée une <strong>nouvelle version</strong> : les anciennes sont gardées, avec qui a accepté laquelle et quand, et les inscrits voient une alerte tant qu'ils n'ont pas accepté la dernière. L'onglet <strong>Acceptations et versions</strong> montre qui l'a acceptée. Dans l'onglet <strong>Référents bien-être</strong>, nommez-les : ils sont affichés sur la page publique du GN.</p>
         </article>
         <article class="aide-page" id="p-equipe">
           <h4>Réglages du GN → Équipe orga</h4>
@@ -425,7 +425,7 @@
         </article>
         <article class="aide-page" id="p-cloture">
           <h4>Fin du GN → Clôture</h4>
-          <p>Trois étapes : <strong>1.</strong> fixer le statut final de chaque perso (vivant ou mort ; un perso vivant pourra être repris dans une suite), <strong>2.</strong> télécharger l'export complet (un ZIP avec la liste des joueurs, les fiches, les BG et les documents ; il contient des infos personnelles, rangez-le en lieu sûr), <strong>3.</strong> clôturer. Le GN passe alors « Terminé » : en lecture seule pour tous sauf les ORGA+. Les infos santé, régime et urgence sont effacées 3 mois après la fin du dernier GN de chaque personne.</p>
+          <p>Trois étapes, une par onglet : <strong>1.</strong> fixer le statut final de chaque perso (vivant ou mort ; un perso vivant pourra être repris dans une suite), <strong>2.</strong> télécharger l'export complet (un ZIP avec la liste des joueurs, les fiches, les BG et les documents ; il contient des infos personnelles, rangez-le en lieu sûr), <strong>3.</strong> clôturer. Le GN passe alors « Terminé » : en lecture seule pour tous sauf les ORGA+. Les infos santé, régime et urgence sont effacées 3 mois après la fin du dernier GN de chaque personne.</p>
         </article>
         <article class="aide-page" id="p-retours">
           <h4>Fin du GN → Retours des joueurs</h4>
@@ -479,7 +479,7 @@
     <!-- ================================================================== -->
     <section class="aide-section" id="modules">
       <h2>Les modules d'un GN</h2>
-      <p class="aide">Un ORGA+ les active ou les désactive dans <em>Réglages du GN → Infos du GN → Apparence et modules</em>. Désactiver un module masque ses pages, sans effacer ce qui a déjà été saisi.</p>
+      <p class="aide">Un ORGA+ les active ou les désactive dans <em>Réglages du GN → Infos du GN → Modules</em>. Désactiver un module masque ses pages, sans effacer ce qui a déjà été saisi.</p>
       <div class="tableau-conteneur">
         <table class="tableau aide-modules">
           <thead><tr><th>Module</th><th>À quoi il sert</th><th>Par défaut</th></tr></thead>
@@ -581,7 +581,7 @@
 
       <h3>Pour les orgas</h3>
       <details class="aide-faq"><summary>Comment brancher le bot ForgeRôle sur le Discord de mon GN ?</summary>
-        <p>Dans <em>Infos du GN → Présentation et dates</em>, bloc « Bot ForgeRôle », cliquez sur <strong>Connecter le Discord du GN</strong> et choisissez votre serveur (il faut y être administrateur). Choisissez ensuite les salons des annonces, des rappels et d'accueil. Sur Discord, placez le rôle du bot au-dessus des rôles Joueur, PNJ, Orga et groupes (Paramètres du serveur → Rôles). Les inscrits qui ont lié leur compte Discord dans <em>Mon profil</em> reçoivent leurs rôles tout seuls ; les autres cliquent sur « Recevoir mes rôles » dans le salon d'accueil après avoir lié leur compte. Les annonces réservées à des groupes et les groupes secrets ne vont jamais sur Discord.</p></details>
+        <p>Dans <em>Infos du GN → Discord</em>, bloc « Bot ForgeRôle », cliquez sur <strong>Connecter le Discord du GN</strong> et choisissez votre serveur (il faut y être administrateur). Choisissez ensuite les salons des annonces, des rappels et d'accueil. Sur Discord, placez le rôle du bot au-dessus des rôles Joueur, PNJ, Orga et groupes (Paramètres du serveur → Rôles). Les inscrits qui ont lié leur compte Discord dans <em>Mon profil</em> reçoivent leurs rôles tout seuls ; les autres cliquent sur « Recevoir mes rôles » dans le salon d'accueil après avoir lié leur compte. Les annonces réservées à des groupes et les groupes secrets ne vont jamais sur Discord.</p></details>
       <details class="aide-faq"><summary>Comment ouvrir mon GN sur ForgeRôle ?</summary>
         <p>Passez par le <a href="contact.html?motif=creer_gn">formulaire de contact</a>, motif « Ouvrir un GN ». L'admin ForgeRôle crée le GN et vous nomme ORGA+. Une association autorisée peut créer ses GN elle-même depuis sa vitrine.</p></details>
       <details class="aide-faq"><summary>Différence entre ORGA et ORGA+ ?</summary>
@@ -636,6 +636,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=105"></script>
+  <script type="module" src="js/aide.js?v=106"></script>
 </body>
 </html>

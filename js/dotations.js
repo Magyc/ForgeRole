@@ -2,7 +2,7 @@
 // Cinq sources : pour tous, par archétype, par compétence, par groupe ou faction, et des dotations spéciales pour une personne.
 // Ce que reçoit chacun est calculé à partir de ces règles et des fiches de perso : le joueur le voit
 // sur sa fiche, les orgas ont la liste à préparer (totaux) et la liste par personne pour la distribution.
-import { esc, toast, action, fmtDateCourte, badgeRole } from './ui.js?v=105';
+import { esc, toast, action, fmtDateCourte, badgeRole } from './ui.js?v=106';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
@@ -185,7 +185,7 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
             <select id="dt-pour" name="pour">${opts(Object.entries(POUR).map(([k, t]) => [k, `Tous ${t}`]), 'joueurs')}</select></div>
           <div class="champ" data-pour="archetype"><label for="dt-arch">Archétype</label>
             ${regles.archetypes.length ? `<select id="dt-arch" name="archetype_id">${opts(regles.archetypes.map((a) => [a.id, a.nom]))}</select>`
-    : '<p class="aide">Aucun archétype : créez-les dans <a href="#competences">Compétences</a>.</p>'}</div>
+    : '<p class="aide">Aucun archétype : créez-les dans <a href="#competences/archetypes">Compétences</a>.</p>'}</div>
           <div class="champ" data-pour="competence"><label for="dt-comp">Compétence</label>
             ${regles.comps.length ? `<select id="dt-comp" name="competence_id">${opts(regles.comps.map((c) => [c.id, c.nom + (c.archetype_id ? ` (${nomArch(c.archetype_id)})` : '')]))}</select>`
     : '<p class="aide">Aucune compétence : créez-les dans <a href="#competences">Compétences</a>.</p>'}</div>

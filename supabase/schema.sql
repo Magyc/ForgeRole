@@ -2634,7 +2634,7 @@ begin
       'Le stockage des fichiers de ForgeRôle atteint ' || round(taux * 100) || ' % de sa limite gratuite. '
       || 'Au-delà de 100 %, les envois de nouveaux fichiers sont bloqués (rien n''est facturé). '
       || 'Pensez à faire du tri dans les GN terminés.',
-      'stockage', 'espace.html#site', 'Voir la jauge');
+      'stockage', 'espace.html#site/stockage', 'Voir la jauge');
   end loop;
   return true;
 end;
@@ -7476,7 +7476,7 @@ begin
     for sa in select id from public.profiles where super_admin loop
       perform public.ajouter_courriel(sa.id, public.email_de(sa.id), 'La bêta de ForgeRôle se termine le ' || to_char(fin, 'DD/MM/YYYY'),
         'Les comptes et les GN des testeurs seront effacés le ' || to_char(fin + 7, 'DD/MM/YYYY')
-        || '. Pour prolonger, changez la date de fin dans « Réglages du site ».', 'beta', 'espace.html#site', 'Régler la bêta');
+        || '. Pour prolonger, changez la date de fin dans « Réglages du site ».', 'beta', 'espace.html#site/beta', 'Régler la bêta');
     end loop;
   end if;
   if current_date >= fin + 7 then

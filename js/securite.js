@@ -3,13 +3,13 @@
 import {
   esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN,
   MODELE_CHARTE, blocsCharte, charteHtml, MOMENTS_SIGNALEMENT, STATUTS_SIGNALEMENT,
-} from './ui.js?v=105';
+} from './ui.js?v=106';
 
-export const VERSION = '?v=105'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=106'; // vérifiée par espace.js au chargement
 
-// ctx : { api, vue, moi, estMj, estMjPlus, gn (GN ouvert) }
+// ctx : { api, vue, ongletsHtml, brancherOnglets, moi, estMj, estMjPlus, gn (GN ouvert) }
 export function creerSecurite(ctx) {
-  const { api, vue, moi, estMj, estMjPlus, gn } = ctx;
+  const { api, vue, moi, estMj, estMjPlus, gn, ongletsHtml, brancherOnglets } = ctx;
   const nomDe = (x) => `${x.prenom || ''} ${x.nom || ''}`.trim() || 'Sans nom';
   const quand = (t) => new Date(t).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
   const badgeStatut = (s) => `<span class="badge badge-sg-${s}">${esc(STATUTS_SIGNALEMENT[s])}</span>`;
@@ -197,19 +197,13 @@ export function creerSecurite(ctx) {
       <h1>Charte et bien-être</h1>
       <p class="aide">La charte est à accepter pour s'inscrire au GN. Les ORGA+ et les référents bien-être la rédigent. Chaque modification crée une nouvelle version : les anciennes sont gardées, avec qui a accepté laquelle et quand. Les inscrits voient une alerte tant qu'ils n'ont pas accepté la dernière version.</p>
 
-      ${estMjPlus() ? `<section class="carte">
-        <h2>Référents bien-être</h2>
-        <p class="aide">Les référents reçoivent les signalements confidentiels des participants (avant, pendant et après le jeu) et sont affichés sur la page publique du GN. Un référent nommé lit aussi les signalements déjà reçus. Sans référent, ce sont les ORGA+ qui les lisent.</p>
-        ${referents.length ? `<ul class="liste-simple">${referents.map((r) => `<li><strong>${esc(nomDe(r))}</strong>${r.contact ? ` · <small>${esc(r.contact)}</small>` : ''}
-          <button type="button" class="lien lien-danger" data-retirer-ref="${esc(r.user_id)}">Retirer</button></li>`).join('')}</ul>` : '<p class="vide">Aucun référent nommé.</p>'}
-        ${candidats.length ? `<form id="form-ref" class="formulaire">
-          <div class="champ"><label for="ref-qui">Nommer un référent parmi les membres du GN</label>
-            <select id="ref-qui" name="qui">${candidats.map((m) => `<option value="${esc(m.user_id)}">${esc(nomDe(m))} (${esc(ROLES_GN[m.role] || m.role)})</option>`).join('')}</select></div>
-          <div class="actions"><button class="bouton bouton-secondaire" type="submit">Nommer</button></div>
-        </form>` : ''}
-      </section>` : ''}
+      ${ongletsHtml('charte', [
+    ['charte', 'Charte'],
+    ...((charte && estMj()) || versions.length > 1 ? [['suivi', charte && estMj() ? 'Acceptations et versions' : 'Versions précédentes']] : []),
+    ...(estMjPlus() ? [['referents', 'Référents bien-être']] : []),
+  ])}
 
-      <form id="form-charte" class="formulaire carte">
+      <form id="form-charte" class="formulaire carte" data-panneau="charte">
         <h2>${charte ? `Charte en cours : version ${charte.version}` : 'Rédiger la charte'}</h2>
         ${charte ? '' : '<p class="encart encart-discret">Voici une trame de départ : adaptez-la à votre GN avant de la publier (ajoutez, retirez, renommez ou déplacez les blocs). Tant qu\'aucune charte n\'est publiée, l\'inscription n\'en demande pas.</p>'}
         <div id="blocs-charte"></div>
@@ -219,16 +213,29 @@ export function creerSecurite(ctx) {
         <div class="actions"><button class="bouton" type="submit">${charte ? 'Publier une nouvelle version' : 'Publier la charte'}</button></div>
       </form>
 
-      ${charte && estMj() ? `<section class="carte">
+      ${charte && estMj() ? `<section class="carte" data-panneau="suivi">
         <h2>Acceptations de la version ${charte.version}</h2>
         <p><strong>${aJour.length}</strong> inscrit(s) sur ${inscrits.length} l'ont acceptée.</p>
         ${enRetard.length ? `<details><summary>${enRetard.length} ne l'ont pas encore acceptée</summary><ul class="liste-simple">${enRetard.map((m) => `<li>${esc(nomDe(m))} <small class="aide">${esc(ROLES_GN[m.role])}${m.liste_attente ? ', liste d\'attente' : ''} · ${m.version ? `a accepté la version ${m.version}` : 'n\'a accepté aucune version'}</small></li>`).join('')}</ul></details>` : ''}
         ${aJour.length ? `<details><summary>Voir qui l'a acceptée</summary><ul class="liste-simple">${aJour.map((m) => `<li>${esc(nomDe(m))} <small class="aide">le ${esc(fmtDateCourte(m.accepte_le))}</small></li>`).join('')}</ul></details>` : ''}
       </section>` : ''}
 
-      ${versions.length > 1 ? `<section class="carte"><h2>Versions précédentes</h2>
+      ${versions.length > 1 ? `<section class="carte" data-panneau="suivi"><h2>Versions précédentes</h2>
         ${versions.slice(1).map((v) => `<details><summary>Version ${v.version} · ${esc(fmtDateCourte(v.created_at))}</summary><div class="charte-texte">${charteHtml(v)}</div></details>`).join('')}
+      </section>` : ''}
+
+      ${estMjPlus() ? `<section class="carte" data-panneau="referents">
+        <h2>Référents bien-être</h2>
+        <p class="aide">Les référents reçoivent les signalements confidentiels des participants (avant, pendant et après le jeu) et sont affichés sur la page publique du GN. Un référent nommé lit aussi les signalements déjà reçus. Sans référent, ce sont les ORGA+ qui les lisent.</p>
+        ${referents.length ? `<ul class="liste-simple">${referents.map((r) => `<li><strong>${esc(nomDe(r))}</strong>${r.contact ? ` · <small>${esc(r.contact)}</small>` : ''}
+          <button type="button" class="lien lien-danger" data-retirer-ref="${esc(r.user_id)}">Retirer</button></li>`).join('')}</ul>` : '<p class="vide">Aucun référent nommé.</p>'}
+        ${candidats.length ? `<form id="form-ref" class="formulaire">
+          <div class="champ"><label for="ref-qui">Nommer un référent parmi les membres du GN</label>
+            <select id="ref-qui" name="qui">${candidats.map((m) => `<option value="${esc(m.user_id)}">${esc(nomDe(m))} (${esc(ROLES_GN[m.role] || m.role)})</option>`).join('')}</select></div>
+          <div class="actions"><button class="bouton bouton-secondaire" type="submit">Nommer</button></div>
+        </form>` : ''}
       </section>` : ''}`;
+    brancherOnglets();
 
     // Éditeur de blocs : titre + texte, à déplacer, retirer ou ajouter
     const zone = document.getElementById('blocs-charte');

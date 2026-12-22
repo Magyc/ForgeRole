@@ -227,10 +227,11 @@ code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
 .onglets-page, .onglets-liens { margin-bottom: 1rem; overflow-x: auto; }
 .onglets-page button, .onglets-liens a { flex: 0 1 auto; padding: .7rem 1.1rem; white-space: nowrap; }
 .onglets .manque { display: inline-block; width: .55rem; height: .55rem; margin-left: .3rem; border-radius: 50%; background: var(--danger); }
-/* Mon profil sur téléphone : les 4 onglets restent tous visibles */
-@media (max-width: 600px) {
-  .onglets-page[data-page="profil"] { display: grid; grid-template-columns: 1fr 1fr; }
-  .onglets-page[data-page="profil"] button { padding: .7rem .4rem; }
+.en-ligne input[type=file] { max-width: 100%; min-width: 0; }
+/* onglets d'une page sur téléphone : deux par ligne, tous visibles sans faire défiler */
+@media (max-width: 640px) {
+  .onglets-page { flex-wrap: wrap; }
+  .onglets-page button { flex: 1 1 45%; padding: .7rem .4rem; white-space: normal; }
 }
 .onglets-liens a {
   text-decoration: none; font-weight: 600; color: var(--texte-doux);
@@ -1109,12 +1110,12 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .etapes-avancement .coche { width: 1.1rem; flex: none; text-align: center; }
 .etapes-avancement li.fait .coche { color: var(--ok, #3c9a5f); }
 .etapes-avancement small { display: block; }
-:is(details.gn-pret, details.zone-danger) > summary { cursor: pointer; list-style: none; }
-:is(details.gn-pret, details.zone-danger) > summary::-webkit-details-marker { display: none; }
-:is(details.gn-pret, details.zone-danger) > summary h2 { display: inline; }
-:is(details.gn-pret, details.zone-danger) > summary::after { content: ' ▾'; color: var(--texte-doux, #888); }
-:is(details.gn-pret, details.zone-danger)[open] > summary::after { content: ' ▴'; }
-:is(details.gn-pret, details.zone-danger) > summary + * { margin-top: .6rem; }
+:is(details.gn-pret, details.zone-danger, details.avancement) > summary { cursor: pointer; list-style: none; }
+:is(details.gn-pret, details.zone-danger, details.avancement) > summary::-webkit-details-marker { display: none; }
+:is(details.gn-pret, details.zone-danger, details.avancement) > summary h2 { display: inline; }
+:is(details.gn-pret, details.zone-danger, details.avancement) > summary::after { content: ' ▾'; color: var(--texte-doux, #888); }
+:is(details.gn-pret, details.zone-danger, details.avancement)[open] > summary::after { content: ' ▴'; }
+:is(details.gn-pret, details.zone-danger, details.avancement) > summary + * { margin-top: .6rem; }
 .a-traiter-relance { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .3rem; }
 .logistique-partenaire { margin-top: .5rem; }
 .logistique-partenaire summary { cursor: pointer; color: var(--texte-doux); }

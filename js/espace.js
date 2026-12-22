@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=105';
+import { getApi } from './api.js?v=106';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, lienDiscord, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
@@ -8,11 +8,11 @@ import {
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
   choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=105';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=105';
-import { confirmerPerte } from './saisie.js?v=105';
-import { creerGroupes, cibleHtml } from './groupes.js?v=105';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=105';
+} from './ui.js?v=106';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=106';
+import { confirmerPerte } from './saisie.js?v=106';
+import { creerGroupes, cibleHtml } from './groupes.js?v=106';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=106';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=105'; // la même que dans les fichiers à la demande
+const VERSION = '?v=106'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -69,32 +69,32 @@ const partage = () => ({
   lignesHtml, lireLignes, listeAnnoncesHtml, echeanceHtml, VERIFICATIONS, verificationsDuGn, tachesDuGn, tacheFaite,
   rendreCompetences, competencesCochees, etatValidations, verrouillee, nomsReferents, voirComme,
 });
-const dansGn = { api, vue, moi, estMj, estMjPlus, aDroit, mod: (m) => mod(m), gn: () => gnCourant };
+const dansGn = { api, vue, ongletsHtml, brancherOnglets, moi, estMj, estMjPlus, aDroit, mod: (m) => mod(m), gn: () => gnCourant };
 // Fichier d'une version plus récente que cette page (site mis à jour depuis son ouverture)
 const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version'); return m; };
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=105'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=106'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=105')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=105')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=105')),
-  stats: async () => avecPartage(await import('./pages-stats.js?v=105')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=105')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=106')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=106')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=106')),
+  stats: async () => avecPartage(await import('./pages-stats.js?v=106')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=106')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=105')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=106')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=105')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=106')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=105')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=106')).creerInscriptions(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=105')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=106')),
 };
 const charges = {};
 function charger(nom) {
@@ -114,7 +114,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=105`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=106`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -273,7 +273,7 @@ const VUES = {
   materiel: vueMonMateriel,
   'partenaires-gn': page('vitrines', 'vuePartenairesGn'),
 };
-// Vues qui dépendent d'un module du GN (désactivable dans « Infos du GN », onglet Apparence et modules)
+// Vues qui dépendent d'un module du GN (désactivable dans « Infos du GN », onglet Modules)
 const MODULE_VUE = {
   attente: 'attente', competences: 'competences', taches: 'taches', documents: 'documents', bg: 'bg', pnjs: 'pnj', 'ma-fiche-pnj': 'pnj',
   liens: 'liens', paiements: 'paiements', logistique: 'logistique', trombi: 'trombi', retour: 'retours', retours: 'retours', souvenir: 'souvenir',
@@ -310,7 +310,7 @@ const MENU_FORGE = [
   ]],
 ];
 const PAGES_FORGE = MENU_FORGE.flatMap(([, liens]) => liens);
-const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: (onglet) => { ongletsRetenus.profil = onglet; return vueProfil(); }, 'mes-demandes': (id) => vueMesDemandes(id), tableau: page('admin', 'vueTableau'), stats: page('stats', 'vueStats'), gns: page('admin', 'vueGns'), site: page('admin', 'vueSite'), demandes: (id) => vueDemandes(id), comptes: page('admin', 'vueAdmin'), partenaires: page('vitrines', 'vuePartenaires'), lettres: page('admin', 'vueLettres'),
+const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: vueProfil, 'mes-demandes': (id) => vueMesDemandes(id), tableau: page('admin', 'vueTableau'), stats: page('stats', 'vueStats'), gns: page('admin', 'vueGns'), site: page('admin', 'vueSite'), demandes: (id) => vueDemandes(id), comptes: page('admin', 'vueAdmin'), partenaires: page('vitrines', 'vuePartenaires'), lettres: page('admin', 'vueLettres'),
   'ma-vitrine': page('vitrines', 'vueMaVitrine'), vitrines: page('vitrines', 'vueVitrinesAValider'), abonnements: page('admin', 'vueAbonnements') };
 prechargerPage(location.hash.slice(1).split('/')[0]); // sans attendre la liste des GN
 let nbDemandesNouvelles = 0; // affiché à côté de « Demandes » dans le menu du super admin
@@ -548,6 +548,7 @@ async function router() {
     }
     if (tour !== tourRouteur) return;
     dessinerMenu(cle);
+    if (ONGLETS_DANS_ADRESSE.has(cle)) ongletsRetenus[cle] = param;
     await dessinerVue(tour, async () => VUES_FORGE[cle](param ? decodeURIComponent(param) : undefined));
     return;
   }
@@ -579,6 +580,7 @@ async function router() {
   compterNouveautes(cle).then((change) => {
     if (change && tour === tourRouteur && !document.getElementById('menu').contains(document.activeElement)) dessinerMenu(cle);
   }).catch(() => {});
+  if (ONGLETS_DANS_ADRESSE.has(cle)) ongletsRetenus[cle] = param;
   await dessinerVue(tour, async () => {
     await VUES[cle](param ? decodeURIComponent(param) : undefined);
     if (tour !== tourRouteur) return;
@@ -1114,7 +1116,7 @@ async function vueProfil() {
       || (nom === 'moi' && !blocParental.hidden && !document.getElementById('accord-parental').checked);
     const bouton = vue.querySelector(`.onglets-page [data-onglet="${nom}"]`);
     bouton.querySelector('.manque')?.remove();
-    if (manque) bouton.insertAdjacentHTML('beforeend', ' <span class="manque" role="img" aria-label="infos obligatoires à compléter" title="Infos obligatoires à compléter"></span>');
+    if (manque) bouton.insertAdjacentHTML('beforeend', pointManque('Infos obligatoires à compléter'));
   });
   form.addEventListener('input', majManques);
   form.addEventListener('change', majManques);
@@ -1383,29 +1385,42 @@ function brancherTri(table, valeurs, etat, redessiner) {
 }
 
 // Onglets dans une page : [data-onglet] montre les blocs dont data-panneau contient son nom.
-// L'onglet choisi est retenu (par page) si la page se redessine.
+// L'onglet choisi est retenu (par page) si la page se redessine. Un seul onglet possible : pas de barre, tout est montré.
+// alerte : point rouge sur l'onglet, avec ce texte au survol.
 const ongletsRetenus = {};
+// Pages dont l'adresse donne l'onglet (#site/emails) : lien direct possible, le menu ouvre toujours le premier
+const ONGLETS_DANS_ADRESSE = new Set(['profil', 'accueil', 'site', 'gns', 'stats', 'evenement', 'equipe', 'competences', 'charte', 'cloture', 'logistique']);
+const pointManque = (texte) => ` <span class="manque" role="img" aria-label="${esc(texte)}" title="${esc(texte)}"></span>`;
 function ongletsHtml(page, onglets) {
+  if (onglets.length < 2) return '';
   const actif = onglets.some(([k]) => k === ongletsRetenus[page]) ? ongletsRetenus[page] : onglets[0][0];
-  return `<div class="onglets onglets-page" role="tablist" data-page="${esc(page)}">${onglets.map(([k, libelle]) => `<button type="button" role="tab" data-onglet="${esc(k)}"${k === actif ? ' class="actif" aria-selected="true"' : ' aria-selected="false"'}>${esc(libelle)}</button>`).join('')}</div>`;
+  return `<div class="onglets onglets-page" role="tablist" data-page="${esc(page)}">${onglets.map(([k, libelle, alerte]) => `<button type="button" role="tab" data-onglet="${esc(k)}"${k === actif ? ' class="actif" aria-selected="true"' : ' aria-selected="false"'}>${esc(libelle)}${alerte ? pointManque(alerte) : ''}</button>`).join('')}</div>`;
 }
+// Rend la fonction qui ouvre un onglet par son nom
 function brancherOnglets(racine = vue) {
   const barre = racine.querySelector('.onglets-page');
-  if (!barre) return;
+  if (!barre) return () => {};
   const montrer = (nom) => {
     ongletsRetenus[barre.dataset.page] = nom;
     barre.querySelectorAll('[data-onglet]').forEach((b) => { const ok = b.dataset.onglet === nom; b.classList.toggle('actif', ok); b.setAttribute('aria-selected', ok); });
     racine.querySelectorAll('[data-panneau]').forEach((el) => { el.hidden = !el.dataset.panneau.split(' ').includes(nom); });
   };
-  barre.querySelectorAll('[data-onglet]').forEach((b) => { b.onclick = () => montrer(b.dataset.onglet); });
+  // choix de la personne : aussi dans l'adresse, pour le retrouver après un rechargement ou un retour en arrière
+  const choisir = (nom) => {
+    montrer(nom);
+    const { page } = barre.dataset;
+    if (ONGLETS_DANS_ADRESSE.has(page) && [page, ''].includes(location.hash.slice(1).split('/')[0])) history.replaceState(history.state, '', `#${page}/${nom}`);
+  };
+  barre.querySelectorAll('[data-onglet]').forEach((b) => { b.onclick = () => choisir(b.dataset.onglet); });
   // un champ obligatoire vide dans un onglet caché : on ouvre son onglet
   // (écouté sur chaque formulaire, redessiné avec la page : rien ne s'accumule sur « vue », qui reste en place)
   racine.querySelectorAll('form').forEach((f) => f.addEventListener('invalid', (e) => {
     if (e.target !== [...f.elements].find((c) => c.willValidate && !c.validity.valid)) return; // le premier seulement
     const p = e.target.closest('.panneau');
-    if (p && p.hidden) montrer(p.dataset.panneau.split(' ')[0]);
+    if (p && p.hidden) choisir(p.dataset.panneau.split(' ')[0]);
   }, true));
   montrer(barre.querySelector('.actif').dataset.onglet);
+  return choisir;
 }
 
 // Mon matériel : ce que l'orga remettra au joueur ou au PNJ (aussi rappelé sous la fiche)
