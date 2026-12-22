@@ -47,6 +47,13 @@ const navigateur = await chromium.launch();
 async function ouvrirSession(nom) {
   const contexte = await navigateur.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
   const page = await contexte.newPage();
+  // la carte réseau de la machine GitHub peut changer juste après un « docker run » : on recharge une fois, pour cette seule erreur
+  const goto = page.goto.bind(page);
+  page.goto = (url, options) => goto(url, options).catch((e) => {
+    if (!/ERR_NETWORK_CHANGED/.test(e.message)) throw e;
+    console.log(`  info  réseau de la machine de test coupé, nouvel essai : ${new URL(url).pathname}`);
+    return goto(url, options);
+  });
   const s = { nom, page, ou: nom, contexte, dialogues: [], reponse: true };
   page.on('pageerror', (e) => echec(s.ou, `erreur de script : ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/challenges\.cloudflare\.com|Turnstile/i.test(`${m.text()} ${m.location().url}`) && !/Failed to load resource/.test(m.text())) echec(s.ou, `console : ${m.text()}`); });
