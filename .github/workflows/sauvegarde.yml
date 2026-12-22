@@ -39,57 +39,27 @@ jobs:
           url=$(grep -oP "^const URL_PROD = '\K[^']*" js/config.js || true)
           cle=$(grep -oP "^const CLE_PROD = '\K[^']*" js/config.js || true)
           if [ -z "$url" ]; then echo "::notice::Mode démo : rien à faire."; echo "actif=non" >> "$GITHUB_OUTPUT"; exit 0; fi
-          code=$(curl -sS "$url/rest/v1/gns?select=id&limit=1" -H "apikey: $cle" -o reponse.txt -w '%{http_code}')
+          reveiller() { code=$(curl -sS --max-time 60 "$url/rest/v1/gns?select=id&limit=1" -H "apikey: $cle" -o reponse.txt -w '%{http_code}' || true); [ "$code" = 200 ]; }
+          touch reponse.txt
+          reveiller || { echo "::warning::Supabase répond $code, 2e essai dans 5 minutes."; sleep 300; reveiller || true; }
           if [ "$code" != 200 ]; then echo "::error::Supabase répond $code : $(head -c 300 reponse.txt)"; exit 1; fi
           echo "actif=oui" >> "$GITHUB_OUTPUT"
 
       - name: Sauvegarde chiffrée vers R2
+        id: prod
         if: github.ref_name == 'main' && steps.reveil.outputs.actif == 'oui' && env.DB_URL != '' && env.R2_ACCOUNT_ID != ''
-        run: |
-          set -euo pipefail
-          if [ -z "$PHRASE" ]; then echo "::error::Ajoutez le secret SAUVEGARDE_MOT_DE_PASSE (les sauvegardes sont toujours chiffrées)."; exit 1; fi
-          f="forgerole-$(date -u +%F).sql.gz.gpg"
-          docker run --rm -e DB_URL postgres:17 sh -c 'pg_dump "$DB_URL" --no-owner --no-privileges --schema=public --schema=auth' \
-            | gzip -9 \
-            | gpg --batch --yes --pinentry-mode loopback --passphrase "$PHRASE" --symmetric --cipher-algo AES256 -o "$f"
-          ls -la "$f"
-          if [ "$R2_JURIDICTION" = "aucune" ]; then ep="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"; else ep="https://$R2_ACCOUNT_ID.eu.r2.cloudflarestorage.com"; fi
-          aws s3 cp "$f" "s3://forge-sauvegardes/$f" --endpoint-url "$ep"
-          # on garde 30 jours de sauvegardes
-          limite=$(date -u -d '30 days ago' +%F)
-          aws s3 ls "s3://forge-sauvegardes/" --endpoint-url "$ep" | awk '{print $4}' | while read -r nom; do
-            jour=$(echo "$nom" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
-            if [ -n "$jour" ] && [[ "$jour" < "$limite" ]]; then aws s3 rm "s3://forge-sauvegardes/$nom" --endpoint-url "$ep"; fi
-          done
-          # et jamais plus de 1 Go en tout (les plus anciennes partent d'abord), pour rester dans l'offre gratuite
-          aws s3 ls "s3://forge-sauvegardes/" --endpoint-url "$ep" | sort -k4 | awk '{print $3, $4}' > liste.txt
-          total=$(awk '{s+=$1} END {print s+0}' liste.txt)
-          while [ "$total" -gt 1000000000 ] && [ "$(wc -l < liste.txt)" -gt 1 ]; do
-            read -r octets nom < liste.txt
-            aws s3 rm "s3://forge-sauvegardes/$nom" --endpoint-url "$ep"
-            total=$((total - octets)); sed -i 1d liste.txt
-          done
-          # place prise par les sauvegardes : comptée dans la jauge de stockage du site
-          docker run --rm -e DB_URL postgres:17 psql "$DB_URL" -v ON_ERROR_STOP=1 -q \
-            -c "insert into public.forge_secrets (cle, valeur) values ('sauvegardes_octets', '$total') on conflict (cle) do update set valeur = excluded.valeur"
+        run: .github/scripts/deux-essais.sh 300 .github/scripts/sauvegarder.sh
 
       # base de test (bêta) : même bucket, même chiffrement, même nettoyage ci-dessus (30 jours, 1 Go en tout)
       - name: Sauvegarde chiffrée de la base de test
+        id: test
         if: ${{ !cancelled() && env.DB_URL_TEST != '' && env.R2_ACCOUNT_ID != '' && env.PHRASE != '' }}
-        run: |
-          set -euo pipefail
-          f="test-forgerole-$(date -u +%F).sql.gz.gpg"
-          docker run --rm -e DB_URL_TEST postgres:17 sh -c 'pg_dump "$DB_URL_TEST" --no-owner --no-privileges --schema=public --schema=auth' \
-            | gzip -9 \
-            | gpg --batch --yes --pinentry-mode loopback --passphrase "$PHRASE" --symmetric --cipher-algo AES256 -o "$f"
-          ls -la "$f"
-          if [ "$R2_JURIDICTION" = "aucune" ]; then ep="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"; else ep="https://$R2_ACCOUNT_ID.eu.r2.cloudflarestorage.com"; fi
-          aws s3 cp "$f" "s3://forge-sauvegardes/$f" --endpoint-url "$ep"
+        run: .github/scripts/deux-essais.sh 300 .github/scripts/sauvegarder-test.sh
 
       - name: Prévenir l'admin en cas d'échec
         if: failure()
         run: |
-          .github/scripts/alerte.sh "La sauvegarde de cette nuit a échoué" "La sauvegarde nocturne de la base (ou le réveil de Supabase) n'a pas marché. Le site peut être en pause ou la sauvegarde manquante : regardez le détail, puis relancez le travail « Sauvegarde et réveil » à la main."
+          .github/scripts/alerte.sh "${{ steps.reveil.outcome == 'success' && steps.prod.outcome != 'failure' && 'TEST' || steps.test.outcome == 'failure' && 'PROD et TEST' || 'PROD' }}" "La sauvegarde de cette nuit a échoué" "La sauvegarde nocturne de la base (ou le réveil de Supabase) n'a pas marché. Le site peut être en pause ou la sauvegarde manquante : regardez le détail, puis relancez le travail « Sauvegarde et réveil » à la main."
 
 # Pour restaurer : télécharger le fichier depuis R2, puis
 #   gpg -d forgerole-AAAA-MM-JJ.sql.gz.gpg | gunzip | psql "<connexion Supabase>"

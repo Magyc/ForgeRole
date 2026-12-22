@@ -24,24 +24,36 @@ jobs:
       - name: Pages, base et fichiers
         id: verif
         run: |
-          pannes=""
-          essai() { # nom, adresse, [en-tête]
-            for i in 1 2 3; do
-              code=$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 20 ${3:+-H "$3"} "$2" || echo 000)
-              [ "$code" = 200 ] && { echo "OK  $1 ($code)"; return; }
-              sleep 20
-            done
-            echo "::error::$1 répond $code"; pannes="$pannes\n- $1 : réponse $code ($2)"
-          }
           url=$(grep -oP "^const URL_PROD = '\K[^']*" js/config.js); cle=$(grep -oP "^const CLE_PROD = '\K[^']*" js/config.js)
-          essai "Site forgerole.fr" "https://forgerole.fr/"
-          essai "Espace des joueurs" "https://forgerole.fr/espace.html"
-          essai "Base de données (prod)" "$url/rest/v1/gns?select=id&limit=1" "apikey: $cle"
-          essai "Site de test" "https://test.forgerole.fr/"
-          if [ -n "$pannes" ]; then printf "pannes<<FIN\n%b\nFIN\n" "$pannes" >> "$GITHUB_OUTPUT"; exit 1; fi
+          controles="PROD|Site forgerole.fr|https://forgerole.fr/|
+          PROD|Espace des joueurs|https://forgerole.fr/espace.html|
+          PROD|Base de données|$url/rest/v1/gns?select=id&limit=1|apikey: $cle
+          TEST|Site de test|https://test.forgerole.fr/|"
+          passer() { # garde dans « rates » ce qui ne répond pas
+            rates=""; pannes=""; sites=""
+            while IFS='|' read -r site nom adresse entete; do
+              site=$(echo "$site" | tr -d ' ')
+              code=$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 20 ${entete:+-H "$entete"} "$adresse" || true)
+              if [ "$code" = 200 ]; then echo "OK  $nom ($site)"; continue; fi
+              echo "$nom ($site) répond $code"
+              rates="$rates$site|$nom|$adresse|$entete"$'\n'
+              pannes="$pannes- $nom ($site) : réponse $code (${adresse%%\?*})"$'\n'
+              case "$sites" in *"$site"*) ;; *) sites="${sites:+$sites et }$site" ;; esac
+            done <<< "$1"
+          }
+          passer "$controles"
+          if [ -n "$rates" ]; then
+            echo "::warning::Panne possible, 2e essai dans 10 minutes."; sleep 600
+            passer "${rates%$'\n'}"
+          fi
+          if [ -n "$rates" ]; then
+            echo "::error::Toujours en panne : $sites"
+            { echo "sites=$sites"; echo "pannes<<FIN"; echo "$pannes"; echo "FIN"; } >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
 
       - name: Prévenir l'admin
         if: failure()
         run: |
-          .github/scripts/alerte.sh "Le site ne répond pas" "Une vérification automatique a échoué (3 essais à 20 secondes d'écart) :
+          .github/scripts/alerte.sh "${{ steps.verif.outputs.sites || 'PROD' }}" "Le site ne répond pas" "Une vérification automatique a échoué deux fois, à 10 minutes d'écart :
           ${{ steps.verif.outputs.pannes }}"

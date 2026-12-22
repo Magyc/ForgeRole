@@ -1,5 +1,6 @@
 // Parcourt le site comme un visiteur et signale les pages en erreur, puis essaie l'alerte « texte non enregistré ».
 //   node tests/site.mjs demo                          fichiers du dépôt, en mode démo (aucune base)
+//   node tests/site.mjs demo profil                   seulement le parcours « profil allégé »
 //   JETON_TESTS=… node tests/site.mjs test            test.forgerole.fr, avec les comptes fictifs
 //   JETON_TESTS=… node tests/site.mjs test admin      test.forgerole.fr, écrans Admin ForgeRôle (compte admin fictif ouvert avant)
 // Les comptes fictifs n'ont pas de mot de passe connu : JETON_TESTS, tiré au sort par le workflow le temps des tests, les ouvre.
@@ -297,6 +298,85 @@ async function alerteSaisie(s) {
   }
 }
 
+// ---------- Profil allégé : infos facultatives sans GN, demandées à l'inscription (démo : crée un compte) ----------
+async function profilAllege() {
+  const s = await ouvrirSession('Compte neuf');
+  const { page } = s;
+  const obligatoires = () => page.$$eval('#form-profil [required]', (l) => l.map((c) => c.name).sort().join(' '));
+  const points = () => page.locator('#vue .onglets-page .manque').count();
+  const TOUT = 'date_naissance nom prenom telephone urgence_nom urgence_telephone';
+
+  // visiteur : l'inscription commence sur la page du GN, le compte est créé ensuite
+  await page.goto(`${base}/gn.html?g=chronophages`, { waitUntil: 'networkidle' });
+  await page.locator('button:visible', { hasText: /^S'inscrire/ }).first().click();
+  verifier('visiteur : infos annoncées, pas demandées', !(await page.locator('dialog [name=telephone]').count()), 'champ affiché sans compte');
+  for (const n of ['charte', 'droit_image']) if (await page.locator(`dialog [name=${n}]`).count()) await page.locator(`dialog [name=${n}]`).first().check();
+  await page.click('dialog [value=ok]');
+  await page.waitForSelector('#form-inscription:not([hidden]) [type=submit]:not([disabled])');
+  for (const [k, v] of [['nom', 'Essai'], ['prenom', 'Neuf'], ['email', 'neuf@demo.fr'], ['password', 'Forge-Essai-2026'], ['password2', 'Forge-Essai-2026']]) await page.fill(`#form-inscription [name=${k}]`, v);
+  await page.check('#form-inscription [name=cgu]');
+  await page.click('#form-inscription [type=submit]');
+  await page.waitForSelector('dialog [name=telephone]');
+  await page.click('dialog [value=annuler]');
+  await menuPret(page, 'jeux');
+  await allerA(s, 'profil', 'sans GN');
+  verifier('sans GN : seuls le nom et le prénom sont obligatoires', await obligatoires() === 'nom prenom' && !(await points()), await obligatoires());
+  verifier('sans GN : la note l\'explique', /facultatifs/.test(await page.locator('.note-infos').first().innerText()), 'note absente');
+  await page.fill('#f-discord', 'neuf');
+  await page.click('#form-profil [type=submit]');
+  await page.waitForSelector('.toast-ok');
+  console.log('  ok  sans GN : profil enregistré sans les infos facultatives');
+
+  const cas = await page.evaluate(async (url) => {
+    const { erreurTelephone: e, formaterTelephone: f } = await import(url);
+    const bons = ['0612345678', '06.12.34.56.78', '+33 (0)6 12 34 56 78', '0033612345678', '+32 470 12 34 56', '+32 (0)470 12 34 56', '0041 79 123 45 67', '+352 621 123 456', '+262 692 12 34 56', '+1 514 555 0199', ''];
+    const mauvais = ['061234567', '06123456789', '1234567890', '+33 6 12 34', 'abc', '06 12 34 56 7x', '+41 79 123', '470123456', '+', '0000000000'];
+    return { refuses: bons.filter((x) => e(x)), acceptes: mauvais.filter((x) => !e(x)), formats: ['0612345678', '+33(0)612345678', '0041 79 123 45 67'].map(f).join(' | ') };
+  }, `/js/ui.js${await page.$eval('script[src*="espace.js"]', (x) => new URL(x.src).search)}`);
+  verifier('téléphone : bons numéros acceptés', !cas.refuses.length, cas.refuses.join(', '));
+  verifier('téléphone : mauvais numéros refusés', !cas.acceptes.length, cas.acceptes.join(', '));
+  verifier('téléphone : présentation', cas.formats === '06 12 34 56 78 | +33 6 12 34 56 78 | +41 79 123 45 67', cas.formats);
+
+  // déjà connecté : tout est demandé dans la fenêtre d'inscription
+  await allerA(s, 'jeux', 'inscription');
+  await page.locator('[data-rejoindre]:not([disabled])').filter({ hasText: 'S\'inscrire' }).first().click();
+  await page.waitForSelector('dialog [name=telephone]');
+  if (await page.locator('dialog [name=code]').count()) await page.fill('dialog [name=code]', 'ARVEL');
+  for (const n of ['charte', 'droit_image']) if (await page.locator(`dialog [name=${n}]`).count()) await page.locator(`dialog [name=${n}]`).first().check();
+  const il_y_a = (ans) => `${new Date().getFullYear() - ans}-01-01`;
+  await page.fill('dialog [name=date_naissance]', il_y_a(12));
+  verifier('moins de 15 ans : accord parental demandé', await page.locator('dialog [data-parental]').isVisible(), 'case absente');
+  await page.fill('dialog [name=date_naissance]', il_y_a(30));
+  await page.fill('dialog [name=urgence_nom]', 'Marie Essai (mère)');
+  await page.fill('dialog [name=urgence_telephone]', '+32 470 12 34 56');
+  await page.fill('dialog [name=telephone]', '06 12');
+  await page.click('dialog [value=ok]');
+  verifier('inscription : numéro incomplet refusé', await page.locator('dialog[open]').count() === 1, 'fenêtre fermée');
+  await page.fill('dialog [name=telephone]', '0612345678');
+  await Promise.all([page.waitForEvent('load'), page.click('dialog [value=ok]')]);
+  await menuPret(page, 'inscription');
+  await vuePrete(s);
+  await allerA(s, 'profil', 'inscrit');
+  verifier('inscrit : les infos sont obligatoires et remplies', await obligatoires() === TOUT && !(await points()) && await page.inputValue('#f-telephone') === '06 12 34 56 78', `${await obligatoires()} ; ${await page.inputValue('#f-telephone')}`);
+  await page.fill('#f-telephone', '');
+  verifier('inscrit : point rouge si une info manque', await points() === 1, `${await points()} point(s)`);
+
+  // un ancien numéro mal écrit ne bloque pas l'enregistrement
+  await page.evaluate(() => {
+    for (const k of Object.keys(localStorage)) {
+      const v = localStorage.getItem(k);
+      if (v.includes('neuf@demo.fr')) localStorage.setItem(k, v.replaceAll('06 12 34 56 78"', '06 12"'));
+    }
+  });
+  await page.reload();
+  await vuePrete(s);
+  verifier('ancien numéro incorrect : signalé', await page.locator('#vue .tel-a-verifier').count() === 1 && await page.inputValue('#f-telephone') === '06 12', 'pas de message');
+  await page.fill('#f-discord', 'neuf2');
+  await page.click('#form-profil [type=submit]');
+  verifier('ancien numéro incorrect : profil enregistré', await page.waitForSelector('.toast-ok', { timeout: 5000 }).then(() => true, () => false), 'enregistrement bloqué');
+  await s.contexte.close();
+}
+
 // ---------- Compte admin fictif : active la double authentification, comme un vrai admin ----------
 function codeTotp(secret, t = Date.now()) {
   const bits = [...secret.replace(/[\s=]/g, '').toUpperCase()].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
@@ -361,14 +441,15 @@ const COMPTES = DEMO
 const essayer = async (nom, fn) => {
   try { await fn(); console.log(`${nom} : terminé`); } catch (e) { echec(nom, e.message.split('\n')[0]); }
 };
-if (partie === 'admin') await essayer('Écrans Admin ForgeRôle', parcoursAdmin);
+if (partie === 'profil') await essayer('Profil allégé', profilAllege);
+else if (partie === 'admin') await essayer('Écrans Admin ForgeRôle', parcoursAdmin);
 else {
   await essayer('Pages publiques', pagesPubliques);
   if (!DEMO) await essayer('Protections', protections);
   // quatre comptes à la fois
   const aFaire = [...COMPTES.entries()];
   const file = async () => { for (let c = aFaire.shift(); c; c = aFaire.shift()) await compte(...c); };
-  await Promise.all([file(), file(), file(), file()]);
+  await Promise.all([file(), file(), file(), file(), DEMO && essayer('Profil allégé', profilAllege)]);
 }
 async function compte(i, [nom, email]) {
     await essayer(nom, async () => {
