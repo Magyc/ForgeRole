@@ -3,11 +3,11 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=102';
-import { demanderJetonAntiRobot } from './antirobot.js?v=102';
+} from './ui.js?v=103';
+import { demanderJetonAntiRobot } from './antirobot.js?v=103';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=102';
+export const VERSION = '?v=103';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri;
@@ -113,7 +113,8 @@ async function vueTableau() {
         <td>${esc(g.date_debut ? fmtDateCourte(g.date_debut) : '—')}</td>
         <td>${remplissage(g.joueurs, g.places_max)}</td>
         <td>${g.places_pnj ? remplissage(g.pnj, g.places_pnj) : '—'}</td></tr>`).join('')}</tbody>
-    </table></div>` : '<p class="vide">Aucun GN publié à venir.</p>'}`;
+    </table></div>` : '<p class="vide">Aucun GN publié à venir.</p>'}
+    <p><a href="#stats">Toutes les statistiques</a> : fréquentation, GN, modules utilisés, e-mails envoyés.</p>`;
 }
 
 // Réglages du site (super admin) : stockage, dons, e-mails, association, entretien

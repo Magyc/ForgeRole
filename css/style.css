@@ -768,6 +768,30 @@ a.stat-tuile:hover { border-color: var(--accent); }
 .stat-valeur { font-size: 1.8rem; line-height: 1.1; }
 .stat-detail { font-size: .82rem; color: var(--texte-doux); }
 
+/* ---------- Statistiques de l'admin (js/pages-stats.js) ---------- */
+.sr-seulement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.stat-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.stat-grille > .carte { margin: 0; min-width: 0; }
+.stat-graphe { margin: 0; }
+.stat-graphe figcaption { font-weight: 700; margin-bottom: .8rem; }
+.stat-colonnes { display: flex; gap: 2px; height: 11rem; margin: 0; padding: 0; list-style: none; }
+.stat-colonnes li { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 1.5rem; }
+.stat-colonnes li:hover .stat-colonne { filter: brightness(1.15); }
+.stat-colonne { width: 70%; max-width: 24px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.stat-colonne-valeur { flex: none; font-size: .75rem; line-height: 1.5; }
+.stat-colonne-mois { position: absolute; bottom: 0; left: 0; right: 0; padding-top: .2rem; border-top: 1px solid var(--bordure); font-size: .68rem; line-height: 1.2rem; text-align: center; color: var(--texte-doux); }
+.stat-barres { display: grid; gap: .7rem; margin: 0 0 .8rem; padding: 0; list-style: none; }
+.stat-barres li { display: grid; grid-template-columns: 1fr auto; gap: .2rem .6rem; font-size: .92rem; }
+.stat-barres .stat-barre { grid-column: 1 / -1; grid-row: 2; }
+.stat-barre { display: flex; gap: 2px; height: .6rem; background: var(--fond-pastille); border-radius: 4px; overflow: hidden; }
+.stat-barre span { background: var(--accent); border-radius: 0 4px 4px 0; }
+.stat-barre .stat-clair, .stat-cle-clair { background: color-mix(in srgb, var(--accent) 40%, var(--fond-carte)); }
+.stat-legende { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: .88rem; color: var(--texte-doux); }
+.stat-cle { display: inline-block; width: .8rem; height: .8rem; border-radius: 3px; vertical-align: -.1rem; }
+.stat-cle-plein { background: var(--accent); }
+.stat-modules td { vertical-align: middle; }
+.stat-modules-barre { width: 30%; min-width: 7rem; }
+
 /* ----- Partenaires : encarts discrets et annuaire ----- */
 .encarts { margin: 2rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--bordure); }
 .encarts-titre { margin: 0 0 .6rem; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--texte-doux); }

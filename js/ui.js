@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=102';
-import { debutEnregistrement } from './saisie.js?v=102';
+import { markdownHtml } from './markdown.js?v=103';
+import { debutEnregistrement } from './saisie.js?v=103';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

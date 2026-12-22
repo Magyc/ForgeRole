@@ -2090,6 +2090,7 @@ alter table public.courriels add column if not exists bouton text;    -- texte d
 alter table public.courriels add column if not exists essais int not null default 0;
 alter table public.courriels add column if not exists reserve_le timestamptz;
 alter table public.courriels add column if not exists erreur text;
+alter table public.courriels add column if not exists gn_id uuid;    -- GN concerné (vide = ForgeRôle), pour les statistiques
 -- 0 : e-mails du service (inscription, réponses…) ; 1 : lettres d'infos, envoyées après les autres
 alter table public.courriels add column if not exists priorite int not null default 0;
 -- Plafond d'e-mails envoyés en 24 heures (offre gratuite de Brevo : 300 par jour) ;
@@ -2097,7 +2098,9 @@ alter table public.courriels add column if not exists priorite int not null defa
 alter table public.forge_reglages add column if not exists courriels_par_jour int not null default 280 check (courriels_par_jour between 1 and 100000);
 
 -- Ajoute un e-mail à la file (envoyé dans la minute par la fonction serveur forge-envoi)
-create or replace function public.ajouter_courriel(u uuid, dest text, sujet text, corps text, motif text, lien text default null, bouton text default null)
+-- « gn » : GN concerné, à donner seulement si le lien n'y mène pas (sinon courriel_gn le retrouve)
+drop function if exists public.ajouter_courriel(uuid, text, text, text, text, text, text);
+create or replace function public.ajouter_courriel(u uuid, dest text, sujet text, corps text, motif text, lien text default null, bouton text default null, gn uuid default null)
 returns void
 language plpgsql security definer set search_path = public
 as $$
@@ -2106,11 +2109,11 @@ begin
   if dest is null or dest !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or lower(dest) like '%.invalid' then
     return;
   end if;
-  insert into public.courriels (user_id, destinataire, sujet, corps, motif, lien, bouton)
-    values (u, lower(dest), left(sujet, 200), corps, motif, lien, bouton);
+  insert into public.courriels (user_id, destinataire, sujet, corps, motif, lien, bouton, gn_id)
+    values (u, lower(dest), left(sujet, 200), corps, motif, lien, bouton, gn);
 end;
 $$;
-revoke execute on function public.ajouter_courriel(uuid, text, text, text, text, text, text) from public, anon, authenticated;
+revoke execute on function public.ajouter_courriel(uuid, text, text, text, text, text, text, uuid) from public, anon, authenticated;
 
 -- Appelle une fonction serveur Supabase (Edge Function) sans attendre la réponse.
 -- Ne fait rien tant que l'adresse du projet n'est pas connue ou que pg_net n'est pas activé.
@@ -6489,7 +6492,7 @@ begin
     'Bonjour,' || chr(10) || chr(10) || 'L''équipe orga de ' || nom_gn || ' a annulé votre inscription.' || chr(10) || chr(10)
     || 'Motif : ' || motif || chr(10) || chr(10)
     || 'Pour toute question, écrivez à l''équipe orga depuis la page du GN ou via le formulaire de contact de ForgeRôle.',
-    'retrait_gn', null, null);
+    'retrait_gn', null, null, g);
   perform public.discord_mp(g, u, 'retrait', jsonb_build_object('motif', left(motif, 500)));
   if not p.liste_attente then
     select count(*) into attente from public.participations where gn_id = g and liste_attente and role = p.role;
@@ -7045,3 +7048,177 @@ create index if not exists invitations_utilisee_par on public.invitations_gn(uti
 create index if not exists journal_auteur on public.journal(auteur);
 create index if not exists discord_file_gn on public.discord_file(gn_id);
 create index if not exists discord_etats_user on public.discord_etats(user_id);
+
+-- =====================================================================
+--  Statistiques de l'Admin ForgeRôle (22/12)
+--  Des totaux seulement : aucun nom, aucune adresse. Les e-mails envoyés sont effacés au bout de
+--  3 mois ; stats_courriels en garde le nombre par jour, par GN et par type.
+-- =====================================================================
+-- GN d'un e-mail, retrouvé dans son lien (espace.html?gn=<adresse>#… ou gn.html?g=<adresse>…)
+create or replace function public.gn_du_lien(lien text)
+returns uuid
+language sql stable security definer set search_path = public
+as $$ select id from public.gns where slug = substring(lien from '^(?:espace[.]html[?]gn=|gn[.]html[?]g=)([a-z0-9-]+)'); $$;
+revoke execute on function public.gn_du_lien(text) from public, anon, authenticated;
+
+create or replace function public.courriel_gn()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  new.gn_id := coalesce(new.gn_id, public.gn_du_lien(new.lien));
+  return new;
+end;
+$$;
+revoke execute on function public.courriel_gn() from public, anon, authenticated;
+drop trigger if exists courriel_gn on public.courriels;
+create trigger courriel_gn before insert on public.courriels for each row execute function public.courriel_gn();
+
+-- gn_id sans clé étrangère : le total reste juste après la suppression d'un GN
+create table if not exists public.stats_courriels (
+  jour date not null,
+  gn_id uuid,
+  motif text not null,
+  nb int not null default 0,
+  unique nulls not distinct (jour, gn_id, motif)
+);
+alter table public.stats_courriels enable row level security;
+revoke all on public.stats_courriels from anon, authenticated;
+
+-- Type gardé dans les statistiques : l'admin ne doit pas deviner qu'un GN a reçu un signalement bien-être
+create or replace function public.motif_stats(motif text)
+returns text
+language sql immutable
+as $$ select case when motif is null or motif = 'bienetre' then 'autre' else motif end; $$;
+
+create or replace function public.compter_courriel()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  insert into public.stats_courriels as s (jour, gn_id, motif, nb)
+    values ((new.envoye_le at time zone 'Europe/Paris')::date, new.gn_id, public.motif_stats(new.motif), 1)
+  on conflict (jour, gn_id, motif) do update set nb = s.nb + 1;
+  return null;
+end;
+$$;
+revoke execute on function public.compter_courriel() from public, anon, authenticated;
+drop trigger if exists compter_courriel on public.courriels;
+create trigger compter_courriel after update of envoye_le on public.courriels
+  for each row when (old.envoye_le is null and new.envoye_le is not null) execute function public.compter_courriel();
+
+-- Première installation : reprend les e-mails des 3 derniers mois encore en base
+do $$
+begin
+  if not exists (select 1 from public.stats_courriels) then
+    update public.courriels set gn_id = public.gn_du_lien(lien) where gn_id is null and lien is not null;
+    update public.courriels c set gn_id = (select g.id from public.gns g where starts_with(c.sujet, '[' || g.nom || '] ') limit 1)
+      where c.gn_id is null and c.motif = 'retrait_gn';
+    insert into public.stats_courriels (jour, gn_id, motif, nb)
+      select (envoye_le at time zone 'Europe/Paris')::date, gn_id, public.motif_stats(motif), count(*)
+      from public.courriels where envoye_le is not null group by 1, 2, 3;
+  end if;
+end;
+$$;
+
+-- Tout ce que montre la page Statistiques, en un appel
+create or replace function public.stats_detaillees()
+returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  ce_mois date := date_trunc('month', now() at time zone 'Europe/Paris')::date;
+  debut date := (date_trunc('month', now() at time zone 'Europe/Paris') - interval '11 months')::date;
+  r jsonb;
+begin
+  if not public.is_super_admin() then
+    raise exception 'Réservé à l’admin ForgeRôle';
+  end if;
+  r := jsonb_build_object(
+    -- comptes créés et inscriptions, mois par mois sur 12 mois
+    'mois', (select jsonb_agg(jsonb_build_object('mois', to_char(m, 'YYYY-MM'), 'comptes', coalesce(c.n, 0), 'inscriptions', coalesce(i.n, 0)) order by m)
+      from generate_series(debut, ce_mois, interval '1 month') m
+      left join (select date_trunc('month', created_at at time zone 'Europe/Paris') as k, count(*) as n from auth.users group by 1) c on c.k = m
+      left join (select date_trunc('month', created_at at time zone 'Europe/Paris') as k, count(*) as n from public.participations
+                 where role in ('joueur', 'pnj') group by 1) i on i.k = m),
+    'connexions', (select jsonb_build_object(
+        'j7', count(*) filter (where last_sign_in_at > now() - interval '7 days'),
+        'j30', count(*) filter (where last_sign_in_at > now() - interval '30 days'),
+        'j90', count(*) filter (where last_sign_in_at > now() - interval '90 days'),
+        'total', count(*)) from auth.users),
+    -- du compte créé à la fiche envoyée : nombre de personnes à chaque étape
+    'parcours', (select jsonb_build_object(
+        'comptes', count(*),
+        'confirmes', count(*) filter (where u.email_confirmed_at is not null),
+        'inscrits', count(*) filter (where x.inscrit),
+        'valides', count(*) filter (where x.valide),
+        'fiches', count(*) filter (where x.fiche))
+      from auth.users u cross join lateral (select
+        exists (select 1 from public.participations p where p.user_id = u.id and p.role in ('joueur', 'pnj')) as inscrit,
+        exists (select 1 from public.participations p where p.user_id = u.id and p.role in ('joueur', 'pnj') and p.inscription_valide_le is not null) as valide,
+        exists (select 1 from public.personnages f join public.participations p on p.gn_id = f.gn_id and p.user_id = f.joueur_id and p.role = 'joueur'
+                where f.joueur_id = u.id and f.statut <> 'brouillon') as fiche) x),
+    -- à combien de GN chacun s'est inscrit (joueur ou PNJ)
+    'fidelite', (select jsonb_build_object('un', count(*) filter (where n = 1), 'deux', count(*) filter (where n = 2), 'trois', count(*) filter (where n >= 3))
+      from (select count(*) as n from public.participations where role in ('joueur', 'pnj') group by user_id) t),
+    'discord_lies', (select count(*) from public.discord_comptes),
+    'demandes', (select jsonb_build_object('nb', count(*), 'repondues', count(rep), 'delai_h', percentile_cont(0.5) within group (order by extract(epoch from rep - created_at) / 3600))
+      from (select d.created_at, (select min(m.created_at) from public.demande_messages m where m.demande_id = d.id and m.de_la_forge) as rep
+            from public.demandes d where d.gn_id is null) t));
+
+  return r || jsonb_build_object(
+    'gns', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', g.id, 'nom', g.nom, 'slug', g.slug, 'statut', g.statut, 'desactive', g.desactive_le is not null,
+        'date_debut', g.date_debut, 'places_max', g.places_max, 'places_pnj', g.places_pnj, 'modules', g.modules,
+        'joueurs', p.joueurs, 'pnj', p.pnj, 'orgas', p.orgas, 'attente', p.attente, 'valides', p.valides, 'nouveaux_30j', p.nouveaux,
+        'octets', coalesce((select sum(o.octets) from public.stockage_objets o where g.id::text = any (string_to_array(o.cle, '/'))), 0),
+        'questions', q.nb, 'questions_repondues', q.repondues, 'delai_h', q.delai,
+        -- ce que chaque module contient vraiment (0 = activé peut-être, mais jamais servi)
+        'usages', jsonb_build_object(
+          'competences', (select count(*) from public.competences t where t.gn_id = g.id),
+          'bg', (select count(*) from public.bg_fichiers t where t.gn_id = g.id),
+          'taches', (select count(*) from public.taches t where t.gn_id = g.id),
+          'equipe', (select count(*) from public.equipe t where t.gn_id = g.id),
+          'documents', (select count(*) from public.documents t where t.gn_id = g.id),
+          'pnj', p.pnj,
+          'securite', (select count(*) from public.charte_acceptations t where t.gn_id = g.id),
+          'attente', p.attente,
+          'tablees', (select count(*) from public.tablees t where t.gn_id = g.id),
+          'faq', (select count(*) from public.faq t where t.gn_id = g.id),
+          'groupes', (select count(*) from public.groupes t where t.gn_id = g.id),
+          'droit_image', (select count(*) from public.droits_image t where t.gn_id = g.id),
+          'liens', (select count(*) from public.liens_persos t where t.gn_id = g.id),
+          'paiements', (select count(*) from public.paiements t where t.gn_id = g.id),
+          'logistique', (select count(*) from public.logistique t where t.gn_id = g.id),
+          'trombi', p.trombi,
+          'retours', (select count(*) from public.retours t where t.gn_id = g.id),
+          'envois', (select count(*) from public.documents_demandes t where t.gn_id = g.id),
+          'dotations', (select count(*) from public.dotations t where t.gn_id = g.id),
+          'partenaires', (select count(*) from public.gn_partenaires t where t.gn_id = g.id and t.statut = 'accepte'),
+          'souvenir', case when coalesce(g.souvenir, '{}'::jsonb) = '{}'::jsonb then 0 else 1 end,
+          'discord', (select count(*) from public.gn_discord t where t.gn_id = g.id and t.guild_id is not null)))
+        order by g.date_debut desc nulls last, g.nom)
+      from public.gns g
+      cross join lateral (select
+        count(*) filter (where role = 'joueur' and not liste_attente) as joueurs,
+        count(*) filter (where role = 'pnj' and not liste_attente) as pnj,
+        count(*) filter (where role in ('mj', 'mjplus')) as orgas,
+        count(*) filter (where liste_attente) as attente,
+        count(*) filter (where role in ('joueur', 'pnj') and not liste_attente and inscription_valide_le is not null) as valides,
+        count(*) filter (where role in ('joueur', 'pnj') and created_at > now() - interval '30 days') as nouveaux,
+        count(*) filter (where trombi_accord) as trombi
+        from public.participations where gn_id = g.id) p
+      cross join lateral (select count(*) as nb, count(rep) as repondues,
+          percentile_cont(0.5) within group (order by extract(epoch from rep - created_at) / 3600) as delai
+        from (select d.created_at, (select min(m.created_at) from public.demande_messages m where m.demande_id = d.id and m.de_la_forge) as rep
+              from public.demandes d where d.gn_id = g.id) t) q), '[]'::jsonb),
+    -- e-mails partis : [{ mois, gn_id, motif, nb }] sur 12 mois
+    'courriels', coalesce((select jsonb_agg(jsonb_build_object('mois', to_char(t.m, 'YYYY-MM'), 'gn_id', t.gn_id, 'motif', t.motif, 'nb', t.nb))
+      from (select date_trunc('month', jour) as m, gn_id, motif, sum(nb) as nb from public.stats_courriels where jour >= debut group by 1, 2, 3) t), '[]'::jsonb),
+    'courriels_depuis', (select min(jour) from public.stats_courriels),
+    'courriels_record', (select jsonb_build_object('jour', jour, 'nb', sum(nb)) from public.stats_courriels where jour >= debut group by jour order by sum(nb) desc, jour desc limit 1),
+    'courriels_par_jour', coalesce((select courriels_par_jour from public.forge_reglages where id = 1), 280));
+end;
+$$;
+revoke execute on function public.stats_detaillees() from public, anon;
+grant execute on function public.stats_detaillees() to authenticated;

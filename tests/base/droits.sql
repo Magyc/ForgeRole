@@ -99,6 +99,19 @@ select pg_temp.refuse('Admin sans double authentification : réglages fermés', 
 select pg_temp.voit('Admin avec double authentification : droits actifs', 19, 'select is_super_admin()::int::bigint', 1, 'aal2');
 select pg_temp.accepte('Admin avec double authentification : réglages ouverts', 19, $$update forge_reglages set dons_actifs = true$$, 'aal2');
 select pg_temp.voit('Admin : ne lit pas les signalements bien-être', 19, 'select count(*) from signalements_bienetre', 0, 'aal2');
+-- Statistiques : réservées à l'admin, un e-mail parti est compté pour son GN
+select pg_temp.refuse('Un ORGA+ n''ouvre pas les statistiques de ForgeRôle', 1, 'select stats_detaillees()');
+select pg_temp.refuse('Un ORGA+ ne lit pas le compte des e-mails', 1, 'select * from stats_courriels');
+select pg_temp.voit('L''admin ouvre les statistiques, avec tous les GN', 19, 'select (jsonb_array_length(stats_detaillees() -> ''gns'') = (select count(*) from gns))::int::bigint', 1, 'aal2');
+delete from stats_courriels;
+select ajouter_courriel(null, 'a@exemple.fr', 'S', 'C', 'inscription_validee', lien_gn(pg_temp.g(1), 'accueil'));
+select ajouter_courriel(null, 'a@exemple.fr', 'S', 'C', 'bienetre', lien_gn(pg_temp.g(1), 'bienetre/x'));
+select ajouter_courriel(null, 'a@exemple.fr', 'S', 'C', 'retrait_gn', null, null, pg_temp.g(1));
+select ajouter_courriel(null, 'a@exemple.fr', 'S', 'C', 'stockage', 'espace.html#site');
+update courriels set envoye_le = now() where destinataire = 'a@exemple.fr';
+update courriels set envoye_le = now() + interval '1 minute' where destinataire = 'a@exemple.fr';
+insert into resultats select 'E-mails comptés une fois, par GN', count(*) filter (where gn_id = pg_temp.g(1)) = 3 and sum(nb) = 4, sum(nb)::text from stats_courriels;
+insert into resultats select 'E-mails bien-être sans leur type dans les statistiques', count(*) = 0, count(*)::text from stats_courriels where motif = 'bienetre';
 -- Toutes les tables sont protégées
 insert into resultats select 'Table protégée (RLS) : ' || tablename, rowsecurity, 'RLS désactivée' from pg_tables where schemaname = 'public';
 \o

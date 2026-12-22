@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=102';
+import { erreurMotDePasse } from './motdepasse.js?v=103';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -2105,6 +2105,75 @@ export function create() {
         },
         lettres_abonnes: n('profiles', (p) => p.lettres_forge),
         stockage: await this.etatStockage(),
+      };
+    },
+    async statsDetaillees() {
+      exigerSuperAdmin();
+      const db = lireDb();
+      const t = (nom) => db[nom] || [];
+      const parts = t('participations');
+      const age = (d) => (d ? (Date.now() - new Date(d).getTime()) / 864e5 : Infinity);
+      const joue = (p) => p.role === 'joueur' || p.role === 'pnj';
+      const cleMois = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
+      const auj = new Date();
+      const mois = Array.from({ length: 12 }, (_, i) => cleMois(new Date(auj.getFullYear(), auj.getMonth() - 11 + i, 15)));
+      const compter = (liste, k) => liste.filter((x) => x.created_at && cleMois(x.created_at) === k).length;
+      const reponses = (demandes) => {
+        const delais = demandes.map((d) => {
+          const r = t('demande_messages').filter((m) => m.demande_id === d.id && m.de_la_forge).map((m) => new Date(m.created_at)).sort((a, b) => a - b)[0];
+          return r ? (r - new Date(d.created_at)) / 36e5 : null;
+        }).filter((x) => x != null).sort((a, b) => a - b);
+        const k = (delais.length - 1) / 2;
+        return { nb: demandes.length, repondues: delais.length, delai_h: delais.length ? (delais[Math.floor(k)] + delais[Math.ceil(k)]) / 2 : null };
+      };
+      const personnes = new Map();
+      parts.filter(joue).forEach((p) => personnes.set(p.user_id, (personnes.get(p.user_id) || 0) + 1));
+      const nbDe = [...personnes.values()];
+      // la démo n'envoie aucun e-mail : quelques nombres inventés, toujours les mêmes, sur les cinq derniers mois
+      const courriels = [];
+      mois.slice(-5).forEach((m, i) => {
+        db.gns.filter((g) => g.statut !== 'brouillon').forEach((g, j) => ['lettre', 'relance', 'rappel_tache', 'inscription_validee', 'equipe_demande'].forEach((motif, k) => {
+          courriels.push({ mois: m, gn_id: g.id, motif, nb: 4 + ((i * 17 + j * 29 + k * 11) % (k ? 23 : 60)) });
+        }));
+        courriels.push({ mois: m, gn_id: null, motif: 'reponse_demande', nb: 2 + i });
+      });
+      return {
+        mois: mois.map((m) => ({ mois: m, comptes: compter(t('profiles'), m), inscriptions: compter(parts.filter(joue), m) })),
+        connexions: { ...Object.fromEntries([7, 30, 90].map((j) => [`j${j}`, t('users').filter((u) => age(u.last_sign_in_at) <= j).length])), total: t('profiles').length },
+        parcours: {
+          comptes: t('profiles').length, confirmes: t('profiles').length, inscrits: personnes.size,
+          valides: new Set(parts.filter((p) => joue(p) && p.inscription_valide_le).map((p) => p.user_id)).size,
+          fiches: new Set(t('personnages').filter((x) => x.statut && x.statut !== 'brouillon'
+            && parts.some((p) => p.role === 'joueur' && p.gn_id === x.gn_id && p.user_id === x.joueur_id)).map((x) => x.joueur_id)).size,
+        },
+        fidelite: { un: nbDe.filter((n) => n === 1).length, deux: nbDe.filter((n) => n === 2).length, trois: nbDe.filter((n) => n >= 3).length },
+        discord_lies: t('discord_comptes').length,
+        demandes: reponses(t('demandes').filter((d) => !d.gn_id)),
+        gns: db.gns.map((g) => {
+          const la = parts.filter((p) => p.gn_id === g.id);
+          const n = (nom, f = () => true) => t(nom).filter((x) => x.gn_id === g.id && f(x)).length;
+          const pnj = la.filter((p) => p.role === 'pnj' && !p.liste_attente).length;
+          const attente = la.filter((p) => p.liste_attente).length;
+          const q = reponses(t('demandes').filter((d) => d.gn_id === g.id));
+          return {
+            id: g.id, nom: g.nom, slug: g.slug, statut: g.statut, desactive: !!g.desactive_le, date_debut: g.date_debut, places_max: g.places_max, places_pnj: g.places_pnj, modules: g.modules || {},
+            joueurs: la.filter((p) => p.role === 'joueur' && !p.liste_attente).length, pnj, attente,
+            orgas: la.filter((p) => p.role === 'mj' || p.role === 'mjplus').length,
+            valides: la.filter((p) => joue(p) && !p.liste_attente && p.inscription_valide_le).length,
+            nouveaux_30j: la.filter((p) => joue(p) && age(p.created_at) <= 30).length,
+            octets: ['documents', 'bg_fichiers', 'mj_fichiers'].reduce((s, k) => s + t(k).filter((f) => f.gn_id === g.id).reduce((a, f) => a + Math.round((f.url || '').length * 0.75), 0), 0),
+            questions: q.nb, questions_repondues: q.repondues, delai_h: q.delai_h,
+            usages: {
+              competences: n('competences'), bg: n('bg_fichiers'), taches: n('taches'), equipe: n('equipe'), documents: n('documents'), pnj,
+              securite: n('charte_acceptations'), attente, tablees: n('tablees'), faq: n('faq'), groupes: n('groupes'), droit_image: la.filter((p) => p.droit_image).length,
+              liens: n('liens_persos'), paiements: n('paiements'), logistique: n('logistique'), trombi: la.filter((p) => p.trombi_accord).length, retours: n('retours'),
+              envois: n('documents_demandes'), dotations: n('dotations'), partenaires: n('gn_partenaires', (x) => x.statut === 'accepte'),
+              souvenir: Object.keys(g.souvenir || {}).length ? 1 : 0, discord: n('gn_discord', (x) => x.guild_id),
+            },
+          };
+        }).sort((a, b) => (b.date_debut || '').localeCompare(a.date_debut || '')),
+        courriels, courriels_depuis: `${mois.at(-5)}-01`, courriels_record: { jour: `${mois.at(-2)}-12`, nb: 64 },
+        courriels_par_jour: db.reglages?.courriels_par_jour ?? 280,
       };
     },
     async etatStockage() {

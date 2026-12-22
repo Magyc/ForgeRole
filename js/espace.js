@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=102';
+import { getApi } from './api.js?v=103';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
@@ -8,11 +8,11 @@ import {
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
   choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=102';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=102';
-import { confirmerPerte } from './saisie.js?v=102';
-import { creerGroupes, cibleHtml } from './groupes.js?v=102';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=102';
+} from './ui.js?v=103';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=103';
+import { confirmerPerte } from './saisie.js?v=103';
+import { creerGroupes, cibleHtml } from './groupes.js?v=103';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=103';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=102'; // la même que dans les fichiers à la demande
+const VERSION = '?v=103'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -75,25 +75,26 @@ const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=102'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=103'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=102')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=102')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=102')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=102')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=103')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=103')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=103')),
+  stats: async () => avecPartage(await import('./pages-stats.js?v=103')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=103')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=102')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=103')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=102')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=103')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=102')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=103')).creerInscriptions(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=102')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=103')),
 };
 const charges = {};
 function charger(nom) {
@@ -113,7 +114,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=102`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=103`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -295,6 +296,7 @@ const MENU_FORGE = [
   ]],
   ['Administration', [
     ['tableau', 'Tableau de bord', true],
+    ['stats', 'Statistiques', true],
     ['gns', 'GN', true],
     ['comptes', 'Comptes', true],
     ['demandes', 'Demandes reçues', true],
@@ -308,7 +310,7 @@ const MENU_FORGE = [
   ]],
 ];
 const PAGES_FORGE = MENU_FORGE.flatMap(([, liens]) => liens);
-const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: (onglet) => { ongletsRetenus.profil = onglet; return vueProfil(); }, 'mes-demandes': (id) => vueMesDemandes(id), tableau: page('admin', 'vueTableau'), gns: page('admin', 'vueGns'), site: page('admin', 'vueSite'), demandes: (id) => vueDemandes(id), comptes: page('admin', 'vueAdmin'), partenaires: page('vitrines', 'vuePartenaires'), lettres: page('admin', 'vueLettres'),
+const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: (onglet) => { ongletsRetenus.profil = onglet; return vueProfil(); }, 'mes-demandes': (id) => vueMesDemandes(id), tableau: page('admin', 'vueTableau'), stats: page('stats', 'vueStats'), gns: page('admin', 'vueGns'), site: page('admin', 'vueSite'), demandes: (id) => vueDemandes(id), comptes: page('admin', 'vueAdmin'), partenaires: page('vitrines', 'vuePartenaires'), lettres: page('admin', 'vueLettres'),
   'ma-vitrine': page('vitrines', 'vueMaVitrine'), vitrines: page('vitrines', 'vueVitrinesAValider'), abonnements: page('admin', 'vueAbonnements') };
 prechargerPage(location.hash.slice(1).split('/')[0]); // sans attendre la liste des GN
 let nbDemandesNouvelles = 0; // affiché à côté de « Demandes » dans le menu du super admin

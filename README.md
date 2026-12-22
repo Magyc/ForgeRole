@@ -41,6 +41,7 @@ Outil de gestion de GN : présentation publique, espace joueurs et espace ORGA, 
   - **Retours après le jeu** (table `retours`, `retours_gn`) : ouverts après le dernier jour ou la clôture, note sur 5 + questions réglables (Modèles de fiches > Questionnaire de retour), anonyme possible, accord pour être cité.
   - **Page souvenir** (`gns.souvenir`) : mot de l'orga, photos (`documents/<GN>/souvenir/`) et citations tirées des retours, en haut de la page publique une fois le GN terminé.
   - Sans module : **export PDF** des fiches (fenêtre d'impression du navigateur : joueur, fiche d'un joueur avec ou sans fiche secrète, toutes les fiches affichées sur la page Joueurs) et **recherche globale** des orgas (champ en haut du menu : participants, persos, liens, documents, espace ORGA, annonces, compétences, tâches).
+- **Statistiques** (menu Administration de l'Admin ForgeRôle, `js/pages-stats.js`, fonction `stats_detaillees`) : fréquentation (comptes, inscriptions, connexions, parcours, fidélité), tableau comparé des GN (export tableur), modules activés et vraiment utilisés, e-mails par GN et par type. Des totaux seulement. Chaque e-mail de la table `courriels` porte son `gn_id` (retrouvé dans son lien par le déclencheur `courriel_gn`, ou donné à `ajouter_courriel`) ; à l'envoi il est compté dans `stats_courriels` (jour, GN, type), qui reste après l'effacement des e-mails à 3 mois. Les e-mails bien-être y sont rangés dans « autre » : l'admin ne doit pas savoir qu'un GN a eu un signalement. **Nouveau module** = l'ajouter aussi dans `usages` (`stats_detaillees` et démo) et `UNITES`.
 - Un GN est en **brouillon** (visible de son équipe seulement), **publié** (page publique et inscriptions ouvertes) ou **archivé**.
 
 ## Ce que fait le site
@@ -158,7 +159,7 @@ Chaque nouveauté est d'abord poussée sur `test`. On l'essaie sur test.forgerol
 | `equipe.html` | Ancienne page équipe : renvoie vers `gn.html#equipe` |
 | `connexion.html`, `js/connexion.js` | Connexion, inscription, mot de passe oublié |
 | `espace.html`, `js/espace.js` | Espace joueur et espace ORGA : menu, navigation, pages de tous |
-| `js/pages-*.js` | Pages des orgas (`participants`, `gestion`), des vitrines, de l'Admin et des demandes, chargées à leur première ouverture |
+| `js/pages-*.js` | Pages des orgas (`participants`, `gestion`), des vitrines, de l'Admin (`admin`, `stats`) et des demandes, chargées à leur première ouverture |
 | `js/ui.js` | Outils partagés (champs du profil, dates, messages) |
 | `js/api.js` | Choisit le mode démo ou Supabase |
 | `js/backend-demo.js` | Données fictives du mode démo |

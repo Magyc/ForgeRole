@@ -18,3 +18,14 @@ select coalesce((select valeur from public.forge_secrets where cle = 'donnees_te
   \ir donnees-test/jeu.sql
   \echo 'Données de test installées.'
 \endif
+-- E-mails fictifs pour la page Statistiques (les adresses en .invalid ne reçoivent rien, donc rien n'est compté) :
+-- ajoutés une seule fois, sur les cinq derniers mois.
+insert into public.stats_courriels (jour, gn_id, motif, nb)
+select current_date - j, g.id, m.motif, 1 + (abs(hashtext(g.slug || m.motif || j)) % m.nb)
+from public.gns g
+cross join (values ('inscription_validee', 4), ('lettre', 30), ('relance', 12), ('rappel_tache', 9), ('equipe_demande', 3)) m(motif, nb)
+cross join generate_series(3, 150, 9) j
+where g.slug in ('ombres-de-valmont', 'le-bal-des-lucioles', 'la-nuit-des-automates') and abs(hashtext(g.slug || j || m.motif)) % 3 > 0
+  and not exists (select 1 from public.forge_secrets where cle = 'donnees_test_stats')
+on conflict do nothing;
+insert into public.forge_secrets (cle, valeur) values ('donnees_test_stats', '1') on conflict (cle) do nothing;

@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=102';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=102';
+import { erreurMotDePasse } from './motdepasse.js?v=103';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=103';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -758,6 +758,10 @@ export async function create(url, key, { r2 = '' } = {}) {
     // Chiffres clés de ForgeRôle (super admin)
     async statsForge() {
       return check(await sb.rpc('stats_forge'));
+    },
+    // Totaux de la page Statistiques (super admin)
+    async statsDetaillees() {
+      return check(await sb.rpc('stats_detaillees'));
     },
     async etatStockage() {
       return check(await sb.rpc('etat_stockage'));
