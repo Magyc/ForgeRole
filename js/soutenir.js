@@ -1,7 +1,7 @@
 // Page publique « Soutenir ForgeRôle » : coûts du site, jauge des dons, lien HelloAsso, remerciements.
 // N'existe que si l'admin ForgeRôle a allumé « Dons et soutien » dans les Réglages du site.
-import { getApi } from './api.js?v=114';
-import { esc, bandeauDemo, completerPied, texteEnParagraphes, donsActifs, jaugeDonsHtml, euros, objectifDons } from './ui.js?v=114';
+import { getApi } from './api.js?v=115';
+import { esc, bandeauDemo, completerPied, texteEnParagraphes, donsActifs, jaugeDonsHtml, euros, objectifDons } from './ui.js?v=115';
 
 const api = await getApi();
 bandeauDemo(api);

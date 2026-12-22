@@ -3,11 +3,11 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=114';
-import { demanderJetonAntiRobot } from './antirobot.js?v=114';
+} from './ui.js?v=115';
+import { demanderJetonAntiRobot } from './antirobot.js?v=115';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=114';
+export const VERSION = '?v=115';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri, ongletsHtml, brancherOnglets;
@@ -214,7 +214,7 @@ async function vueSite() {
       ${(() => {
         const b = reglages.discord_bot || {};
         return b.guild
-          ? `<p>Serveur connecté : <strong>${esc(b.guild_nom || b.guild)}</strong>. Le bot y a créé les salons et les rôles (Admin ForgeRôle, Modération, Orga, Association, Partenaire, Joueur), annonce chaque GN publié dans #calendrier-des-gn et chaque nouvelle demande dans #alertes (sans nom ni e-mail).</p>
+          ? `<p>Serveur connecté : <strong>${esc(b.guild_nom || b.guild)}</strong>. Le bot y a créé les salons et les rôles (Admin ForgeRôle, Modération, Orga, Association, Partenaire, Joueur), annonce chaque GN publié dans #calendrier-des-gn, liste chaque lundi les GN qui ont des places dans #recherche-joueurs-pnj et chaque nouvelle demande dans #alertes (sans nom ni e-mail).</p>
              ${b.version_accueil && !b.a_faire?.length ? '<p class="aide">Accueil, règles de vie, rôles au choix et filtre automatique : tout est en place.</p>' : ''}
              ${b.a_faire?.length ? `<p><strong>Il vous reste à faire :</strong></p><ul>${b.a_faire.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
              <p class="aide">Le bouton ci-dessous met aussi en place l'accueil (messages illustrés, règles de vie, questions d'arrivée, rôles au choix) et le filtre contre le spam et les insultes. Il garde ce que vous avez changé sur Discord, sauf le texte des messages du bot. Cela peut prendre une minute.</p>

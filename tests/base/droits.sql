@@ -99,6 +99,9 @@ select pg_temp.voit('Un ORGA+ dépose un nouveau BG', 1, format('select droit_fi
 -- Demandes : toujours au nom du compte connecté
 select pg_temp.voit('Une demande porte l''adresse du compte', 4, $$select count(*) from demandes where id = envoyer_demande('question', 'Faux Nom', 'autre@exemple.fr', 'S', 'M') and email = 'autre@exemple.fr'$$, 0);
 select pg_temp.refuse('Une vitrine masquée ne se lit pas par une fonction interne', null, 'select vitrine_en_ligne(id) from partenaires');
+insert into resultats select 'Recherche de joueurs : ni GN sur invitation, ni décoché, ni passé, ni complet', count(*) = 0, count(*)::text
+  from discord_gns_recherche() r join gns g using (slug)
+  where g.inscription_mode <> 'directe' or not g.discord_recherche or g.statut <> 'publie' or g.date_debut <= current_date or (r.reste_joueurs = 0 and r.reste_pnj = 0);
 insert into resultats select 'Discord : pas de tâche de fiche ni de BG pour un PNJ', count(*) = 0, count(*)::text
   from jsonb_array_elements(discord_taches(pg_temp.u(11), pg_temp.g(1))) x
   join taches t on t.gn_id = pg_temp.g(1) and t.titre = x ->> 'titre' and t.verification in ('fiche_envoyee', 'fiche_validee', 'bg_recu');

@@ -1,10 +1,10 @@
 // Page dédiée d'un partenaire ou d'une association (vitrine.html?v=adresse).
 // Avec &apercu=1, ses gérants (et le super admin) voient leur brouillon avant validation.
-import { getApi } from './api.js?v=114';
+import { getApi } from './api.js?v=115';
 import {
   esc, bandeauDemo, completerPied, toast, texteEnParagraphes, datesEvenement, CATEGORIES_PARTENAIRE, encartActif,
   TYPES_EVENEMENT, trierEvenements, appliquerApparence,
-} from './ui.js?v=114';
+} from './ui.js?v=115';
 
 const api = await getApi();
 bandeauDemo(api);

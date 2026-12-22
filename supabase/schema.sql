@@ -5849,11 +5849,13 @@ alter table public.forge_reglages add column if not exists discord_bot jsonb not
 -- ---------- Annonces relayées et GN annoncés ----------
 alter table public.annonces add column if not exists discord_le timestamptz;
 alter table public.gns add column if not exists discord_calendrier_le timestamptz;
+-- « Afficher dans la recherche de joueurs » (#recherche-joueurs-pnj du serveur ForgeRôle), réglé par l'ORGA+
+alter table public.gns add column if not exists discord_recherche boolean not null default true;
 
 -- ---------- File de travail du bot ----------
 -- quoi : roles (un membre, sur le serveur du GN ou de ForgeRôle), compte (tous les serveurs d'un membre),
 -- retirer (compte délié ou supprimé), roles_gn (créer les rôles du GN et resynchroniser tout le monde),
--- annonce, rappel, calendrier, alerte, sondage, installer (à la publication)
+-- annonce, rappel, calendrier, alerte, sondage, recherche, installer (à la publication)
 create table if not exists public.discord_file (
   id bigint generated always as identity primary key,
   quoi text not null,
@@ -6226,6 +6228,36 @@ drop trigger if exists discord_demande on public.demandes;
 create trigger discord_demande after insert on public.demandes
   for each row execute function public.discord_demande();
 
+-- ---------- #recherche-joueurs-pnj : les GN à venir qui ont des places, chaque lundi à 18 h (heure de Paris) ----------
+-- Publiés, ouverts à tous (jamais ceux sur invitation), non désactivés, si l'ORGA+ a laissé la case cochée.
+-- reste_joueurs null = pas de limite ; les plus proches d'abord
+create or replace function public.discord_gns_recherche()
+returns table (slug text, nom text, date_debut date, date_fin date, lieu text, prix_joueur text, prix_pnj text, reste_joueurs int, reste_pnj int)
+language sql stable security definer set search_path = public
+as $$
+  select * from (
+    select g.slug, g.nom, g.date_debut, g.date_fin, g.lieu, g.prix_joueur, g.prix_pnj,
+      case when g.places_max is not null then greatest(g.places_max - public.nb_joueurs(g.id, 'joueur'), 0) end as reste_joueurs,
+      case when public.module_actif(g.id, 'pnj', true) then greatest(coalesce(g.places_pnj, 0) - public.nb_joueurs(g.id, 'pnj'), 0) else 0 end as reste_pnj
+    from public.gns g
+    where g.statut = 'publie' and g.desactive_le is null and g.discord_recherche and g.inscription_mode = 'directe' and g.date_debut > current_date
+  ) x
+  where x.reste_joueurs is null or x.reste_joueurs > 0 or x.reste_pnj > 0
+  order by x.date_debut, x.nom;
+$$;
+revoke execute on function public.discord_gns_recherche() from public, anon, authenticated;
+grant execute on function public.discord_gns_recherche() to service_role;
+
+-- Appelée à 16 h et 17 h UTC : une seule des deux est 18 h à Paris, été comme hiver
+create or replace function public.discord_recherche()
+returns void
+language sql security definer set search_path = public
+as $$
+  select public.discord_ajouter('recherche')
+  where extract(hour from now() at time zone 'Europe/Paris') = 18 and public.discord_forge_actif();
+$$;
+revoke execute on function public.discord_recherche() from public, anon, authenticated;
+
 -- ---------- Sondage du mois sur le serveur ForgeRôle (le 5, si l'admin l'a activé) ----------
 create or replace function public.discord_sondage()
 returns void
@@ -6251,6 +6283,7 @@ do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.schedule('forge-discord-rappels', '0 8 * * *', 'select public.discord_rappels(); select public.discord_sondage(); select public.discord_menage();');
+    perform cron.schedule('forge-discord-recherche', '0 16,17 * * 1', 'select public.discord_recherche();');
   end if;
 exception when others then
   raise notice 'Rappels Discord non planifiés : %', sqlerrm;

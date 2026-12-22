@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=114">
-  <script src="js/theme.js?v=114"></script>
-  <link rel="modulepreload" href="js/api.js?v=114">
-  <link rel="modulepreload" href="js/config.js?v=114">
-  <link rel="modulepreload" href="js/ui.js?v=114">
-  <link rel="modulepreload" href="js/markdown.js?v=114">
-  <link rel="modulepreload" href="js/saisie.js?v=114">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=114">
-  <link rel="modulepreload" href="js/motdepasse.js?v=114">
-  <link rel="modulepreload" href="js/antirobot.js?v=114">
+  <link rel="stylesheet" href="css/style.css?v=115">
+  <script src="js/theme.js?v=115"></script>
+  <link rel="modulepreload" href="js/api.js?v=115">
+  <link rel="modulepreload" href="js/config.js?v=115">
+  <link rel="modulepreload" href="js/ui.js?v=115">
+  <link rel="modulepreload" href="js/markdown.js?v=115">
+  <link rel="modulepreload" href="js/saisie.js?v=115">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=115">
+  <link rel="modulepreload" href="js/motdepasse.js?v=115">
+  <link rel="modulepreload" href="js/antirobot.js?v=115">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -173,6 +173,7 @@
         <li><strong>L'accueil des nouveaux.</strong> #bienvenue présente le serveur, les règles de vie et les rôles en messages illustrés. À l'arrivée, Discord pose deux questions (« Vous et le GN ? » et « Qu'est-ce qui vous intéresse ici ? ») et montre les bons salons. La région et les univers préférés se choisissent ensuite dans <em>Salons et rôles</em>. Ces rôles au choix ne donnent aucun droit : Joueur, Orga, Partenaire et Association viennent toujours du site. Qui prend « Alerte nouveaux GN » reçoit une notification à chaque GN publié.</li>
         <li><strong>Rendez les règles obligatoires (à faire à la main).</strong> Discord ne laisse pas un bot activer cette option. Dans les paramètres du serveur Discord, section Sécurité, activez l'obligation d'accepter les règles avant de parler, puis recopiez-y celles de #bienvenue. Tant que ce n'est pas fait, <em>Réglages du site → Discord</em> vous le rappelle.</li>
         <li><strong>Salons pour se rencontrer.</strong> #présentations et #photos-et-costumes (rappel du droit à l'image épinglé).</li>
+        <li><strong>#recherche-joueurs-pnj.</strong> Chaque lundi à 18 h, le bot y publie la liste des GN à venir qui ont encore des places : dates, lieu, prix, places joueurs et PNJ, bouton pour s'inscrire. Elle remplace celle de la semaine d'avant, et rien ne paraît si tout est complet. Les GN sur invitation n'y sont jamais ; un ORGA+ peut retirer le sien dans <em>Infos du GN → Inscriptions et tarifs</em>. Les orgas peuvent y écrire pour un besoin urgent, les autres lisent.</li>
         <li><strong>Filtre automatique.</strong> Le bot règle le filtre de Discord (AutoMod) contre le spam, les insultes, les contenus sexuels, les mentions en masse et les liens suspects. C'est Discord qui filtre, pas le bot ; les messages bloqués sont signalés dans #alertes. Les invitations vers d'autres serveurs sont acceptées dans #partenaires-et-assos, et pour les orgas, associations et partenaires.</li>
         <li><strong>Animation (facultatif).</strong> <em>Réglages du site → Discord → Animation</em> : un sondage par mois dans #discussion, et une soirée vocale des orgas le premier jeudi du mois à 21 h, annoncée en événement.</li>
         <li><strong>Ce qu'il fait ensuite.</strong> Il donne les rôles selon le site (Orga à qui est ORGA d'un GN, Joueur à qui est inscrit, Partenaire et Association aux gérants de vitrine, Admin ForgeRôle à l'admin), annonce chaque GN publié dans #calendrier-des-gn par une fiche soignée aux couleurs du GN (bannière, logo, association organisatrice, début de la présentation avec sa mise en forme, dates et compte à rebours, lieu, places, tarifs, mode d'inscription, et des boutons « Voir le GN et s'inscrire », « Billetterie » et « Événement Discord ») et le crée dans l'onglet Événements du serveur, chaque nouveau partenaire ou nouvelle association en ligne dans #partenaires-et-assos, les nouveaux événements des vitrines (une fois validés) et les partenaires acceptés sur un GN publié dans #événements-partenaires, et chaque nouvelle demande (contact, « Mes demandes », suggestion) dans #alertes, avec seulement le motif et le sujet.</li>
@@ -379,7 +380,7 @@
         </article>
         <article class="aide-page" id="p-evenement">
           <h4>Réglages du GN → Infos du GN</h4>
-          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu), <strong>Apparence</strong> (couleur d'accent, thème, logo, bannière), <strong>Modules</strong> (les <a href="#modules">modules</a> à activer) et <strong>Discord</strong> (lien d'invitation et <a href="#tuto-discord">bot ForgeRôle</a>). En bas de Présentation et dates, vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
+          <p>Cinq onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu, case « Afficher dans la recherche de joueurs » : tant qu'il reste des places, un GN ouvert à tous paraît chaque lundi dans #recherche-joueurs-pnj du Discord de ForgeRôle), <strong>Apparence</strong> (couleur d'accent, thème, logo, bannière), <strong>Modules</strong> (les <a href="#modules">modules</a> à activer) et <strong>Discord</strong> (lien d'invitation et <a href="#tuto-discord">bot ForgeRôle</a>). En bas de Présentation et dates, vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
         </article>
         <article class="aide-page" id="p-attente">
           <h4>Participants → Liste d'attente</h4>
@@ -644,6 +645,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=114"></script>
+  <script type="module" src="js/aide.js?v=115"></script>
 </body>
 </html>

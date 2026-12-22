@@ -4,11 +4,11 @@ import {
   esc, fmtDateCourte, toast, action, lireFormulaire, fmtDateHeure, nomComplet, boutonsFichierHtml, brancherBoutonsFichier, modulesActifs,
   redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
   champsRetour, badgeRole, carteMembreHtml, estOrgaRole,
-} from './ui.js?v=114';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=114';
+} from './ui.js?v=115';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=115';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=114';
+export const VERSION = '?v=115';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -322,6 +322,8 @@ async function vueEvenement() {
           <option value="invitation"${ev.inscription_mode === 'invitation' ? ' selected' : ''}>Sur invitation : il faut un code</option>
         </select></div>
       <div class="champ" id="zone-code"${ev.inscription_mode === 'invitation' ? '' : ' hidden'}><label for="e-code">Code d'invitation</label><input id="e-code" name="code" value="${esc(code)}" minlength="4" autocomplete="off"${ev.inscription_mode === 'invitation' ? ' required' : ''}><small>À donner aux personnes invitées. Visible des seuls ORGA+.</small></div>
+      <div class="champ pleine"><label class="case"><input type="checkbox" name="discord_recherche"${ev.discord_recherche === false ? '' : ' checked'}> Afficher dans la recherche de joueurs</label>
+        <small>Tant qu'il reste des places, votre GN paraît chaque lundi dans #recherche-joueurs-pnj, sur le Discord de ForgeRôle. Jamais pour un GN sur invitation.</small></div>
       </div>
       <div class="actions pleine"><a class="bouton bouton-secondaire" href="gn.html?g=${encodeURIComponent(etat.gnCourant.slug)}" target="_blank">Voir la page du GN</a><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
@@ -420,6 +422,7 @@ async function vueEvenement() {
     const d = lireFormulaire(form);
     const codeSaisi = (d.code || '').trim();
     delete d.code;
+    d.discord_recherche = form.discord_recherche.checked;
     d.places_max = d.places_max ? Number(d.places_max) : null;
     d.places_pnj = d.places_pnj ? Number(d.places_pnj) : null;
     d.age_min = d.age_min === '' || d.age_min == null ? null : Number(d.age_min);
@@ -795,7 +798,7 @@ const CHAMPS_JOURNAL = {
   prerequis_id: 'prérequis', echeance: 'échéance', ordre: 'ordre', verification: 'vérification', bio: 'présentation', role_orga: 'rôle dans l\'orga',
   photo_chemin: 'photo', date_debut: 'date de début', date_fin: 'date de fin', lieu: 'lieu', presentation: 'présentation', infos_pratiques: 'infos pratiques',
   places_max: 'places joueurs', places_pnj: 'places PNJ', prix_joueur: 'prix joueur', prix_pnj: 'prix PNJ', billetterie_url: 'billetterie',
-  inscription_mode: 'mode d\'inscription', age_min: 'âge minimum', modules: 'modules', accent: 'couleur', ambiance: 'ambiance',
+  inscription_mode: 'mode d\'inscription', age_min: 'âge minimum', discord_recherche: 'recherche de joueurs', modules: 'modules', accent: 'couleur', ambiance: 'ambiance',
   logo_chemin: 'logo', banniere_chemin: 'bannière', logo_url: 'logo', banniere_url: 'bannière', champs_fiche: 'champs de la fiche perso',
   champs_pnj: 'champs de la fiche PNJ', points_competences: 'points de compétences', desactive_le: 'désactivation', desactive_par: null,
   suite_de: 'suite de', annees_ecoulees: 'années écoulées', sous_titre: 'sous-titre', categorie: 'catégorie', auteur: 'auteur',

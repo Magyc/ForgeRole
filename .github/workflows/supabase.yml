@@ -192,8 +192,10 @@ jobs:
           lire "/guilds/$serveur/auto-moderation/rules" | jq -c '[.[] | {name, enabled}]'
           lire "/guilds/$serveur/welcome-screen" | jq -c '{bienvenue: (.welcome_channels // [] | length)}'
           presentations=$(requete "select discord_bot -> 'salons' ->> 'presentations' from public.forge_reglages where id = 1")
+          recherche=$(requete "select discord_bot -> 'salons' ->> 'recherche_joueurs' from public.forge_reglages where id = 1")
           moi=$(lire /users/@me | jq -r .id)
           lire "/channels/$presentations/messages?limit=50" | jq -c --arg moi "$moi" '[.[] | select(.author.id == $moi) | {pinned, textes: [.. | .content? // empty | select(. != "")]}]'
+          lire "/channels/$recherche/messages?limit=20" | jq -c --arg moi "$moi" '[.[] | select(.author.id == $moi) | [.. | .content? // empty | select(. != "")]]'
           lire "/channels/$bienvenue/messages?limit=20" | jq -c '[.[] | select(.author.bot) | {id, images: [.. | .media? // empty | {width, height}]}]'
 
       - name: Diagnostic du bot Discord (version de test uniquement)
