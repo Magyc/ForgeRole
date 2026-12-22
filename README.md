@@ -181,3 +181,14 @@ Chaque nouveauté est d'abord poussée sur `test`. On l'essaie sur test.forgerol
 ## Après une modification du code
 
 Les navigateurs gardent les anciens fichiers en mémoire. Après chaque modification des fichiers `js/` ou `css/`, augmentez le numéro `?v=…` partout (dans les fichiers `.html` et dans les `import` des fichiers `js/`) pour que tout le monde reçoive la nouvelle version.
+
+## Tests automatiques
+
+Joués à chaque publication sur `test` et `main` par `.github/workflows/tests.yml`. Un échec envoie un e-mail à `ALERTE_EMAIL` ; il ne bloque pas la mise en ligne, donc regarder le résultat sur `test` avant de passer en production.
+
+- **Fichiers** (`npm run --prefix tests fichiers`) : syntaxe, numéro `?v=` unique, imports, noms inconnus, contrat « partage » entre `espace.js` et les `pages-*.js`, liens internes, copie du Markdown des e-mails.
+- **Base** (`tests/base/verifier.sh`, Postgres local et vide) : `schema.sql` joué deux fois, données fictives, puis `droits.sql` (qui peut lire et modifier quoi). Ajouter une ligne à `droits.sql` à chaque nouvelle règle d'accès.
+- **Site** (`node tests/site.mjs demo` ou `test`) : toutes les pages du menu de chaque rôle, sur les fichiers du dépôt en mode démo puis sur test.forgerole.fr.
+- **Admin ForgeRôle** : un compte admin fictif est ouvert sur la base de test le temps du passage (`admin-fictif-ouvrir.sql`), avec un mot de passe tiré au sort et la double authentification, puis verrouillé. Il n'est pas dans « Changer de compte » et aucun mot de passe n'est gardé.
+
+**Texte non enregistré** (`js/saisie.js`) : les formulaires avec un bouton d'envoi sont suivis automatiquement ; `action()` les considère enregistrés quand elle réussit. `data-sans-alerte` exclut un champ ou un formulaire. Un bouton qui remplit un formulaire déjà affiché se déclare dans `REMPLACEMENTS`.

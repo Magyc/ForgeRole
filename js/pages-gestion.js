@@ -4,11 +4,11 @@ import {
   esc, fmtDateCourte, toast, action, lireFormulaire, fmtDateHeure, nomComplet, boutonsFichierHtml, brancherBoutonsFichier, modulesActifs,
   redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
   champsRetour, badgeRole, carteMembreHtml, estOrgaRole,
-} from './ui.js?v=98';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=98';
+} from './ui.js?v=99';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=99';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=98';
+export const VERSION = '?v=99';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let

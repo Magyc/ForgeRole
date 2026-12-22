@@ -4,6 +4,7 @@
 .gitignore
 .nojekyll
 supabase
+tests
 README.md
 wrangler.jsonc
 worker

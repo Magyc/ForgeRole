@@ -1,8 +1,8 @@
 // Inscriptions (lot O) : groupes d'amis invités par un lien, FAQ du GN, import d'une liste de joueurs.
 // (« tablées » dans la base, pour ne pas confondre avec les groupes et factions en jeu)
-import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj, telechargerCsv, lireFichierTexte } from './ui.js?v=98';
+import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj, telechargerCsv, lireFichierTexte } from './ui.js?v=99';
 
-export const VERSION = '?v=98'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=99'; // vérifiée par espace.js au chargement
 
 // Jeton d'un lien (groupe d'amis ou invitation) : un identifiant, rien d'autre
 export const estJeton = (t) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t || '');
@@ -342,7 +342,7 @@ export function creerInscriptions(ctx) {
         <p class="aide">Le lien remplace le code d'invitation et garde la place, même si le GN est complet.${publie ? '' : ' <strong>Le GN n\'est pas encore publié : les e-mails partiront quand vous cliquerez sur « Envoyer les invitations », une fois le GN publié.</strong>'}</p>
         <div class="champ"><label for="import-fichier">Fichier Excel (.xlsx) ou CSV</label><input type="file" id="import-fichier" accept=".xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
         <div class="champ"><label for="import-texte">… ou copiez-collez les cellules du tableur</label>
-          <textarea id="import-texte" rows="5" placeholder="Prénom	Nom	E-mail&#10;Alice	Martin	alice@exemple.fr"></textarea>
+          <textarea id="import-texte" data-sans-alerte rows="5" placeholder="Prénom	Nom	E-mail&#10;Alice	Martin	alice@exemple.fr"></textarea>
           <small>Une ligne par personne. Il faut au moins une colonne avec l'e-mail ; prénom, nom et rôle (joueur ou PNJ) sont utiles mais facultatifs. 500 lignes au plus par import.</small></div>
         <div class="actions"><button type="button" class="bouton bouton-secondaire" id="import-lire">Lire la liste</button></div>
         <div id="import-apercu"></div>

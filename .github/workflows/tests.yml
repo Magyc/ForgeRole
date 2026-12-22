@@ -1,0 +1,108 @@
+# Tests automatiques à chaque publication (branches test et main).
+#   1. Fichiers et base : syntaxe, versions, noms inconnus ; schema.sql joué dans une base vide, droits de chacun.
+#   2. Site en démo : toutes les pages de chaque rôle, et l'alerte « texte non enregistré ».
+#   3. Site de test en ligne (branche test seulement) : test.forgerole.fr avec les comptes fictifs,
+#      puis les écrans Admin ForgeRôle avec le compte admin fictif, ouvert le temps du test et reverrouillé ensuite.
+# En cas d'échec : e-mail vers ALERTE_EMAIL. Le dépôt est public : aucun mot de passe ni adresse réelle dans les journaux.
+name: Tests
+
+on:
+  push:
+    branches: [test, main]
+  workflow_dispatch:
+
+# une nouvelle publication remplace les tests de la précédente
+concurrency:
+  group: tests-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read # savoir quand la base de test est à jour
+
+jobs:
+  fichiers:
+    name: Fichiers et base
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: local }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix tests --ignore-scripts --no-audit --no-fund
+      - name: Fichiers du site
+        run: npm run --prefix tests fichiers
+      - name: Base et droits
+        env:
+          DB_URL: postgresql://postgres:local@localhost:5432/postgres
+          PYTHON: /tmp/venv/bin/python
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install --quiet psycopg2-binary==2.9.10
+          tests/base/verifier.sh
+
+  demo:
+    name: Site en démo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix tests --no-audit --no-fund
+      - run: npx --prefix tests playwright install --with-deps --only-shell chromium
+      - run: node tests/site.mjs demo
+
+  en-ligne:
+    name: Site de test en ligne
+    if: github.ref_name == 'test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL_TEST }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix tests --no-audit --no-fund
+      - run: npx --prefix tests playwright install --with-deps --only-shell chromium
+      - name: Attendre que le site et la base soient à jour
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tests/attendre.sh
+      - name: Pages de chaque rôle
+        run: node tests/site.mjs test
+      - name: Ouvrir le compte admin fictif
+        id: admin
+        if: ${{ !cancelled() }}
+        run: |
+          mdp="$(openssl rand -hex 24)Aa1"
+          echo "::add-mask::$mdp"
+          echo "ADMIN_MDP=$mdp" >> "$GITHUB_ENV"
+          docker run --rm -e DB_URL -e mdp="$mdp" -v "$PWD/tests/base:/s:ro" postgres:17 \
+            sh -c 'psql "$DB_URL" -q -v mdp="$mdp" -f /s/admin-fictif-ouvrir.sql'
+      - name: Écrans Admin ForgeRôle
+        if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
+        run: node tests/site.mjs test admin
+      - name: Verrouiller le compte admin fictif
+        if: ${{ always() && steps.admin.outcome != 'skipped' }}
+        run: |
+          docker run --rm -e DB_URL -v "$PWD/tests/base:/s:ro" postgres:17 \
+            sh -c 'psql "$DB_URL" -q -f /s/admin-fictif-fermer.sql'
+
+  prevenir:
+    name: Prévenir en cas d'échec
+    needs: [fichiers, demo, en-ligne]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    env:
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      ALERTE_EMAIL: ${{ secrets.ALERTE_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/alerte.sh "Un test a échoué (${{ github.ref_name == 'main' && 'vrai site' || 'site de test' }})" "Les tests automatiques de la dernière publication ont trouvé un problème. Le site reste en ligne ; le détail est derrière le lien."

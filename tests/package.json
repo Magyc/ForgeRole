@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Tests automatiques de ForgeRôle (le site lui-même n'a aucune dépendance)",
+  "scripts": {
+    "fichiers": "node fichiers.mjs && cd .. && tests/node_modules/.bin/eslint -c tests/eslint.config.js js worker tests",
+    "demo": "node site.mjs demo",
+    "test": "node site.mjs test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "playwright": "^1.63.0"
+  }
+}
