@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=113">
-  <script src="js/theme.js?v=113"></script>
-  <link rel="modulepreload" href="js/api.js?v=113">
-  <link rel="modulepreload" href="js/config.js?v=113">
-  <link rel="modulepreload" href="js/ui.js?v=113">
-  <link rel="modulepreload" href="js/markdown.js?v=113">
-  <link rel="modulepreload" href="js/saisie.js?v=113">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=113">
-  <link rel="modulepreload" href="js/motdepasse.js?v=113">
-  <link rel="modulepreload" href="js/antirobot.js?v=113">
+  <link rel="stylesheet" href="css/style.css?v=114">
+  <script src="js/theme.js?v=114"></script>
+  <link rel="modulepreload" href="js/api.js?v=114">
+  <link rel="modulepreload" href="js/config.js?v=114">
+  <link rel="modulepreload" href="js/ui.js?v=114">
+  <link rel="modulepreload" href="js/markdown.js?v=114">
+  <link rel="modulepreload" href="js/saisie.js?v=114">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=114">
+  <link rel="modulepreload" href="js/motdepasse.js?v=114">
+  <link rel="modulepreload" href="js/antirobot.js?v=114">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -169,12 +169,17 @@
       <h3>Pour l'admin ForgeRôle : le serveur de ForgeRôle</h3>
       <ol class="aide-etapes">
         <li><strong>Préparez le serveur.</strong> Activez la « communauté » dans les paramètres du serveur Discord (pour les forums et le salon d'annonces).</li>
-        <li><strong>Connectez-le.</strong> <em>Réglages du site → Discord → Connecter le serveur ForgeRôle</em> (double authentification obligatoire). Laissez le droit « Administrateur » coché : le bot crée les catégories Accueil, Communauté, Aide, Espace orgas et Équipe ForgeRôle, leurs salons et forums, et les rôles Admin ForgeRôle, Modération, Orga, Association, Partenaire et Joueur.</li>
+        <li><strong>Connectez-le.</strong> <em>Réglages du site → Discord → Connecter le serveur ForgeRôle</em> (double authentification obligatoire). Laissez le droit « Administrateur » coché : le bot crée les catégories Accueil, Communauté, Aide, Espace orgas et Équipe ForgeRôle, leurs salons et forums, et les rôles Admin ForgeRôle, Modération, Orga, Association, Partenaire et Joueur. Il prépare aussi l'accueil décrit plus bas.</li>
+        <li><strong>L'accueil des nouveaux.</strong> #bienvenue présente le serveur, les règles de vie et les rôles en messages illustrés. À l'arrivée, Discord pose deux questions (« Vous et le GN ? » et « Qu'est-ce qui vous intéresse ici ? ») et montre les bons salons. La région et les univers préférés se choisissent ensuite dans <em>Salons et rôles</em>. Ces rôles au choix ne donnent aucun droit : Joueur, Orga, Partenaire et Association viennent toujours du site. Qui prend « Alerte nouveaux GN » reçoit une notification à chaque GN publié.</li>
+        <li><strong>Rendez les règles obligatoires (à faire à la main).</strong> Discord ne laisse pas un bot activer cette option. Dans les paramètres du serveur Discord, section Sécurité, activez l'obligation d'accepter les règles avant de parler, puis recopiez-y celles de #bienvenue. Tant que ce n'est pas fait, <em>Réglages du site → Discord</em> vous le rappelle.</li>
+        <li><strong>Salons pour se rencontrer.</strong> #présentations (modèle épinglé), le forum #recherche-gn (un sujet par annonce, étiquettes par type, univers et région) et #photos-et-costumes (rappel du droit à l'image épinglé).</li>
+        <li><strong>Filtre automatique.</strong> Le bot règle le filtre de Discord (AutoMod) contre le spam, les insultes, les contenus sexuels, les mentions en masse et les liens suspects. C'est Discord qui filtre, pas le bot ; les messages bloqués sont signalés dans #alertes. Les invitations vers d'autres serveurs sont acceptées dans #recherche-gn et #partenaires-et-assos, et pour les orgas, associations et partenaires.</li>
+        <li><strong>Animation (facultatif).</strong> <em>Réglages du site → Discord → Animation</em> : un sondage par mois dans #discussion, et une soirée vocale des orgas le premier jeudi du mois à 21 h, annoncée en événement.</li>
         <li><strong>Ce qu'il fait ensuite.</strong> Il donne les rôles selon le site (Orga à qui est ORGA d'un GN, Joueur à qui est inscrit, Partenaire et Association aux gérants de vitrine, Admin ForgeRôle à l'admin), annonce chaque GN publié dans #calendrier-des-gn par une fiche soignée aux couleurs du GN (bannière, logo, association organisatrice, début de la présentation avec sa mise en forme, dates et compte à rebours, lieu, places, tarifs, mode d'inscription, et des boutons « Voir le GN et s'inscrire », « Billetterie » et « Événement Discord ») et le crée dans l'onglet Événements du serveur, chaque nouveau partenaire ou nouvelle association en ligne dans #partenaires-et-assos, les nouveaux événements des vitrines (une fois validés) et les partenaires acceptés sur un GN publié dans #événements-partenaires, et chaque nouvelle demande (contact, « Mes demandes », suggestion) dans #alertes, avec seulement le motif et le sujet.</li>
         <li><strong>Forums #aide et #suggestions</strong> : de l'entraide entre utilisateurs, sans lien avec le site. Un message épinglé rappelle que les demandes à l'équipe passent par le formulaire de contact et les suggestions par le bouton « Suggérer une amélioration ».</li>
         <li><strong>Annoncer une nouveauté.</strong> <em>Lettre d'infos → Où publier</em> : par e-mail, par e-mail et dans #annonces, ou dans #annonces seulement. Les serveurs des GN qui suivent #annonces reçoivent aussi l'annonce.</li>
         <li><strong>Salons vocaux.</strong> Un par grande catégorie : Vocal Communauté (ouvert à tout le monde), Vocal Orgas (réservé aux orgas, à la Modération et à l'admin) et Vocal Équipe ForgeRôle (Modération et admin). Si votre serveur était déjà connecté avant leur ajout, cliquez une fois sur « Recréer les salons et rôles manquants » (<em>Réglages du site → Discord</em>).</li>
-        <li><strong>Un salon supprimé par erreur ?</strong> « Recréer les salons et rôles manquants » le remet, sans toucher au reste.</li>
+        <li><strong>Un salon supprimé par erreur ?</strong> « Recréer les salons et rôles manquants » le remet et remet à jour les messages d'accueil du bot. Vos autres réglages Discord sont gardés.</li>
       </ol>
     </section>
 
@@ -639,6 +644,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=113"></script>
+  <script type="module" src="js/aide.js?v=114"></script>
 </body>
 </html>

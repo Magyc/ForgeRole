@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=113';
+import { erreurMotDePasse } from './motdepasse.js?v=114';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -2463,6 +2463,7 @@ export function create() {
     async discordAnnonceForge() { throw new Error('Le bot Discord ne fonctionne pas en démo.'); },
     async discordSalonsGroupes() { throw new Error('Le bot Discord ne fonctionne pas en démo.'); },
     async discordDeconnecter() {},
+    async discordAnimation() { throw new Error('Le bot Discord ne fonctionne pas en démo.'); },
     async discordInstallerForge() { throw new Error('Le bot Discord ne fonctionne pas en démo.'); },
     async discordDeconnecterForge() {},
 

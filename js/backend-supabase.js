@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=113';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=113';
+import { erreurMotDePasse } from './motdepasse.js?v=114';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=114';
 
 // Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
 const CLE_ADMIN_TEST = 'forge-test-admin';
@@ -996,6 +996,7 @@ export async function create(url, key, { r2 = '' } = {}) {
     async discordSalonsGroupes(groupe = null, g = G()) { return this.discordAppel('salons_groupes', { gn: g, groupe }); },
     async discordDeconnecter(g = G()) { return this.discordAppel('deconnecter', { gn: g }); },
     async discordInstallerForge() { return this.discordAppel('installer'); },
+    async discordAnimation(choix) { return this.discordAppel('animation', choix); },
     async discordDeconnecterForge() { return this.discordAppel('deconnecter_forge'); },
 
     // ----- Lettres d'infos par e-mail -----

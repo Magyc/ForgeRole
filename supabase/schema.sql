@@ -5842,7 +5842,8 @@ create trigger garde_gn_discord before delete on public.gn_discord for each row 
 
 -- ---------- Serveur Discord de ForgeRôle ----------
 -- { guild, guild_nom, roles: { admin, moderation, orga, joueur, partenaire, association },
---   salons: { bienvenue, annonces, calendrier, alertes, … } } — écrit par la fonction serveur
+--   salons: { bienvenue, annonces, calendrier, alertes, … }, messages, choix (rôles à choisir soi-même, sans droits),
+--   animation: { sondage, soiree, evenement }, a_faire (étapes restant à l'admin) } — écrit par la fonction serveur
 alter table public.forge_reglages add column if not exists discord_bot jsonb not null default '{}'::jsonb;
 
 -- ---------- Annonces relayées et GN annoncés ----------
@@ -5852,7 +5853,7 @@ alter table public.gns add column if not exists discord_calendrier_le timestampt
 -- ---------- File de travail du bot ----------
 -- quoi : roles (un membre, sur le serveur du GN ou de ForgeRôle), compte (tous les serveurs d'un membre),
 -- retirer (compte délié ou supprimé), roles_gn (créer les rôles du GN et resynchroniser tout le monde),
--- annonce, rappel, calendrier, alerte
+-- annonce, rappel, calendrier, alerte, sondage, installer (site de test)
 create table if not exists public.discord_file (
   id bigint generated always as identity primary key,
   quoi text not null,
@@ -6225,6 +6226,17 @@ drop trigger if exists discord_demande on public.demandes;
 create trigger discord_demande after insert on public.demandes
   for each row execute function public.discord_demande();
 
+-- ---------- Sondage du mois sur le serveur ForgeRôle (le 5, si l'admin l'a activé) ----------
+create or replace function public.discord_sondage()
+returns void
+language sql security definer set search_path = public
+as $$
+  select public.discord_ajouter('sondage')
+  where extract(day from current_date) = 5
+    and exists (select 1 from public.forge_reglages where id = 1 and discord_bot -> 'animation' ->> 'sondage' = 'true');
+$$;
+revoke execute on function public.discord_sondage() from public, anon, authenticated;
+
 -- Ménage : travail fini ou abandonné, liaisons expirées
 create or replace function public.discord_menage()
 returns void
@@ -6238,7 +6250,7 @@ revoke execute on function public.discord_menage() from public, anon, authentica
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.schedule('forge-discord-rappels', '0 8 * * *', 'select public.discord_rappels(); select public.discord_menage();');
+    perform cron.schedule('forge-discord-rappels', '0 8 * * *', 'select public.discord_rappels(); select public.discord_sondage(); select public.discord_menage();');
   end if;
 exception when others then
   raise notice 'Rappels Discord non planifiés : %', sqlerrm;

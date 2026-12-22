@@ -3,9 +3,9 @@
 import {
   esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN,
   MODELE_CHARTE, blocsCharte, charteHtml, MOMENTS_SIGNALEMENT, STATUTS_SIGNALEMENT,
-} from './ui.js?v=113';
+} from './ui.js?v=114';
 
-export const VERSION = '?v=113'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=114'; // vérifiée par espace.js au chargement
 
 // ctx : { api, vue, ongletsHtml, brancherOnglets, moi, estMj, estMjPlus, gn (GN ouvert) }
 export function creerSecurite(ctx) {

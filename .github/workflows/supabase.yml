@@ -166,6 +166,20 @@ jobs:
           echo "Commandes Discord à jour."
           echo "::notice::Adresse à mettre dans « Interactions Endpoint URL » de l'application Discord : ${{ steps.conf.outputs.url }}/functions/v1/forge-discord"
 
+      - name: Accueil du serveur Discord (version de test uniquement)
+        if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test' && env.DISCORD_BOT_TOKEN != ''
+        run: |
+          # nouvelle version de l'accueil (VERSION_ACCUEIL) : le bot refait la mise en place du serveur de test.
+          # En production, l'admin clique sur « Recréer les salons et rôles manquants ».
+          voulue=$(grep -oP '^const VERSION_ACCUEIL = \K[0-9]+' supabase/functions/forge-discord/index.ts)
+          requete() { docker run --rm postgres:17 psql "$DB_URL" -At -v ON_ERROR_STOP=1 -c "$1"; }
+          etat="select coalesce(discord_bot ->> 'version_accueil', '1') from public.forge_reglages where id = 1"
+          if [ "$(requete "$etat")" = "$voulue" ]; then echo "Accueil Discord déjà en version $voulue."; exit 0; fi
+          requete "select public.discord_ajouter('installer') where public.discord_forge_actif()"
+          for _ in $(seq 24); do sleep 5; [ "$(requete "$etat")" = "$voulue" ] && break; done
+          requete "select 'version ' || coalesce(discord_bot ->> 'version_accueil', '1') || ', à faire : ' || coalesce(discord_bot ->> 'a_faire', '?') from public.forge_reglages where id = 1"
+          [ "$(requete "$etat")" = "$voulue" ] || echo "::warning::Accueil Discord pas encore en version $voulue (voir le diagnostic)."
+
       - name: Diagnostic du bot Discord (version de test uniquement)
         if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'
         run: |

@@ -390,6 +390,20 @@ async function synchroniserGn(g: string, guild: string, finAvant: number) {
 type Salon = { cle: string; nom: string; type: number; sujet?: string; lecture?: boolean; tags?: string[] };
 type Categorie = { cle: string; nom: string; prive?: string[]; salons: Salon[] };
 
+// Forum #recherche-gn : consignes et étiquettes (20 au plus, 20 caractères au plus chacune)
+const RECHERCHE = [
+  'Orgas, joueurs et PNJ se trouvent ici. Un sujet par annonce, avec au moins une étiquette.',
+  '**Un GN cherche du monde :** dates, lieu, univers, prix, âge minimum, places restantes et lien d\'inscription.',
+  '**Vous cherchez un GN :** votre région, vos dates, l\'univers qui vous tente, votre expérience (débuter est très bien).',
+  'Pas de téléphone ni d\'adresse ici. Quand c\'est trouvé, ajoutez l\'étiquette « Trouvé ! ».',
+].join('\n\n');
+const A_LIRE = 'À lire'; // réservée à la modération
+const TAGS_RECHERCHE = [
+  A_LIRE, 'GN cherche joueurs', 'GN cherche PNJ', 'Joueur cherche GN', 'PNJ cherche GN', 'Trouvé !',
+  'Médiéval-fantastique', 'Historique', 'Contemporain', 'Horreur', 'Science-fiction',
+  'Nord', 'Est', 'Ouest', 'Centre et IDF', 'Sud-Ouest', 'Sud-Est', 'Belgique et Suisse',
+];
+
 // type : 0 texte, 2 vocal (pas de sujet), 5 annonces, 15 forum
 const STRUCTURE: Categorie[] = [
   { cle: 'accueil', nom: 'Accueil', salons: [
@@ -399,7 +413,9 @@ const STRUCTURE: Categorie[] = [
   ] },
   { cle: 'communaute', nom: 'Communauté', salons: [
     { cle: 'discussion', nom: 'discussion', type: 0, sujet: 'On parle GN, jeu de rôle et tout le reste, dans la bonne humeur.' },
-    { cle: 'presentations', nom: 'présentations', type: 0, sujet: 'Présentez-vous : vos GN, vos persos, vos envies.' },
+    { cle: 'presentations', nom: 'présentations', type: 0, sujet: 'Présentez-vous : vos GN, vos persos, vos envies. Un modèle est épinglé.' },
+    { cle: 'recherche_gn', nom: 'recherche-gn', type: 15, sujet: RECHERCHE, tags: TAGS_RECHERCHE },
+    { cle: 'photos', nom: 'photos-et-costumes', type: 0, sujet: 'Vos costumes, accessoires, décors et souvenirs de GN. Uniquement avec l\'accord des personnes reconnaissables.' },
     { cle: 'calendrier', nom: 'calendrier-des-gn', type: 0, lecture: true, sujet: 'Les GN publiés sur ForgeRôle, annoncés automatiquement.' },
     { cle: 'partenaires', nom: 'partenaires-et-assos', type: 0, sujet: 'Artisans, costumiers, lieux, boutiques et associations du GN.' },
     { cle: 'evenements_partenaires', nom: 'événements-partenaires', type: 0, lecture: true, sujet: 'Où retrouver les artisans, costumiers et boutiques partenaires : leurs événements et leurs présences sur les GN, publiés par le bot.' },
@@ -447,6 +463,301 @@ function messageBienvenue(site: string, nomServeur: string) {
       { type: 2, style: 5, label: 'Lier mon compte', url: `${site}/espace.html#profil/preferences` },
     ] }],
   };
+}
+
+// ---------------------------------------------------------------------
+//  Accueil du serveur ForgeRôle : messages illustrés, questions d'arrivée, rôles au choix, filtre
+// ---------------------------------------------------------------------
+// À augmenter quand l'accueil change : le site de test refait alors la mise en place tout seul (supabase.yml)
+const VERSION_ACCUEIL = 2;
+
+// Règles de vie : affichées dans #bienvenue, à recopier dans Discord pour l'acceptation obligatoire
+const REGLES: [string, string, string][] = [
+  ['🤝', 'Le respect d\'abord', 'Courtoisie envers tout le monde, débutant ou vétéran, en jeu comme hors jeu. On critique une idée, jamais une personne.'],
+  ['🛡️', 'Ni harcèlement ni discrimination', 'Sexisme, racisme, LGBTphobies, validisme, insistance malgré un refus : c\'est l\'exclusion.'],
+  ['🎭', 'Le jeu s\'arrête quand quelqu\'un dit stop', 'Le consentement passe avant le jeu de rôle. Masquez les révélations d\'intrigue avec ||des barres||.'],
+  ['🔞', 'Des contenus pour tous', 'Des mineurs peuvent être présents : pas de contenu sexuel, haineux ou choquant. Il faut avoir l\'âge minimum demandé par Discord.'],
+  ['📸', 'Le droit à l\'image', 'Publiez une photo seulement avec l\'accord des personnes reconnaissables, et des parents pour un mineur. Retirez-la si on vous le demande.'],
+  ['🔒', 'La vie privée', 'Pas de téléphone, d\'adresse, d\'information de santé ni de conversation privée publiés ici, même les vôtres.'],
+  ['📣', 'La publicité à sa place', 'Les GN dans #recherche-gn, les artisans et les associations dans #partenaires-et-assos. Pas de démarchage en message privé.'],
+  ['🚨', 'Un souci ? Parlez-en', 'Écrivez à la Modération en message privé. Selon la gravité : rappel, mise en silence ou exclusion.'],
+];
+
+type Choix = { cle: string; emoji: string; titre: string; detail?: string; role?: string; salons?: string[] };
+type Question = { titre: string; plusieurs: boolean; obligatoire: boolean; arrivee: boolean; choix: Choix[] };
+
+// Les rôles choisis ici ne donnent AUCUN droit : Joueur, PNJ, Orga… restent donnés par le site.
+// Leurs noms sont volontairement différents de ceux du site.
+const QUESTIONS: Question[] = [
+  { titre: 'Vous et le GN ?', plusieurs: true, obligatoire: true, arrivee: true, choix: [
+    { cle: 'aime_jouer', emoji: '⚔️', titre: 'J\'aime jouer', detail: 'Je joue des personnages', role: 'Aime jouer' },
+    { cle: 'aime_organiser', emoji: '🗺️', titre: 'J\'organise', detail: 'J\'écris ou j\'organise des GN', role: 'Aime organiser' },
+    { cle: 'aime_pnj', emoji: '👹', titre: 'J\'aime faire PNJ', detail: 'Je fais vivre l\'univers des autres', role: 'Aime faire PNJ' },
+    { cle: 'aime_creer', emoji: '🧵', titre: 'Je crée', detail: 'Costumes, accessoires, décors, maquillage', role: 'Aime créer' },
+    { cle: 'decouvre', emoji: '🌱', titre: 'Je découvre', detail: 'Le GN m\'intrigue, je débute', role: 'Découvre le GN' },
+  ] },
+  { titre: 'Qu\'est-ce qui vous intéresse ici ?', plusieurs: true, obligatoire: false, arrivee: true, choix: [
+    { cle: 'alerte_gn', emoji: '🔔', titre: 'Être prévenu des nouveaux GN', detail: 'Une notification à chaque GN publié sur ForgeRôle', role: 'Alerte nouveaux GN', salons: ['calendrier'] },
+    { cle: 'trouver', emoji: '🧭', titre: 'Trouver un GN ou des joueurs', salons: ['recherche_gn', 'calendrier'] },
+    { cle: 'costumes', emoji: '📸', titre: 'Costumes, artisans et photos', salons: ['photos', 'partenaires', 'evenements_partenaires'] },
+    { cle: 'parler', emoji: '💬', titre: 'Discuter', detail: 'À l\'écrit ou à l\'oral', salons: ['discussion', 'vocal_communaute'] },
+    { cle: 'site', emoji: '🔨', titre: 'De l\'aide sur le site', salons: ['aide', 'suggestions'] },
+  ] },
+  // hors arrivée : dans l'onglet « Salons et rôles », pour ne pas ralentir l'entrée
+  { titre: 'Votre région', plusieurs: true, obligatoire: false, arrivee: false, choix: [
+    ['aura', '⛰️', 'Auvergne-Rhône-Alpes'], ['bfc', '🍇', 'Bourgogne-Franche-Comté'], ['bretagne', '⚓', 'Bretagne'],
+    ['cvl', '🏰', 'Centre-Val de Loire'], ['corse', '🏝️', 'Corse'], ['grandest', '🥨', 'Grand Est'], ['hdf', '🌾', 'Hauts-de-France'],
+    ['idf', '🗼', 'Île-de-France'], ['normandie', '🍏', 'Normandie'], ['naq', '🌲', 'Nouvelle-Aquitaine'], ['occitanie', '☀️', 'Occitanie'],
+    ['pdl', '⛵', 'Pays de la Loire'], ['paca', '🌊', 'Provence-Alpes-Côte d\'Azur'], ['outremer', '🌴', 'Outre-mer'],
+    ['belgique', '🧇', 'Belgique'], ['suisse', '🏔️', 'Suisse'], ['ailleurs', '🌍', 'Ailleurs'],
+  ].map(([cle, emoji, titre]) => ({ cle: `region_${cle}`, emoji, titre, role: titre })) },
+  { titre: 'Vos univers préférés', plusieurs: true, obligatoire: false, arrivee: false, choix: [
+    ['medfan', '🐉', 'Médiéval-fantastique'], ['historique', '📜', 'Historique'], ['contemporain', '🕵️', 'Contemporain et enquête'],
+    ['horreur', '🕯️', 'Horreur'], ['sf', '🚀', 'Science-fiction et post-apo'], ['huisclos', '🍷', 'Huis clos et romanesque'],
+  ].map(([cle, emoji, titre]) => ({ cle: `univers_${cle}`, emoji, titre, role: titre })) },
+];
+// Salons montrés d'office à un nouveau (Discord en veut 7, dont 5 où tout le monde peut écrire)
+const SALONS_DEFAUT = ['bienvenue', 'annonces', 'liens', 'discussion', 'presentations', 'recherche_gn', 'photos', 'calendrier', 'partenaires', 'aide', 'suggestions'];
+
+// Un sondage par mois dans #discussion, si l'admin l'a activé
+const SONDAGES: { question: string; plusieurs?: boolean; reponses: [string, string][] }[] = [
+  { question: 'Votre prochain GN, vous le voulez dans quel univers ?', reponses: [['🐉', 'Médiéval-fantastique'], ['📜', 'Historique'], ['🕵️', 'Contemporain, enquête'], ['🕯️', 'Horreur'], ['🚀', 'Science-fiction, post-apo']] },
+  { question: 'La durée idéale d\'un GN ?', reponses: [['🌙', 'Une soirée'], ['☀️', 'Une journée'], ['🏕️', 'Un week-end'], ['🏰', 'Trois jours et plus']] },
+  { question: 'Votre costume, vous le trouvez comment ?', plusieurs: true, reponses: [['🧵', 'Je le couds'], ['🛍️', 'Je l\'achète à un artisan'], ['♻️', 'Friperie et récup'], ['🤲', 'On me le prête'], ['🧰', 'L\'orga le fournit']] },
+  { question: 'Le meilleur moment d\'un GN ?', reponses: [['🎬', 'Le lancement du jeu'], ['🌙', 'Les scènes de nuit'], ['⚔️', 'La grande bataille'], ['🗣️', 'Les complots en petit comité'], ['🍻', 'Le débrief d\'après-jeu']] },
+  { question: 'Plutôt joueur, PNJ ou orga ?', plusieurs: true, reponses: [['⚔️', 'Joueur'], ['👹', 'PNJ'], ['🗺️', 'Orga'], ['🌱', 'Je n\'ai pas encore essayé']] },
+  { question: 'Combien de GN faites-vous par an ?', reponses: [['🌱', 'Aucun pour l\'instant'], ['1️⃣', 'Un ou deux'], ['🔥', 'Trois à cinq'], ['🤯', 'Plus de cinq']] },
+];
+
+// Bannières publiées avec le site ; si l'une manque, le message part sans image
+async function banniere(site: string, nom: string): Promise<any[]> {
+  const url = `${site}/img/discord/${nom}.jpg`;
+  const la = await fetch(url, { method: 'HEAD' }).then((r) => r.ok && (r.headers.get('content-type') || '').startsWith('image/')).catch(() => false);
+  return la ? [{ type: 12, items: [{ media: { url } }] }] : [];
+}
+// Message « nouvelle présentation » de Discord : 10 texte, 14 séparateur, 9 texte avec bouton à droite, 17 cadre coloré
+const texteV2 = (content: string) => ({ type: 10, content });
+const separateur = { type: 14, divider: true, spacing: 1 };
+const cadre = (components: any[]) => ({ flags: 32768, allowed_mentions: { parse: [] }, components: [{ type: 17, accent_color: OR, components }] });
+const ligneBouton = (texte: string, label: string, url: string) =>
+  ({ type: 9, components: [texteV2(texte)], accessory: { type: 2, style: 5, label, url } });
+
+// Publie un message d'accueil, ou met à jour celui qui est déjà là
+async function publierAccueil(config: any, cle: string, salon: string, message: any, epingler = false) {
+  const id = config.messages[cle];
+  if (id) {
+    try {
+      await discord('PATCH', `/channels/${salon}/messages/${id}`, message);
+      return;
+    } catch (e) {
+      if (!(e instanceof ErreurDiscord && e.status === 404)) throw e; // effacé sur Discord : on le republie
+    }
+  }
+  const m = await poster(salon, message);
+  config.messages[cle] = m.id;
+  if (epingler) await discord('PUT', `/channels/${salon}/messages/pins/${m.id}`).catch(() => null);
+}
+
+async function messagesAccueil(config: any, site: string) {
+  const s = config.salons;
+  const lien = (cle: string) => `<#${s[cle]}>`;
+  const url = (cle: string) => `https://discord.com/channels/${config.guild}/${s[cle]}`;
+  // premiers messages (avant la version 2) : remplacés, puis effacés une fois les nouveaux en place
+  const anciens: [string, string][] = [];
+  if ((config.version_accueil || 1) < 2) {
+    for (const cle of ['bienvenue', 'liens']) {
+      if (config.messages[cle] && !config.messages.regles) { anciens.push([s[cle], config.messages[cle]]); delete config.messages[cle]; }
+    }
+  }
+  await publierAccueil(config, 'bienvenue', s.bienvenue, cadre([
+    ...await banniere(site, 'bienvenue'),
+    texteV2(`Vous voilà sur **${config.guild_nom}**, le point de rencontre des passionnés de grandeur nature. Que vous ayez vingt GN derrière vous ou aucun, il y a une place près du feu.`),
+    separateur,
+    texteV2('### 🔥 Par où commencer'),
+    ligneBouton(`**1. Présentez-vous**\nTrois lignes dans ${lien('presentations')}, un modèle vous attend.`, 'Me présenter', url('presentations')),
+    ligneBouton(`**2. Trouvez votre prochain GN**\nParcourez ${lien('calendrier')} et ${lien('recherche_gn')}.`, 'Voir les annonces', url('recherche_gn')),
+    ligneBouton(`**3. Venez discuter**\nQuestions, souvenirs, idées : tout commence dans ${lien('discussion')}.`, 'Discuter', url('discussion')),
+    separateur,
+    texteV2('-# Choisissez vos centres d\'intérêt, votre région et vos univers dans **Salons et rôles**, tout en haut de la liste des salons.'),
+  ]));
+  await publierAccueil(config, 'regles', s.bienvenue, cadre([
+    ...await banniere(site, 'regles'),
+    ...REGLES.map(([emoji, titre, detail], i) => texteV2(`**${emoji} ${i + 1}. ${titre}**\n${detail}`)),
+    separateur,
+    texteV2('-# En restant sur ce serveur, vous acceptez ces règles de vie.'),
+  ]));
+  await publierAccueil(config, 'roles', s.bienvenue, cadre([
+    ...await banniere(site, 'roles'),
+    texteV2([
+      'Les rôles **Joueur**, **Orga**, **Partenaire** et **Association** viennent de votre compte ForgeRôle.',
+      '**1.** Liez votre compte Discord à votre profil ForgeRôle.',
+      '**2.** Cliquez sur **Recevoir mes rôles**. Ensuite, ils suivent vos inscriptions tout seuls.',
+    ].join('\n')),
+    { type: 1, components: [
+      { type: 2, style: 5, label: 'Lier mon compte', emoji: { name: '🔗' }, url: `${site}/espace.html#profil/preferences` },
+      { type: 2, style: 1, label: 'Recevoir mes rôles', custom_id: 'forge-roles', emoji: { name: '🎭' } },
+    ] },
+    texteV2('-# Le bot ne lit pas les messages des salons.'),
+  ]));
+  await publierAccueil(config, 'liens', s.liens, cadre([
+    ...await banniere(site, 'liens'),
+    ligneBouton('**🏠 Le site ForgeRôle**\nTous les GN, votre espace et vos personnages.', 'Ouvrir', `${site}/`),
+    ligneBouton('**📅 Le calendrier**\nLes GN à venir, dates et lieux.', 'Ouvrir', `${site}/calendrier.html`),
+    ligneBouton('**❓ L\'aide**\nGuides pour joueurs, PNJ et orgas.', 'Ouvrir', `${site}/aide.html`),
+    ligneBouton('**🤝 Partenaires et associations**\nArtisans, costumiers, lieux, boutiques.', 'Ouvrir', `${site}/partenaires.html`),
+    ligneBouton('**✉️ Nous écrire**\nUn compte, un bug, un GN à ouvrir.', 'Ouvrir', `${site}/contact.html`),
+  ]));
+  await publierAccueil(config, 'modele_presentations', s.presentations, cadre([
+    ...await banniere(site, 'presentations'),
+    texteV2([
+      'Copiez ce modèle, remplissez ce que vous voulez, laissez le reste :', '```',
+      'Pseudo :', 'Région :', 'Mon expérience du GN :', 'Mon meilleur souvenir (ou ce qui m\'attire) :', 'Mes univers préférés :', 'Ce que je cherche ici :', '```',
+      '-# Restez discret : pas de téléphone, d\'adresse ni de nom de famille.',
+    ].join('\n')),
+  ]), true);
+  await publierAccueil(config, 'rappel_photos', s.photos, cadre([
+    ...await banniere(site, 'photos'),
+    texteV2([
+      'Costumes, accessoires, décors, maquillages, souvenirs de jeu : montrez-nous tout !',
+      '• **Demandez l\'accord** des personnes reconnaissables, et des parents pour un mineur.',
+      '• **Créditez** le ou la photographe et l\'artisan.',
+      '• Quelqu\'un vous demande de retirer sa photo ? Retirez-la, sans discuter.',
+    ].join('\n')),
+  ]), true);
+  for (const [salon, id] of anciens) await discord('DELETE', `/channels/${salon}/messages/${id}`).catch(() => null);
+}
+
+// Insultes haineuses et incitations au suicide (mots entiers, sans tenir compte des majuscules)
+const MOTS_INTERDITS = ['sale arabe', 'sale juif', 'sale juive', 'sale noir', 'sale noire', 'sale pute', 'sale pd', 'bougnoule*', 'bicot', 'bicots',
+  'négro', 'négros', 'youpin*', 'tarlouze*', 'fils de pute', 'fdp', 'ntm', 'nique ta mère', 'enculé', 'enculés', 'suicide toi', 'suicide-toi', 'va te pendre', 'kys'];
+
+function filtres(config: any): any[] {
+  const alerte = { type: 2, metadata: { channel_id: config.salons.alertes } };
+  const bloquer = (custom_message: string) => ({ type: 1, metadata: { custom_message } });
+  return [
+    { name: 'ForgeRôle : spam', trigger_type: 3, actions: [bloquer('Ce message ressemble à du spam. Une erreur ? Écrivez à la Modération.'), alerte] },
+    { name: 'ForgeRôle : insultes et contenus sexuels', trigger_type: 4, trigger_metadata: { presets: [2, 3] }, actions: [bloquer('Ce message ne respecte pas les règles de vie du serveur.'), alerte] },
+    { name: 'ForgeRôle : mentions en masse', trigger_type: 5, trigger_metadata: { mention_total_limit: 6, mention_raid_protection_enabled: true },
+      actions: [bloquer('Trop de personnes mentionnées d\'un coup.'), alerte, { type: 3, metadata: { duration_seconds: 600 } }] },
+    { name: 'ForgeRôle : propos haineux', trigger_type: 1, trigger_metadata: { keyword_filter: MOTS_INTERDITS }, actions: [bloquer('Ce message ne respecte pas les règles de vie du serveur.'), alerte] },
+    { name: 'ForgeRôle : invitations et liens suspects', trigger_type: 1,
+      trigger_metadata: { regex_patterns: [
+        '(?i)discord(?:app)?\\.(?:gg|com/invite)/\\S+',
+        '(?i)(?:free|gratuit|offert)\\S*\\s+(?:discord\\s+)?nitro|nitro\\s+(?:gratuit|offert|free)',
+        '(?i)https?://(?:www\\.)?(?:bit\\.ly|tinyurl\\.com|grabify\\.link|iplogger\\.\\w+|cutt\\.ly|is\\.gd)/',
+      ] },
+      actions: [bloquer('Les invitations Discord se postent dans #recherche-gn, et les liens raccourcis ne sont pas acceptés.'), alerte],
+      // les orgas et les partenaires y donnent l'adresse de leur serveur
+      exempt_channels: [config.salons.recherche_gn, config.salons.partenaires].filter(Boolean),
+      exempt_roles: ['moderation', 'orga', 'association', 'partenaire'].map((r) => config.roles[r]).filter(Boolean) },
+  ];
+}
+
+// Questions d'arrivée, écran de bienvenue, rôles au choix et filtre. N'ajoute que ce qui manque :
+// ce que l'admin a changé à la main sur Discord est gardé. Renvoie ce qu'il lui reste à faire.
+async function accueilEtSecurite(guild: string, infos: any, config: any): Promise<string[]> {
+  const aFaire: string[] = [];
+  const essayer = async (quoi: string, f: () => Promise<unknown>) => {
+    try { await f(); } catch (e) {
+      console.error('Discord, accueil :', quoi, e);
+      aFaire.push(`${quoi} : Discord a refusé. Réessayez plus tard, ou réglez-le à la main dans les paramètres du serveur.`);
+    }
+  };
+  await essayer('Filtre automatique', async () => {
+    const deja: any[] = await discord('GET', `/guilds/${guild}/auto-moderation/rules`);
+    for (const f of filtres(config)) {
+      // un seul filtre de spam, de mots prédéfinis et de mentions par serveur
+      if (deja.some((d) => d.name === f.name || (f.trigger_type !== 1 && d.trigger_type === f.trigger_type))) continue;
+      await discord('POST', `/guilds/${guild}/auto-moderation/rules`, { ...f, event_type: 1, enabled: true }, 'ForgeRôle : filtre automatique');
+    }
+  });
+  if (!(infos.features || []).includes('COMMUNITY')) {
+    aFaire.push('Activez la « Communauté » dans les paramètres du serveur Discord, puis recommencez : sans elle, ni forums, ni questions d\'accueil, ni règles à accepter.');
+    return aFaire;
+  }
+  await essayer('Niveau de sécurité', () => discord('PATCH', `/guilds/${guild}`, {
+    // au moins 5 minutes d'ancienneté sur Discord avant d'écrire ; jamais moins que ce qui est déjà réglé
+    verification_level: Math.max(infos.verification_level || 0, 2), explicit_content_filter: 2, safety_alerts_channel_id: config.salons.alertes,
+  }, 'ForgeRôle : sécurité'));
+
+  await essayer('Questions d\'accueil', async () => {
+    const roles: any[] = await discord('GET', `/guilds/${guild}/roles`);
+    config.choix = { ...(config.choix || {}) };
+    for (const c of QUESTIONS.flatMap((q) => q.choix)) {
+      if (!c.role || roles.some((r) => r.id === config.choix[c.cle])) continue;
+      // un rôle du même nom n'est repris que s'il ne donne aucun droit
+      const memeNom = roles.find((r) => r.name === c.role && !r.managed && r.permissions === '0');
+      config.choix[c.cle] = memeNom ? memeNom.id
+        : (await discord('POST', `/guilds/${guild}/roles`, { name: c.role, permissions: '0', hoist: false, mentionable: false }, 'ForgeRôle : rôle au choix')).id;
+    }
+    const actuel = await discord('GET', `/guilds/${guild}/onboarding`);
+    const posees: string[] = config.questions || [];
+    let rang = 0n;
+    const nouvelId = () => String((BigInt(Date.now() - 1420070400000) << 22n) + rang++);
+    const prompts = (actuel.prompts || []).map((p: any) => ({
+      ...p,
+      options: p.options.map((o: any) => ({
+        id: o.id, title: o.title, description: o.description, channel_ids: o.channel_ids, role_ids: o.role_ids,
+        emoji_id: o.emoji?.id ?? null, emoji_name: o.emoji?.name ?? null, emoji_animated: !!o.emoji?.animated,
+      })),
+    }));
+    for (const q of QUESTIONS) {
+      // chaque question n'est posée qu'une fois : renommée ou supprimée à la main, elle ne revient pas
+      if (posees.includes(q.titre) || prompts.some((p: any) => p.title === q.titre)) continue;
+      prompts.push({
+        id: nouvelId(), type: q.choix.length > 12 ? 1 : 0, title: q.titre, single_select: !q.plusieurs, required: q.obligatoire, in_onboarding: q.arrivee,
+        options: q.choix.map((c) => ({
+          id: nouvelId(), title: c.titre, description: c.detail || null, emoji_id: null, emoji_name: c.emoji, emoji_animated: false,
+          role_ids: c.role ? [config.choix[c.cle]] : [], channel_ids: (c.salons || []).map((x) => config.salons[x]).filter(Boolean),
+        })),
+      });
+    }
+    const defaut = [...new Set([...(actuel.default_channel_ids || []), ...SALONS_DEFAUT.map((c) => config.salons[c]).filter(Boolean)])];
+    await discord('PUT', `/guilds/${guild}/onboarding`, { prompts, default_channel_ids: defaut, enabled: true, mode: actuel.mode ?? 0 }, 'ForgeRôle : questions d\'accueil');
+    config.questions = QUESTIONS.map((q) => q.titre);
+  });
+
+  await essayer('Écran de bienvenue', () => discord('PATCH', `/guilds/${guild}/welcome-screen`, {
+    enabled: true, description: 'Joueurs, PNJ, orgas, artisans : le grandeur nature se forge ici, ensemble.',
+    welcome_channels: [
+      ['bienvenue', 'Lire les règles de vie', '📜'], ['presentations', 'Se présenter', '👋'], ['recherche_gn', 'Trouver un GN ou des joueurs', '🧭'],
+      ['calendrier', 'Voir les prochains GN', '📅'], ['aide', 'Demander un coup de main', '❓'],
+    ].filter(([c]) => config.salons[c]).map(([c, description, emoji_name]) => ({ channel_id: config.salons[c], description, emoji_id: null, emoji_name })),
+  }, 'ForgeRôle : écran de bienvenue'));
+
+  // Discord ne laisse pas un bot activer l'acceptation des règles
+  if (!(infos.features || []).includes('MEMBER_VERIFICATION_GATE_ENABLED')) {
+    aFaire.push('Rendez les règles obligatoires : dans les paramètres du serveur Discord, partie sécurité (ou « Accès »), activez « Les membres doivent accepter les règles avant de parler », recopiez-y celles de #bienvenue, puis recliquez ici.');
+  }
+  return aFaire;
+}
+
+// Soirée vocale des orgas : le premier jeudi du mois à 21 h, en événement récurrent dans Vocal Orgas
+async function soireeOrgas(bot: any, active: boolean, existant: string | null): Promise<string | null> {
+  if (existant) {
+    const la = await discord('GET', `/guilds/${bot.guild}/scheduled-events/${existant}`).catch((e) => {
+      if (e instanceof ErreurDiscord && e.status === 404) return null;
+      throw e;
+    });
+    if (la && active) return existant;
+    if (la) await discord('DELETE', `/guilds/${bot.guild}/scheduled-events/${existant}`);
+  }
+  if (!active) return null;
+  if (!bot.salons?.vocal_orgas) throw new Error('Le salon Vocal Orgas manque : cliquez d\'abord sur « Recréer les salons et rôles manquants ».');
+  const premierJeudi = (annee: number, mois: number) => {
+    const jour = 1 + (4 - new Date(Date.UTC(annee, mois, 1)).getUTCDay() + 7) % 7;
+    return heureParis(new Date(Date.UTC(annee, mois, jour)).toISOString().slice(0, 10), 21);
+  };
+  const m = new Date();
+  let debut = premierJeudi(m.getUTCFullYear(), m.getUTCMonth());
+  if (debut.getTime() < Date.now() + 3600 * 1000) debut = premierJeudi(m.getUTCFullYear(), m.getUTCMonth() + 1);
+  const e = await discord('POST', `/guilds/${bot.guild}/scheduled-events`, {
+    name: 'Soirée vocale des orgas', privacy_level: 2, entity_type: 2, channel_id: bot.salons.vocal_orgas,
+    description: 'Une heure ou deux entre orgas pour parler de vos GN, de vos galères et de vos trouvailles. Venez comme vous êtes, avec ou sans micro.',
+    scheduled_start_time: debut.toISOString(),
+    recurrence_rule: { start: debut.toISOString(), frequency: 1, interval: 1, by_n_weekday: [{ n: 1, day: 3 }] },
+  }, 'ForgeRôle : soirée des orgas');
+  return e.id;
 }
 
 // Voir, écrire, intégrer des liens, lire l'historique
@@ -528,37 +839,15 @@ async function installerForge(guild: string) {
       }
       const corps: any = { name: s.nom, type, parent_id: catId, permission_overwrites: droits };
       if (s.sujet) corps.topic = s.sujet;
-      if (type === 15 && s.tags) corps.available_tags = s.tags.map((t) => ({ name: t }));
+      if (type === 15 && s.tags) corps.available_tags = s.tags.map((t) => ({ name: t, moderated: t === A_LIRE }));
+      if (type === 15 && s.cle === 'recherche_gn') corps.flags = 16; // une étiquette est obligatoire
       config.salons[s.cle] = (await discord('POST', `/guilds/${guild}/channels`, corps, 'ForgeRôle : installation')).id;
     }
   }
-  // messages d'accueil (une seule fois)
-  if (!config.messages.bienvenue) {
-    const m = await discord('POST', `/channels/${config.salons.bienvenue}/messages`, {
-      ...messageBienvenue(site, infos.name),
-      embeds: [
-        { title: 'Les règles', color: OR, description: [
-          '• Respect et bienveillance envers tout le monde, en jeu comme hors jeu.',
-          '• Pas de harcèlement, de discrimination ni de contenu choquant.',
-          '• Pas de publicité sans accord de l\'équipe (les partenaires ont leur salon).',
-          '• Questions sur le site : forum #aide. Idées : forum #suggestions.',
-          '• Signalez un problème à la Modération en message privé.',
-        ].join('\n') },
-        ...messageBienvenue(site, infos.name).embeds,
-      ],
-    });
-    config.messages.bienvenue = m.id;
-  }
-  if (!config.messages.liens) {
-    const m = await discord('POST', `/channels/${config.salons.liens}/messages`, {
-      embeds: [{ title: 'Liens utiles', color: OR, description: [
-        `🏠 [Le site ForgeRôle](${site}/)`, `📅 [Calendrier des GN](${site}/calendrier.html)`,
-        `❓ [Aide et tutoriels](${site}/aide.html)`, `✉️ [Nous écrire](${site}/contact.html)`,
-        `🤝 [Partenaires et associations](${site}/partenaires.html)`,
-      ].join('\n') }],
-    });
-    config.messages.liens = m.id;
-  }
+  // salons créés : on retient l'avancement, pour ne rien refaire si la suite échoue
+  const garder = () => sb.from('forge_reglages').update({ discord_bot: config }).eq('id', 1);
+  await garder();
+  await messagesAccueil(config, site);
   // forums d'entraide : rappel épinglé que les demandes officielles passent par le site (choix de Ferdi)
   const LIRE: Record<string, { titre: string; texte: string }> = {
     aide: { titre: '📌 À lire : entraide ici, demandes sur le site', texte: [
@@ -570,6 +859,7 @@ async function installerForge(guild: string) {
       'Ici, on **discute des idées** entre nous et on vote avec les réactions 👍.',
       `Pour qu'une suggestion arrive vraiment à l'équipe, envoyez-la avec le bouton **« Suggérer une amélioration »** en bas du menu de votre [espace ForgeRôle](${site}/espace.html), ou par le [formulaire de contact](${site}/contact.html?motif=suggestion).`,
     ].join('\n\n') },
+    recherche_gn: { titre: '📌 À lire : bien rédiger son annonce', texte: RECHERCHE },
   };
   for (const cle of Object.keys(LIRE)) {
     const salon = config.salons[cle];
@@ -580,7 +870,8 @@ async function installerForge(guild: string) {
     const corps = { embeds: [{ title: LIRE[cle].titre, color: OR, description: LIRE[cle].texte }] };
     const infosSalon = await discord('GET', `/channels/${salon}`);
     if (infosSalon.type === 15) {
-      const fil = await discord('POST', `/channels/${salon}/threads`, { name: LIRE[cle].titre, message: corps });
+      const etiquette = (infosSalon.available_tags || []).find((x: any) => x.name === A_LIRE);
+      const fil = await discord('POST', `/channels/${salon}/threads`, { name: LIRE[cle].titre, message: corps, ...(etiquette ? { applied_tags: [etiquette.id] } : {}) });
       await discord('PATCH', `/channels/${fil.id}`, { flags: 2, locked: true }).catch(() => null); // épinglé en haut du forum
       config.messages[`lire_${cle}`] = fil.id;
     } else {
@@ -593,7 +884,10 @@ async function installerForge(guild: string) {
   if (communaute) {
     await discord('PATCH', `/guilds/${guild}`, { rules_channel_id: config.salons.bienvenue, public_updates_channel_id: config.salons.alertes }).catch(() => null);
   }
-  await sb.from('forge_reglages').update({ discord_bot: config }).eq('id', 1);
+  await garder();
+  config.a_faire = await accueilEtSecurite(guild, infos, config);
+  config.version_accueil = VERSION_ACCUEIL;
+  await garder();
   return config;
 }
 
@@ -690,7 +984,9 @@ async function traiter(t: any, finAvant: number) {
       const { embed, boutons } = await embedGn(g, site, { titre: '🗓️ ' });
       if (evenement && bot.guild) boutons[0].components.push({ type: 2, style: 5, label: 'Événement Discord', url: `https://discord.com/events/${bot.guild}/${evenement}` });
       await poster(bot.salons.calendrier, {
-        content: `✨ **Nouveau GN sur ForgeRôle** : ${court(g.nom, 150)}`, allowed_mentions: { parse: [] },
+        // seules les personnes qui ont pris le rôle « Alerte nouveaux GN » sont notifiées
+        content: `✨ **Nouveau GN sur ForgeRôle** : ${court(g.nom, 150)}${bot.choix?.alerte_gn ? ` <@&${bot.choix.alerte_gn}>` : ''}`,
+        allowed_mentions: { parse: [], roles: bot.choix?.alerte_gn ? [bot.choix.alerte_gn] : [] },
         embeds: [{ ...embed, timestamp: new Date().toISOString() }], components: boutons,
       });
       return;
@@ -781,6 +1077,21 @@ async function traiter(t: any, finAvant: number) {
         description: [[types[e.type], `**${quand}**`, e.lieu ? court(e.lieu, 120) : null].filter(Boolean).join(' · '),
           e.description ? mdDiscord(e.description, 300) : null, `[Voir la vitrine](${vitrine})`].filter(Boolean).join('\n'),
       }] });
+      return;
+    }
+    // mise en place du serveur ForgeRôle relancée par la publication du site de test
+    case 'installer': {
+      if (bot.guild) await installerForge(bot.guild);
+      return;
+    }
+    case 'sondage': {
+      if (!bot.salons?.discussion || !bot.animation?.sondage) return;
+      const maintenant = new Date();
+      const s = SONDAGES[(maintenant.getUTCFullYear() * 12 + maintenant.getUTCMonth()) % SONDAGES.length];
+      await poster(bot.salons.discussion, { poll: {
+        question: { text: s.question }, duration: 7 * 24, allow_multiselect: !!s.plusieurs, layout_type: 1,
+        answers: s.reponses.map(([emoji, text]) => ({ poll_media: { text, emoji: { name: emoji } } })),
+      } });
       return;
     }
     case 'annonce_forge': {
@@ -1238,6 +1549,15 @@ async function demandeSite(req: Request, corps: any) {
       if (!bot.guild) return json({ error: 'Connectez d\'abord le serveur ForgeRôle.' }, 400);
       const config = await installerForge(bot.guild);
       return json({ ok: true, serveur: config.guild_nom });
+    }
+    case 'animation': {
+      if (!(await estAdmin())) return json({ error: 'Réservé à l\'admin ForgeRôle (avec la double authentification).' }, 403);
+      const { bot } = await reglagesForge();
+      if (!bot.guild) return json({ error: 'Connectez d\'abord le serveur ForgeRôle.' }, 400);
+      const animation = { ...(bot.animation || {}), sondage: corps.sondage === true, soiree: corps.soiree === true };
+      animation.evenement = await soireeOrgas(bot, animation.soiree, animation.evenement || null);
+      await sb.from('forge_reglages').update({ discord_bot: { ...bot, animation } }).eq('id', 1);
+      return json({ ok: true });
     }
     case 'deconnecter_forge': {
       if (!(await estAdmin())) return json({ error: 'Réservé à l\'admin ForgeRôle (avec la double authentification).' }, 403);

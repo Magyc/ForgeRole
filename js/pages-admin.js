@@ -3,11 +3,11 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=113';
-import { demanderJetonAntiRobot } from './antirobot.js?v=113';
+} from './ui.js?v=114';
+import { demanderJetonAntiRobot } from './antirobot.js?v=114';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=113';
+export const VERSION = '?v=114';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri, ongletsHtml, brancherOnglets;
@@ -215,8 +215,17 @@ async function vueSite() {
         const b = reglages.discord_bot || {};
         return b.guild
           ? `<p>Serveur connecté : <strong>${esc(b.guild_nom || b.guild)}</strong>. Le bot y a créé les salons et les rôles (Admin ForgeRôle, Modération, Orga, Association, Partenaire, Joueur), annonce chaque GN publié dans #calendrier-des-gn et chaque nouvelle demande dans #alertes (sans nom ni e-mail).</p>
+             ${b.version_accueil && !b.a_faire?.length ? '<p class="aide">Accueil, règles de vie, rôles au choix et filtre automatique : tout est en place.</p>' : ''}
+             ${b.a_faire?.length ? `<p><strong>Il vous reste à faire :</strong></p><ul>${b.a_faire.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+             <p class="aide">Le bouton ci-dessous met aussi en place l'accueil (messages illustrés, règles de vie, questions d'arrivée, rôles au choix) et le filtre contre le spam et les insultes. Il garde ce que vous avez changé sur Discord, sauf le texte des messages du bot. Cela peut prendre une minute.</p>
              <p><button type="button" class="bouton bouton-secondaire" id="discord-installer">Recréer les salons et rôles manquants</button>
-             <button type="button" class="lien lien-danger" id="discord-forge-deconnecter">Déconnecter</button></p>`
+             <button type="button" class="lien lien-danger" id="discord-forge-deconnecter">Déconnecter</button></p>
+             <form class="formulaire" id="discord-animation">
+               <h3>Animation</h3>
+               <label class="case"><input type="checkbox" name="sondage" ${b.animation?.sondage ? 'checked' : ''}> Un sondage par mois dans #discussion (le 5 du mois)</label>
+               <label class="case"><input type="checkbox" name="soiree" ${b.animation?.soiree ? 'checked' : ''}> Une soirée vocale des orgas chaque premier jeudi du mois à 21 h, annoncée en événement Discord dans Vocal Orgas</label>
+               <div class="actions"><button class="bouton" type="submit">Enregistrer</button></div>
+             </form>`
           : `<p class="aide">Invitez le bot ForgeRôle sur le serveur Discord de ForgeRôle : il crée les catégories, salons, forums et rôles, puis donne les rôles selon le site. Activez d'abord la « communauté » dans les paramètres du serveur (pour les forums et le salon d'annonces).</p>
              <p><button type="button" class="bouton bouton-secondaire" id="discord-forge-connecter">Connecter le serveur ForgeRôle</button></p>`;
       })()}
@@ -249,7 +258,12 @@ async function vueSite() {
   });
   const brancher = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = (e) => f(e.target); };
   brancher('discord-forge-connecter', (b) => action(b, async () => { location.href = await api.discordLien('forge'); }));
-  brancher('discord-installer', (b) => action(b, () => api.discordInstallerForge(), 'Salons et rôles vérifiés.'));
+  brancher('discord-installer', (b) => action(b, async () => { await api.discordInstallerForge(); await vueSite(); }, 'Serveur Discord à jour.'));
+  const animation = document.getElementById('discord-animation');
+  if (animation) animation.onsubmit = (e) => {
+    e.preventDefault();
+    action(e.submitter, () => api.discordAnimation({ sondage: animation.sondage.checked, soiree: animation.soiree.checked }), 'Animation enregistrée.');
+  };
   brancher('discord-forge-deconnecter', (b) => {
     if (!confirm('Déconnecter le serveur ForgeRôle ? Le bot n\'y donnera plus de rôles ni d\'alertes (rien n\'est effacé sur Discord).')) return;
     action(b, async () => { await api.discordDeconnecterForge(); await vueSite(); }, 'Serveur déconnecté.');
