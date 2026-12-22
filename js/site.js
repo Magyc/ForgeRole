@@ -1,11 +1,11 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=110';
+import { getApi } from './api.js?v=111';
 import {
   esc, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, bandeauDemo, completerPied, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
   charteHtml, fmtDateCourte, CATEGORIES_PARTENAIRE,
-} from './ui.js?v=110';
-import { faqHtml, estJeton } from './inscriptions.js?v=110';
+} from './ui.js?v=111';
+import { faqHtml, estJeton } from './inscriptions.js?v=111';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -292,9 +292,10 @@ try {
       boutons.forEach((b) => {
         b.textContent = libelle;
         b.onclick = async () => {
-          const reponse = await demanderInscription(api, ev, { invitation: invitOk });
+          const reponse = await demanderInscription(api, ev, { invitation: invitOk, profil: session?.profile });
           if (!reponse) return;
-          const choix = { ...reponse, invitation: invitOk ? jetonInvit : null, groupe: groupeOk ? jetonGroupe : null };
+          const { infos, ...reste } = reponse;
+          const choix = { ...reste, invitation: invitOk ? jetonInvit : null, groupe: groupeOk ? jetonGroupe : null };
           if (!session) {
             // l'inscription se termine après la connexion ou la création du compte
             localStorage.setItem('forge-inscrire', JSON.stringify({ id: ev.id, ...choix }));
@@ -303,6 +304,7 @@ try {
             return;
           }
           try {
+            if (infos) { await api.saveProfile(session.user.id, infos); Object.assign(session.profile, infos); }
             const r = await api.rejoindreGn(ev.id, choix);
             if (r?.erreurGroupe) alert(`Vous êtes bien inscrit, mais vous n'avez pas pu rejoindre le groupe d'amis : ${r.erreurGroupe}`);
             api.choisirGn(ev.id);

@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=110';
-import { debutEnregistrement } from './saisie.js?v=110';
+import { markdownHtml } from './markdown.js?v=111';
+import { debutEnregistrement } from './saisie.js?v=111';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -233,23 +233,52 @@ export async function ouvrirFichier(obtenirUrl, item) {
   a.remove();
 }
 
+// Numéro de téléphone : renvoie ce qui ne va pas, ou '' s'il est plausible.
+// Sans indicatif, c'est un numéro français ; les autres pays commencent par + (ou 00).
+const chiffresTel = (v) => String(v).replace(/\(0\)/g, '').replace(/[\s.()/-]/g, '').replace(/^00/, '+').replace(/^\+(33|32|41)0/, '+$1');
+const NATIONAUX_TEL = { 33: /^[1-79]\d{8}$/, 32: /^\d{8,9}$/, 41: /^\d{9}$/ };
+export function erreurTelephone(v) {
+  const t = chiffresTel(v ?? '');
+  if (!t) return '';
+  if (!/^\+?\d+$/.test(t)) return 'Un numéro de téléphone ne contient que des chiffres (et un + devant l\'indicatif du pays).';
+  if (t[0] !== '+') return /^0[1-79]\d{8}$/.test(t) ? '' : 'Un numéro français a 10 chiffres et commence par 0. Pour un autre pays, commencez par l\'indicatif, par exemple +32 ou +41.';
+  const national = NATIONAUX_TEL[t.slice(1, 3)];
+  const ok = national ? national.test(t.slice(3)) : /^\+[1-9]\d{7,14}$/.test(t);
+  return ok ? '' : 'Ce numéro ne correspond pas à son indicatif : vérifiez qu\'il est complet.';
+}
+// Même présentation pour tous les numéros français ; les autres gardent les espaces choisis par la personne
+export function formaterTelephone(v) {
+  const t = chiffresTel(v);
+  const fr = t.match(/^(0|\+33)(\d)(\d{8})$/);
+  if (!fr) return v.trim().replace(/^00\s*/, '+').replace(/\s+/g, ' ');
+  return `${fr[1] === '0' ? '0' : '+33 '}${fr[2]} ${fr[3].match(/../g).join(' ')}`;
+}
+// Tous les champs de téléphone du site. Un numéro déjà enregistré n'est contrôlé que si on le modifie : il ne bloque personne.
+document.addEventListener('input', ({ target: c }) => {
+  if (c.type === 'tel') c.setCustomValidity(c.value === c.defaultValue ? '' : erreurTelephone(c.value));
+});
+document.addEventListener('change', ({ target: c }) => {
+  if (c.type === 'tel' && c.value !== c.defaultValue && c.value.trim() && !erreurTelephone(c.value)) c.value = formaterTelephone(c.value);
+});
+
 // o: 'sante' = onglet « Santé et urgence » de Mon profil (les autres sont dans « Moi »)
+// req: obligatoire ; avec gn: true, seulement pour les personnes inscrites à un GN (demandé à l'inscription)
 export const CHAMPS_PROFIL = [
   { k: 'nom', l: 'Nom', req: true },
   { k: 'prenom', l: 'Prénom', req: true },
-  { k: 'date_naissance', l: 'Date de naissance', type: 'date', req: true },
-  { k: 'telephone', l: 'Téléphone', type: 'tel', req: true },
+  { k: 'date_naissance', l: 'Date de naissance', type: 'date', req: true, gn: true },
+  { k: 'telephone', l: 'Téléphone', type: 'tel', req: true, gn: true, aide: 'Hors de France, commencez par l\'indicatif : +32, +41…' },
   { k: 'discord', l: 'Pseudo Discord', aide: 'Pour vous retrouver sur le Discord du GN.' },
-  { k: 'urgence_nom', o: 'sante', l: 'Contact d\'urgence (nom et lien)', req: true, aide: 'Ex. : Marie Dupont (mère). Prévenez la personne que vous l\'indiquez ici.' },
-  { k: 'urgence_telephone', o: 'sante', l: 'Téléphone du contact d\'urgence', type: 'tel', req: true },
+  { k: 'urgence_nom', o: 'sante', l: 'Contact d\'urgence (nom et lien)', req: true, gn: true, aide: 'Ex. : Marie Dupont (mère). Prévenez la personne que vous l\'indiquez ici.' },
+  { k: 'urgence_telephone', o: 'sante', l: 'Téléphone du contact d\'urgence', type: 'tel', req: true, gn: true },
   { k: 'regime', o: 'sante', l: 'Régime alimentaire', type: 'select', options: ['Aucun', 'Végétarien', 'Végétalien', 'Sans gluten', 'Sans porc', 'Autre (préciser dans les remarques)'] },
   { k: 'sante', o: 'sante', l: 'Allergies, traitements ou infos médicales utiles aux organisateurs', type: 'textarea' },
   { k: 'remarques', o: 'sante', l: 'Remarques', type: 'textarea' },
 ];
 
-export function profilComplet(p) {
-  return CHAMPS_PROFIL.filter((c) => c.req).every((c) => p?.[c.k]);
-}
+// Ce qu'il faut avoir rempli pour participer à un GN
+const infosManquantes = (p) => CHAMPS_PROFIL.filter((c) => c.req && !p?.[c.k]);
+export const profilComplet = (p) => !infosManquantes(p).length;
 
 export function nomComplet(p) {
   const n = `${p?.prenom || ''} ${p?.nom || ''}`.trim();
@@ -286,12 +315,14 @@ export function brancherPseudo(form) {
   return () => !!val('pseudo') && coche.checked;
 }
 
-// apresNom : champs ajoutés juste après le nom et le prénom ; onglet : seulement les champs de cet onglet de Mon profil
-export function champsProfilHtml(p, { apresNom = '', onglet } = {}) {
-  return CHAMPS_PROFIL.filter((c) => !onglet || (c.o || 'moi') === onglet).map((c) => {
+// apresNom : champs ajoutés juste après le nom et le prénom ; onglet : seulement les champs de cet onglet de Mon profil ;
+// inscrit : faux si la personne n'est inscrite à aucun GN (les infos utiles aux orgas sont alors facultatives)
+export function champsProfilHtml(p, { apresNom = '', onglet, inscrit = true, champs = CHAMPS_PROFIL } = {}) {
+  return champs.filter((c) => !onglet || (c.o || 'moi') === onglet).map((c) => {
     const v = p?.[c.k] ?? '';
-    const req = c.req ? ' required' : '';
-    const etoile = c.req ? ' <span class="requis" aria-hidden="true">*</span>' : '';
+    const obligatoire = c.req && (inscrit || !c.gn);
+    const req = obligatoire ? ' required' : '';
+    const etoile = obligatoire ? ' <span class="requis" aria-hidden="true">*</span>' : '';
     let champ;
     if (c.type === 'textarea') {
       champ = `<textarea id="f-${c.k}" name="${c.k}" rows="3">${esc(v)}</textarea>`;
@@ -301,7 +332,7 @@ export function champsProfilHtml(p, { apresNom = '', onglet } = {}) {
       champ = `<input id="f-${c.k}" name="${c.k}" type="${c.type || 'text'}" value="${esc(v)}"${req}>`;
     }
     const pleine = c.type === 'textarea' ? ' pleine' : '';
-    return `<div class="champ${pleine}"><label for="f-${c.k}">${esc(c.l)}${etoile}</label>${champ}${c.aide ? `<small>${esc(c.aide)}</small>` : ''}</div>${c.k === 'prenom' ? apresNom : ''}`;
+    return `<div class="champ${pleine}"><label for="f-${c.k}">${esc(c.l)}${etoile}</label>${champ}${c.aide ? `<small>${esc(c.aide)}</small>` : ''}${c.type === 'tel' && erreurTelephone(v) ? '<small class="tel-a-verifier">Ce numéro semble incorrect ou incomplet : pensez à le vérifier.</small>' : ''}</div>${c.k === 'prenom' ? apresNom : ''}`;
   }).join('');
 }
 
@@ -655,10 +686,70 @@ export function choixDroitImageHtml(actuel, prefixe = 'di', { titre = true } = {
     </fieldset>`;
 }
 
+// Infos du profil demandées au moment de s'inscrire à un GN : seulement celles qui manquent
+async function blocInfosHtml(p) {
+  const champs = infosManquantes(p);
+  if (!champs.length) return '';
+  const beta = (await reglagesPublics)?.beta;
+  return `<fieldset class="champ infos-inscription"><legend>Vos infos pour les orgas</legend>
+      <p class="aide">Obligatoires pour participer à un GN. Elles sont gardées dans votre profil : vous ne les remplissez qu'une fois. Seuls les ORGA+ et les ORGA chargés des inscriptions les voient.</p>
+      ${beta ? '<p class="encart encart-attention"><strong>Bêta-test :</strong> n\'entrez rien de vrai, inventez un téléphone et un contact d\'urgence.</p>' : ''}
+      ${champsProfilHtml(p, { champs })}
+      ${champs.some((c) => c.k === 'date_naissance') ? `<label class="case" data-parental hidden><input type="checkbox" name="accord_parental"> <span>J'ai moins de 15 ans : un parent ou tuteur légal a lu la <a href="confidentialite.html" target="_blank">politique de confidentialité</a> et accepte que je m'inscrive. <span class="requis">*</span></span></label>` : ''}
+      <p class="aide">Une allergie, un traitement ou un régime alimentaire à signaler ? Ajoutez-les ensuite dans <em>Mon profil</em>.</p>
+    </fieldset>`;
+}
+function brancherInfos(form) {
+  const bloc = form.querySelector('[data-parental]');
+  form.elements.date_naissance?.addEventListener('input', (e) => {
+    const a = age(e.target.value);
+    bloc.hidden = !(a != null && a < 15);
+    form.elements.accord_parental.required = !bloc.hidden;
+  });
+}
+// À enregistrer dans le profil avant l'inscription ; null s'il ne manquait rien
+function lireInfos(form, p) {
+  const infos = Object.fromEntries(infosManquantes(p).map((c) => [c.k, form.elements[c.k].value.trim() || null]));
+  if (form.elements.accord_parental?.checked) infos.accord_parental_le = new Date().toISOString();
+  return Object.keys(infos).length ? infos : null;
+}
+
+// Inscription commencée avant de se connecter : il ne reste qu'à demander les infos qui manquent au profil.
+// Renvoie faux si la personne renonce.
+export async function completerProfil(api, g, p) {
+  const bloc = await blocInfosHtml(p);
+  if (!bloc) return true;
+  const d = document.createElement('dialog');
+  d.className = 'dialogue';
+  d.innerHTML = `<form method="dialog" class="formulaire">
+      <h2>S'inscrire à ${esc(g.nom)}</h2>
+      <p>Dernière étape avant d'enregistrer votre inscription.</p>
+      ${bloc}
+      <div class="actions"><button type="button" class="bouton bouton-secondaire" value="annuler">Ne pas m'inscrire</button><button class="bouton" value="ok">Confirmer mon inscription</button></div>
+    </form>`;
+  document.body.appendChild(d);
+  const form = d.querySelector('form');
+  brancherInfos(form);
+  return new Promise((ok) => {
+    let fini = false;
+    d.querySelector('[value=annuler]').onclick = () => d.close();
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      // la fenêtre reste ouverte si l'enregistrement échoue
+      action(e.submitter, async () => { await api.saveProfile(p.id, lireInfos(form, p)); fini = true; d.close(); });
+    };
+    d.onclose = () => { d.remove(); ok(fini); };
+    d.showModal();
+  });
+}
+
 // invitation (lot O) : lien personnel reçu après un import de l'orga (rôle imposé, pas de code, place gardée)
-export async function demanderInscription(api, g, { invitation = null } = {}) {
+// profil : celui de la personne connectée ; ce qui lui manque est demandé ici et rendu dans « infos », à enregistrer avant l'inscription
+export async function demanderInscription(api, g, { invitation = null, profil = null } = {}) {
   const pnj = recrutePnj(g) && !invitation;
   const [nbJ, nbP, charte] = await Promise.all([api.nbJoueurs(g.id, 'joueur'), pnj ? api.nbJoueurs(g.id, 'pnj') : 0, modulesActifs(g).securite ? api.getCharte(g.id).catch(() => null) : null]);
+  const infosHtml = profil ? await blocInfosHtml(profil)
+    : '<p class="aide">Après la connexion, il vous restera à indiquer votre date de naissance, votre téléphone et un contact d\'urgence, s\'ils ne sont pas déjà dans votre profil.</p>';
   const choix = (role, libelle, places, nb, prix) => `
     <label class="choix-role-inscription"><input type="radio" name="role" value="${role}"${role === 'joueur' ? ' checked' : ''}>
       <span><strong>${libelle}</strong>${prix ? ` · ${esc(prix)}` : ''}<br><small>${esc(textePlaces(places, nb, avecListeAttente(g)) || 'places non limitées')}</small></span></label>`;
@@ -677,7 +768,8 @@ export async function demanderInscription(api, g, { invitation = null } = {}) {
       ${charte ? `<!-- lot N --><fieldset class="champ charte-inscription"><legend>Charte et règlement du GN <span class="requis">*</span></legend>
         <details><summary>Lire la charte (version ${charte.version})</summary><div class="charte-texte">${charteHtml(charte)}</div></details>
         <label class="case"><input type="checkbox" name="charte" value="${charte.version}" required> J'ai lu et j'accepte la charte et le règlement de ce GN.</label></fieldset>` : ''}
-      ${g.age_min ? `<p class="aide">Âge minimum : <strong>${g.age_min} ans</strong> le premier jour du jeu (votre date de naissance doit être dans votre profil).</p>` : ''}
+      ${g.age_min ? `<p class="aide">Âge minimum : <strong>${g.age_min} ans</strong> le premier jour du jeu, d'après votre date de naissance.</p>` : ''}
+      ${infosHtml}
       <!-- lot M : droit à l'image -->
       ${modulesActifs(g).droit_image ? choixDroitImageHtml(null, 'ins-di') : ''}
       ${invitation ? '' : '<p class="aide">Un ORGA+ du GN validera votre inscription.</p>'}
@@ -692,8 +784,10 @@ export async function demanderInscription(api, g, { invitation = null } = {}) {
       e.preventDefault();
       d.close('ok');
     };
+    brancherInfos(form);
     d.onclose = () => {
-      const r = d.returnValue === 'ok' ? { role: invitation?.role || form.role?.value || 'joueur', code: form.code?.value || null, charte: form.charte?.checked ? Number(form.charte.value) : null, droit_image: form.droit_image?.value || null } : null;
+      const r = d.returnValue === 'ok' ? { role: invitation?.role || form.role?.value || 'joueur', code: form.code?.value || null, charte: form.charte?.checked ? Number(form.charte.value) : null, droit_image: form.droit_image?.value || null,
+        infos: profil ? lireInfos(form, profil) : null } : null;
       d.remove();
       ok(r);
     };
