@@ -177,10 +177,16 @@ jobs:
           if [ "$(requete "$etat")" = "$voulue" ]; then echo "Accueil Discord déjà en version $voulue."; exit 0; fi
           # les bannières sont publiées par Cloudflare en parallèle : on les attend (3 minutes au plus)
           for i in img/discord/*.jpg; do
-            for _ in $(seq 36); do curl -sfI "$site/$i" | grep -qi '^content-type: image/' && break; sleep 5; done
+            for _ in $(seq 36); do curl -sfI -m 10 "$site/$i" | grep -qi '^content-type: image/' && break; sleep 5; done
           done
-          requete "select public.discord_ajouter('installer') where public.discord_forge_actif()"
-          for _ in $(seq 24); do sleep 5; [ "$(requete "$etat")" = "$voulue" ] && break; done
+          sleep 20 # le temps que tous les serveurs de Cloudflare les aient
+          for essai in 1 2 3; do
+            requete "update public.forge_reglages set discord_bot = discord_bot || '{\"version_accueil\": 2}' where id = 1 and discord_bot ? 'guild'"
+            requete "select public.discord_ajouter('installer') where public.discord_forge_actif()"
+            for _ in $(seq 24); do sleep 5; [ "$(requete "$etat")" = "$voulue" ] && break; done
+            # une bannière pas encore en ligne : on recommence
+            [ "$(requete "select coalesce(discord_bot ->> 'a_faire', '') like '%bannières%' from public.forge_reglages where id = 1")" = t ] || break
+          done
           requete "select 'version ' || coalesce(discord_bot ->> 'version_accueil', '1') || ', à faire : ' || coalesce(discord_bot ->> 'a_faire', '?') from public.forge_reglages where id = 1"
           [ "$(requete "$etat")" = "$voulue" ] || echo "::warning::Accueil Discord pas encore en version $voulue (voir le diagnostic)."
           # ce que Discord a vraiment enregistré (rien de personnel : nos propres messages et réglages)

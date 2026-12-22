@@ -455,7 +455,7 @@ function messageBienvenue(site: string, nomServeur: string) {
 //  Accueil du serveur ForgeRôle : messages illustrés, questions d'arrivée, rôles au choix, filtre
 // ---------------------------------------------------------------------
 // À augmenter quand l'accueil change : la publication refait alors la mise en place toute seule (supabase.yml)
-const VERSION_ACCUEIL = 6;
+const VERSION_ACCUEIL = 7;
 
 // Règles de vie : affichées dans #bienvenue, à recopier dans Discord pour l'acceptation obligatoire
 const REGLES: [string, string, string][] = [
@@ -517,8 +517,8 @@ const SONDAGES: { question: string; plusieurs?: boolean; reponses: [string, stri
 
 // Bannières publiées avec le site ; si l'une manque, le message part sans image
 async function banniere(config: any, site: string, nom: string): Promise<any[]> {
-  const url = `${site}/img/discord/${nom}.jpg`;
-  const la = await fetch(url, { method: 'HEAD' }).then((r) => r.ok && (r.headers.get('content-type') || '').startsWith('image/')).catch(() => false);
+  const url = `${site}/img/discord/${nom}.jpg?v=${VERSION_ACCUEIL}`; // Discord garde en mémoire une image, même manquante
+  const la = await fetch(url, { signal: AbortSignal.timeout(10_000) }).then(async (r) => { await r.arrayBuffer(); return r; }).then((r) => r.ok && (r.headers.get('content-type') || '').startsWith('image/')).catch(() => false);
   if (!la) config.sans_image = true;
   return la ? [{ type: 12, items: [{ media: { url } }] }] : [];
 }
