@@ -1,7 +1,7 @@
 // Retour de Discord (discord.html?code=…&state=…) : termine la liaison d'un compte Discord,
 // du Discord d'un GN ou du serveur ForgeRôle, puis renvoie au bon endroit de l'espace.
-import { getApi } from './api.js?v=101';
-import { esc } from './ui.js?v=101';
+import { getApi } from './api.js?v=102';
+import { esc } from './ui.js?v=102';
 
 const etat = document.getElementById('discord-etat');
 const actions = document.getElementById('discord-actions');
@@ -25,7 +25,7 @@ if (params.get('error')) {
     if (!(await api.getSession?.())) throw new Error('Connectez-vous à ForgeRôle dans ce navigateur, puis recommencez.');
     const r = await api.discordRetour({ code: params.get('code'), etat: params.get('state') });
     if (r.but === 'compte') {
-      finir(`Votre compte Discord <strong>${esc(r.pseudo)}</strong> est lié. Vos rôles arrivent dans la minute sur les Discord qui utilisent le bot ForgeRôle.`, 'espace.html#profil', 'Retour à mon profil');
+      finir(`Votre compte Discord <strong>${esc(r.pseudo)}</strong> est lié. Vos rôles arrivent dans la minute sur les Discord qui utilisent le bot ForgeRôle.`, 'espace.html#profil/preferences', 'Retour à mon profil');
     } else if (r.but === 'gn') {
       finir(`Le bot ForgeRôle est sur <strong>${esc(r.serveur || 'le Discord du GN')}</strong>. Choisissez maintenant ses salons dans Infos du GN.`, `espace.html?gn=${encodeURIComponent(r.slug)}#evenement`, 'Régler le bot');
     } else {

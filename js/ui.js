@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=101';
-import { debutEnregistrement } from './saisie.js?v=101';
+import { markdownHtml } from './markdown.js?v=102';
+import { debutEnregistrement } from './saisie.js?v=102';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -217,17 +217,18 @@ export async function ouvrirFichier(obtenirUrl, item) {
   a.remove();
 }
 
+// o: 'sante' = onglet « Santé et urgence » de Mon profil (les autres sont dans « Moi »)
 export const CHAMPS_PROFIL = [
   { k: 'nom', l: 'Nom', req: true },
   { k: 'prenom', l: 'Prénom', req: true },
   { k: 'date_naissance', l: 'Date de naissance', type: 'date', req: true },
   { k: 'telephone', l: 'Téléphone', type: 'tel', req: true },
   { k: 'discord', l: 'Pseudo Discord', aide: 'Pour vous retrouver sur le Discord du GN.' },
-  { k: 'urgence_nom', l: 'Contact d\'urgence (nom et lien)', req: true, aide: 'Ex. : Marie Dupont (mère). Prévenez la personne que vous l\'indiquez ici.' },
-  { k: 'urgence_telephone', l: 'Téléphone du contact d\'urgence', type: 'tel', req: true },
-  { k: 'regime', l: 'Régime alimentaire', type: 'select', options: ['Aucun', 'Végétarien', 'Végétalien', 'Sans gluten', 'Sans porc', 'Autre (préciser dans les remarques)'] },
-  { k: 'sante', l: 'Allergies, traitements ou infos médicales utiles aux organisateurs', type: 'textarea' },
-  { k: 'remarques', l: 'Remarques', type: 'textarea' },
+  { k: 'urgence_nom', o: 'sante', l: 'Contact d\'urgence (nom et lien)', req: true, aide: 'Ex. : Marie Dupont (mère). Prévenez la personne que vous l\'indiquez ici.' },
+  { k: 'urgence_telephone', o: 'sante', l: 'Téléphone du contact d\'urgence', type: 'tel', req: true },
+  { k: 'regime', o: 'sante', l: 'Régime alimentaire', type: 'select', options: ['Aucun', 'Végétarien', 'Végétalien', 'Sans gluten', 'Sans porc', 'Autre (préciser dans les remarques)'] },
+  { k: 'sante', o: 'sante', l: 'Allergies, traitements ou infos médicales utiles aux organisateurs', type: 'textarea' },
+  { k: 'remarques', o: 'sante', l: 'Remarques', type: 'textarea' },
 ];
 
 export function profilComplet(p) {
@@ -269,9 +270,9 @@ export function brancherPseudo(form) {
   return () => !!val('pseudo') && coche.checked;
 }
 
-// apresNom : champs ajoutés juste après le nom et le prénom
-export function champsProfilHtml(p, { apresNom = '' } = {}) {
-  return CHAMPS_PROFIL.map((c) => {
+// apresNom : champs ajoutés juste après le nom et le prénom ; onglet : seulement les champs de cet onglet de Mon profil
+export function champsProfilHtml(p, { apresNom = '', onglet } = {}) {
+  return CHAMPS_PROFIL.filter((c) => !onglet || (c.o || 'moi') === onglet).map((c) => {
     const v = p?.[c.k] ?? '';
     const req = c.req ? ' required' : '';
     const etoile = c.req ? ' <span class="requis" aria-hidden="true">*</span>' : '';

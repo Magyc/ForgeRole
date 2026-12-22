@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=101';
+import { getApi } from './api.js?v=102';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
@@ -8,11 +8,11 @@ import {
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
   choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=101';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=101';
-import { confirmerPerte } from './saisie.js?v=101';
-import { creerGroupes, cibleHtml } from './groupes.js?v=101';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=101';
+} from './ui.js?v=102';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=102';
+import { confirmerPerte } from './saisie.js?v=102';
+import { creerGroupes, cibleHtml } from './groupes.js?v=102';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=102';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=101'; // la même que dans les fichiers à la demande
+const VERSION = '?v=102'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -75,25 +75,25 @@ const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=101'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=102'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=101')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=101')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=101')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=101')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=102')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=102')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=102')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=102')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=101')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=102')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=101')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=102')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=101')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=102')).creerInscriptions(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=101')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=102')),
 };
 const charges = {};
 function charger(nom) {
@@ -113,7 +113,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=101`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=102`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -308,7 +308,7 @@ const MENU_FORGE = [
   ]],
 ];
 const PAGES_FORGE = MENU_FORGE.flatMap(([, liens]) => liens);
-const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: vueProfil, 'mes-demandes': (id) => vueMesDemandes(id), tableau: page('admin', 'vueTableau'), gns: page('admin', 'vueGns'), site: page('admin', 'vueSite'), demandes: (id) => vueDemandes(id), comptes: page('admin', 'vueAdmin'), partenaires: page('vitrines', 'vuePartenaires'), lettres: page('admin', 'vueLettres'),
+const VUES_FORGE = { jeux: () => ecranChoixGn(gns), profil: (onglet) => { ongletsRetenus.profil = onglet; return vueProfil(); }, 'mes-demandes': (id) => vueMesDemandes(id), tableau: page('admin', 'vueTableau'), gns: page('admin', 'vueGns'), site: page('admin', 'vueSite'), demandes: (id) => vueDemandes(id), comptes: page('admin', 'vueAdmin'), partenaires: page('vitrines', 'vuePartenaires'), lettres: page('admin', 'vueLettres'),
   'ma-vitrine': page('vitrines', 'vueMaVitrine'), vitrines: page('vitrines', 'vueVitrinesAValider'), abonnements: page('admin', 'vueAbonnements') };
 prechargerPage(location.hash.slice(1).split('/')[0]); // sans attendre la liste des GN
 let nbDemandesNouvelles = 0; // affiché à côté de « Demandes » dans le menu du super admin
@@ -681,7 +681,7 @@ async function rafraichirSession() {
     const b = document.createElement('div');
     b.id = 'bandeau-mfa';
     b.className = 'bandeau-mfa';
-    b.innerHTML = 'Vos droits d\'admin ForgeRôle sont en pause : ils demandent la double authentification. <a href="#profil">L\'activer dans Mon profil</a>.';
+    b.innerHTML = 'Vos droits d\'admin ForgeRôle sont en pause : ils demandent la double authentification. <a href="#profil/compte">L\'activer dans Mon profil</a>.';
     b.querySelector('a').onclick = () => setTimeout(() => document.getElementById('double-auth')?.scrollIntoView({ behavior: 'smooth' }), 500);
     document.querySelector('.espace-corps').before(b);
   }
@@ -954,9 +954,12 @@ async function vueProfil() {
   const photo = (await api.photoUrls([p]))[p.id];
   vue.innerHTML = `
     <h1>Mon profil</h1>
+    ${ongletsHtml('profil', [['moi', 'Moi'], ['sante', 'Santé et urgence'], ['preferences', 'Préférences'], ['compte', 'Compte et sécurité']])}
+    <div data-panneau="moi sante">
     <p class="encart">Ce profil est <strong>commun à tous vos GN</strong> : vous le remplissez une seule fois. Votre personnage, votre BG et vos tâches sont propres à chaque jeu.</p>
     <p class="aide">Vos infos personnelles ne sont visibles que par vous et les ORGA+ des GN où vous êtes inscrit. Les champs marqués <span class="requis">*</span> sont obligatoires. Si vous les modifiez, vos inscriptions repassent en attente de validation.</p>
-    <section class="carte bloc-photo">
+    </div>
+    <section class="carte bloc-photo" data-panneau="moi">
       ${avatarHtml(photo, nomComplet(p), 'grand')}
       <div>
         <h2>Photo de profil <small class="aide">(facultative)</small></h2>
@@ -966,21 +969,25 @@ async function vueProfil() {
         ${photo ? '<button type="button" class="lien lien-danger" id="photo-suppr">Supprimer</button>' : ''}
       </div>
     </section>
-    <form id="form-profil" class="formulaire grille carte">
-      <div class="champ pleine"><label>Email du compte</label><input value="${esc(p.email)}" disabled></div>
-      ${champsProfilHtml(p, { apresNom: champsPseudoHtml(p) })}
-      <div class="champ pleine accord">
-        <label class="case"><input type="checkbox" id="accord-sante"${p.consentement_sante_le ? ' checked' : ''}>
-        J'accepte que mes infos de santé et mon régime alimentaire soient conservés et transmis aux ORGA+ des GN où je m'inscris, uniquement pour ma sécurité et les repas.</label>
-        <small class="aide">Sans cet accord, ces deux champs restent vides. Si vous décochez, ils sont effacés. <a href="confidentialite.html" target="_blank">En savoir plus</a></small>
-      </div>
+    <form id="form-profil" class="formulaire grille carte" data-panneau="moi sante">
+      <div class="panneau" data-panneau="moi">
+      ${champsProfilHtml(p, { onglet: 'moi', apresNom: champsPseudoHtml(p) })}
       <div class="champ pleine accord" id="bloc-parental"${age(p.date_naissance) != null && age(p.date_naissance) < 15 ? '' : ' hidden'}>
         <label class="case"><input type="checkbox" id="accord-parental"${p.accord_parental_le ? ' checked' : ''}>
         J'ai moins de 15 ans : un parent ou tuteur légal a lu la <a href="confidentialite.html" target="_blank">politique de confidentialité</a> et accepte que je m'inscrive. <span class="requis">*</span></label>
       </div>
+      </div>
+      <div class="panneau" data-panneau="sante">
+      ${champsProfilHtml(p, { onglet: 'sante' })}
+      <div class="champ pleine accord">
+        <label class="case"><input type="checkbox" id="accord-sante"${p.consentement_sante_le ? ' checked' : ''}>
+        J'accepte que mes infos de santé et mon régime alimentaire soient conservés et transmis aux ORGA+ des GN où je m'inscris, uniquement pour ma sécurité et les repas.</label>
+        <small class="aide">Sans cet accord, le régime alimentaire et les infos médicales restent vides. Si vous décochez, ils sont effacés. <a href="confidentialite.html" target="_blank">En savoir plus</a></small>
+      </div>
+      </div>
       <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
-    <section class="carte" id="apparence">
+    <section class="carte" id="apparence" data-panneau="preferences">
       <h2>Apparence</h2>
       <form id="form-affichage" class="formulaire">
         ${window.forgeTheme?.possible ? `<div class="champ"><label for="af-mode">Mode</label>
@@ -989,11 +996,11 @@ async function vueProfil() {
         ${choixThemeHtml('theme', window.forgeTheme?.theme(), { legende: 'Thème des pages ForgeRôle', aide: 'Dans l\'espace et sur la page d\'un GN, c\'est le thème choisi par son équipe qui s\'affiche. Ces deux choix sont gardés sur cet appareil.' })}
       </form>
     </section>
-    <section class="carte" id="compte-discord">
+    <section class="carte" id="compte-discord" data-panneau="preferences">
       <h2>Compte Discord</h2>
       <div id="zone-discord"><p class="aide">Chargement…</p></div>
     </section>
-    <section class="carte" id="lettres-infos">
+    <section class="carte" id="lettres-infos" data-panneau="preferences">
       <h2>Lettres d'infos</h2>
       <form id="form-lettres" class="formulaire">
         <label class="case"><input type="checkbox" name="lettres_gn"${p.lettres_gn !== false ? ' checked' : ''}>
@@ -1004,28 +1011,29 @@ async function vueProfil() {
         <div class="actions"><button class="bouton bouton-secondaire" type="submit">Enregistrer mes choix</button></div>
       </form>
     </section>
-    <section class="carte">
-      <h2>Changer de mot de passe</h2>
+    <section class="carte" data-panneau="compte">
+      <h2>Email et mot de passe</h2>
       <form id="form-mdp" class="formulaire">
+        <div class="champ"><label for="email-compte">Email du compte</label><input id="email-compte" type="email" value="${esc(p.email)}" autocomplete="username" disabled></div>
         <div class="champ"><label for="mdp-nouveau">Nouveau mot de passe</label><input id="mdp-nouveau" name="password" type="password" minlength="10" autocomplete="new-password" required></div>
         <div class="champ"><label for="mdp-nouveau2">Confirmer le mot de passe</label><input id="mdp-nouveau2" name="password2" type="password" autocomplete="new-password" required></div>
         <div class="actions"><button class="bouton" type="submit">Changer le mot de passe</button></div>
       </form>
     </section>
-    <section class="carte" id="double-auth">
+    <section class="carte" id="double-auth" data-panneau="compte">
       <h2>Double authentification</h2>
       <div id="zone-mfa"><p class="aide">Chargement…</p></div>
     </section>
-    <section class="carte" id="conservation">
+    <section class="carte" id="conservation" data-panneau="compte">
       <h2>Combien de temps vos données sont gardées</h2>
       <ul class="liste-conservation">
         <li><strong>Santé, régime alimentaire et contact d'urgence</strong> : ils ne servent qu'à votre sécurité pendant les jeux. Ils sont effacés automatiquement <strong>3 mois après la fin de votre dernier GN</strong>, si vous n'êtes inscrit(e) à aucun autre GN en cours ou à venir. Vous pourrez les remplir à nouveau à votre prochaine inscription.</li>
         <li><strong>Votre compte</strong> : s'il reste <strong>2 ans sans connexion</strong>, il est supprimé avec toutes ses données. Un mois avant, vous recevez un e-mail de rappel, puis un dernier rappel 7 jours avant. Il suffit de vous connecter une fois pour le garder. Un compte inscrit à un GN en cours ou à venir n'est jamais supprimé.</li>
-        <li>Vous pouvez à tout moment modifier vos infos ci-dessus, récupérer toutes vos données ou supprimer votre compte vous-même. Détails dans la <a href="confidentialite.html" target="_blank">politique de confidentialité</a>.</li>
+        <li>Vous pouvez à tout moment modifier vos infos, récupérer toutes vos données ou supprimer votre compte vous-même. Détails dans la <a href="confidentialite.html" target="_blank">politique de confidentialité</a>.</li>
       </ul>
       <p><button type="button" class="bouton bouton-secondaire" id="export-donnees">Télécharger mes données</button></p>
     </section>
-    <section class="carte zone-danger">
+    <section class="carte zone-danger" data-panneau="compte">
       <h2>Supprimer mon compte</h2>
       <p>Votre profil, vos infos personnelles, vos personnages, vos fiches PNJ et vos inscriptions dans tous les GN seront <strong>effacés définitivement</strong>.</p>
       <p class="aide">Si vous êtes le seul ORGA+ d'un GN en cours, demandez d'abord à l’admin ForgeRôle de nommer un autre ORGA+.</p>
@@ -1096,6 +1104,18 @@ async function vueProfil() {
       blocParental.hidden = !(a != null && a < 15);
     });
   }
+  // Repère sur les onglets où il manque une info obligatoire, tenu à jour pendant la saisie
+  const majManques = () => ['moi', 'sante'].forEach((nom) => {
+    const manque = [...form.querySelectorAll(`[data-panneau="${nom}"] [required]`)].some((c) => !c.value.trim())
+      || (nom === 'moi' && !blocParental.hidden && !document.getElementById('accord-parental').checked);
+    const bouton = vue.querySelector(`.onglets-page [data-onglet="${nom}"]`);
+    bouton.querySelector('.manque')?.remove();
+    if (manque) bouton.insertAdjacentHTML('beforeend', ' <span class="manque" role="img" aria-label="infos obligatoires à compléter" title="Infos obligatoires à compléter"></span>');
+  });
+  form.addEventListener('input', majManques);
+  form.addEventListener('change', majManques);
+  brancherOnglets();
+  majManques();
   form.onsubmit = (e) => {
     e.preventDefault();
     const d = lireFormulaire(form);
@@ -1377,6 +1397,7 @@ function brancherOnglets(racine = vue) {
   // un champ obligatoire vide dans un onglet caché : on ouvre son onglet
   // (écouté sur chaque formulaire, redessiné avec la page : rien ne s'accumule sur « vue », qui reste en place)
   racine.querySelectorAll('form').forEach((f) => f.addEventListener('invalid', (e) => {
+    if (e.target !== [...f.elements].find((c) => c.willValidate && !c.validity.valid)) return; // le premier seulement
     const p = e.target.closest('.panneau');
     if (p && p.hidden) montrer(p.dataset.panneau.split(' ')[0]);
   }, true));

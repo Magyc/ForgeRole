@@ -430,7 +430,7 @@ function messageBienvenue(site: string, nomServeur: string) {
       color: OR,
       description: [
         'Pour recevoir vos rôles (Joueur, PNJ, Orga…) :',
-        `1. liez votre compte Discord dans votre profil sur [ForgeRôle](${site}/espace.html#profil) ;`,
+        `1. liez votre compte Discord dans votre profil sur [ForgeRôle](${site}/espace.html#profil/preferences) ;`,
         '2. cliquez sur **Recevoir mes rôles** ci-dessous.',
         '',
         'Vos rôles suivent ensuite vos inscriptions tout seuls. Le bot ne lit pas les messages des salons.',
@@ -438,7 +438,7 @@ function messageBienvenue(site: string, nomServeur: string) {
     }],
     components: [{ type: 1, components: [
       { type: 2, style: 1, label: 'Recevoir mes rôles', custom_id: 'forge-roles', emoji: { name: '🎭' } },
-      { type: 2, style: 5, label: 'Lier mon compte', url: `${site}/espace.html#profil` },
+      { type: 2, style: 5, label: 'Lier mon compte', url: `${site}/espace.html#profil/preferences` },
     ] }],
   };
 }
@@ -707,7 +707,7 @@ async function traiter(t: any, finAvant: number) {
       };
       const e = m[t.donnees.sujet];
       if (!e) return;
-      e.description += `\n\n*Message automatique de ForgeRôle : merci de ne pas y répondre, utilisez le site. Pour ne plus recevoir ces messages : [Mon profil](${site}/espace.html#profil) > Compte Discord.*`;
+      e.description += `\n\n*Message automatique de ForgeRôle : merci de ne pas y répondre, utilisez le site. Pour ne plus recevoir ces messages : [Mon profil](${site}/espace.html#profil/preferences) > Compte Discord.*`;
       await messagePrive(discordId, { embeds: [{ ...e, color: couleur(d.gns.accent), footer: { text: `${d.gns.nom} · message automatique, ne pas répondre` } }] });
       return;
     }
@@ -973,7 +973,7 @@ async function interaction(i: any) {
   const guild: string | undefined = i.guild_id;
   const discordId: string = i.member?.user?.id || i.user?.id;
   const nom = i.type === 3 ? 'roles' : i.data?.name;
-  const lierCompte = `Liez d'abord votre compte Discord dans votre profil ForgeRôle : ${site}/espace.html#profil`;
+  const lierCompte = `Liez d'abord votre compte Discord dans votre profil ForgeRôle : ${site}/espace.html#profil/preferences`;
   const { data: compte } = await sb.from('discord_comptes').select('user_id').eq('discord_id', discordId).maybeSingle();
 
   if (nom === 'roles') {

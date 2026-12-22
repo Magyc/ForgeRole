@@ -2875,10 +2875,10 @@ begin
     pied := 'Message d''information sur le service ForgeRôle, envoyé à tous les comptes.';
     lien := 'index.html'; bouton := 'Aller sur ForgeRôle';
   elsif g is null then
-    pied := 'Vous recevez la lettre d''infos de ForgeRôle parce que vous l''avez demandée. Pour ne plus la recevoir : Mon profil, rubrique « Lettres d''infos ».';
-    lien := 'espace.html#profil'; bouton := 'Gérer mes lettres d''infos';
+    pied := 'Vous recevez la lettre d''infos de ForgeRôle parce que vous l''avez demandée. Pour ne plus la recevoir : Mon profil, onglet « Préférences », rubrique « Lettres d''infos ».';
+    lien := 'espace.html#profil/preferences'; bouton := 'Gérer mes lettres d''infos';
   else
-    pied := 'Vous recevez ce message parce que vous êtes inscrit(e) à ' || nom_gn || ' sur ForgeRôle. Pour ne plus recevoir les lettres des GN : Mon profil, rubrique « Lettres d''infos ».';
+    pied := 'Vous recevez ce message parce que vous êtes inscrit(e) à ' || nom_gn || ' sur ForgeRôle. Pour ne plus recevoir les lettres des GN : Mon profil, onglet « Préférences », rubrique « Lettres d''infos ».';
     lien := public.lien_gn(g, 'accueil'); bouton := 'Ouvrir mon espace';
   end if;
 

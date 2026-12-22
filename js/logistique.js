@@ -2,7 +2,7 @@
 // covoiturage, aide au montage et au rangement) et les vues des orgas, prêtes à imprimer :
 // liste d'accueil avec pointage, fiche cuisine, plan de couchage, covoiturage par ville, bénévoles.
 // Chaque question est facultative : l'ORGA+ choisit ce qu'il demande dans les réglages.
-import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=101';
+import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=102';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates }) {
@@ -92,7 +92,7 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
       ${limite ? `<div class="encart ${passee ? 'encart-attention' : 'encart-discret'}">${passee
     ? (verrouille ? `La date limite (${esc(fmtJour(limite))}) est passée : vos réponses ne sont plus modifiables. Pour un changement, écrivez à l'orga.` : `La date limite (${esc(fmtJour(limite))}) est passée : prévenez l'orga si vous changez quelque chose.`)
     : `À remplir avant le <strong>${esc(fmtJour(limite))}</strong>. Vous pourrez modifier vos réponses jusque-là.`}</div>` : ''}
-      <p class="aide">Ces infos aident l'orga à prévoir l'accueil, les repas, les couchages et les trajets.${pose(R, 'repas') ? ' Votre régime alimentaire se règle dans votre <a href="#profil">profil</a>.' : ''}</p>
+      <p class="aide">Ces infos aident l'orga à prévoir l'accueil, les repas, les couchages et les trajets.${pose(R, 'repas') ? ' Votre régime alimentaire se règle dans votre <a href="#profil/sante">profil</a>.' : ''}</p>
       <form id="form-logistique" class="formulaire carte"><fieldset class="sans-cadre"${verrouille ? ' disabled' : ''}>
         ${pose(R, 'arrivee') ? `<h2>Arrivée et départ</h2>
         <div class="formulaire grille">

@@ -213,6 +213,7 @@ async function parcoursAdmin() {
   await menuPret(s.page, 'jeux');
   verifier('Admin sans double authentification : menus fermés', !(await s.page.locator('#menu-contenu a[href="#comptes"]').count()), 'les pages Admin sont ouvertes sans le code');
   await allerA(s, 'profil', 'ForgeRôle');
+  await s.page.click('[data-onglet="compte"]');
   await s.page.click('#mfa-activer');
   const secret = await s.page.textContent('.mfa-cle');
   const premier = codeTotp(secret);

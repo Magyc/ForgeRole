@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=101">
-  <script src="js/theme.js?v=101"></script>
-  <link rel="modulepreload" href="js/api.js?v=101">
-  <link rel="modulepreload" href="js/config.js?v=101">
-  <link rel="modulepreload" href="js/ui.js?v=101">
-  <link rel="modulepreload" href="js/markdown.js?v=101">
-  <link rel="modulepreload" href="js/saisie.js?v=101">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=101">
-  <link rel="modulepreload" href="js/motdepasse.js?v=101">
-  <link rel="modulepreload" href="js/antirobot.js?v=101">
+  <link rel="stylesheet" href="css/style.css?v=102">
+  <script src="js/theme.js?v=102"></script>
+  <link rel="modulepreload" href="js/api.js?v=102">
+  <link rel="modulepreload" href="js/config.js?v=102">
+  <link rel="modulepreload" href="js/ui.js?v=102">
+  <link rel="modulepreload" href="js/markdown.js?v=102">
+  <link rel="modulepreload" href="js/saisie.js?v=102">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=102">
+  <link rel="modulepreload" href="js/motdepasse.js?v=102">
+  <link rel="modulepreload" href="js/antirobot.js?v=102">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -148,12 +148,12 @@
       <p>Le bot ForgeRôle relie le site à Discord : il donne les rôles selon les inscriptions, relaie les annonces et rappelle les tâches. Il ne lit jamais les messages des salons. Tout est facultatif.</p>
       <h3>Pour chacun : lier son compte Discord</h3>
       <ol class="aide-etapes">
-        <li><strong>Liez votre compte.</strong> <em>Mon profil → Compte Discord → Lier mon compte Discord</em>, puis acceptez sur Discord. ForgeRôle ne garde que votre identifiant et votre pseudo Discord.</li>
+        <li><strong>Liez votre compte.</strong> <em>Mon profil → Préférences → Compte Discord → Lier mon compte Discord</em>, puis acceptez sur Discord. ForgeRôle ne garde que votre identifiant et votre pseudo Discord.</li>
         <li><strong>Rejoignez les serveurs.</strong> Celui de votre GN (lien sur l'accueil de votre espace) et, si vous voulez, celui de ForgeRôle (lien sur l'accueil du site).</li>
         <li><strong>Recevez vos rôles.</strong> Ils arrivent tout seuls dans la minute. Si vous avez rejoint le serveur après avoir lié votre compte, cliquez sur <strong>Recevoir mes rôles</strong> dans le salon d'accueil, ou tapez <code>/roles</code>. Un joueur ou un PNJ reçoit son rôle une fois son inscription validée (pas en liste d'attente).</li>
         <li><strong>Utilisez les commandes.</strong> <code>/gn</code> (fiche du GN : présentation, dates, lieu, places, tarifs, inscription, avec un bouton vers la page du GN), <code>/places</code> (places restantes), <code>/mes-taches</code> et <code>/mon-perso</code> (réponse visible de vous seul), <code>/roles</code>.</li>
-        <li><strong>Messages privés.</strong> Si votre GN les active, le bot vous écrit quand votre inscription est validée, quand un document vous est demandé ou refusé, quand votre fiche est validée et quand votre BG est disponible. Ne répondez pas à ces messages automatiques : passez par le site. Pour ne plus en recevoir, décochez la case dans <em>Mon profil → Compte Discord</em>.</li>
-        <li><strong>Pour arrêter</strong>, cliquez sur « Délier » dans <em>Mon profil</em> : le bot vous retire les rôles qu'il vous avait donnés.</li>
+        <li><strong>Messages privés.</strong> Si votre GN les active, le bot vous écrit quand votre inscription est validée, quand un document vous est demandé ou refusé, quand votre fiche est validée et quand votre BG est disponible. Ne répondez pas à ces messages automatiques : passez par le site. Pour ne plus en recevoir, décochez la case dans <em>Mon profil → Préférences</em>.</li>
+        <li><strong>Pour arrêter</strong>, cliquez sur « Délier » dans <em>Mon profil → Préférences</em> : le bot vous retire les rôles qu'il vous avait donnés.</li>
       </ol>
       <h3>Pour l'ORGA+ : brancher le bot sur le Discord du GN</h3>
       <ol class="aide-etapes">
@@ -263,7 +263,13 @@
         </article>
         <article class="aide-page" id="p-profil">
           <h4>Mon profil (espace ForgeRôle)</h4>
-          <p>Vos infos personnelles communes à tous vos GN, votre photo (facultative), votre pseudo Discord, la <strong>liaison de votre compte Discord</strong> (facultative : vos rôles arrivent alors tout seuls sur le Discord des GN qui utilisent le bot ForgeRôle), vos choix de lettres d'infos, le changement de mot de passe, la <strong>double authentification</strong> (un code à 6 chiffres donné par une application sur votre téléphone, en plus du mot de passe ; conseillée aux orgas, obligatoire pour l'admin ForgeRôle), les durées de conservation de vos données et la suppression de votre compte (avec confirmation ; impossible si vous êtes le seul ORGA+ d'un GN en cours). Vous pouvez y choisir un <a href="#faq-pseudo">pseudo</a>, et dans « Apparence » le <a href="#faq-mode">mode clair ou sombre et votre thème</a>.</p>
+          <p>Vos infos personnelles, communes à tous vos GN, rangées en 4 onglets. Un point rouge signale un onglet où il manque une info obligatoire.</p>
+          <ul>
+            <li><strong>Moi</strong> : photo (facultative), nom, prénom, <a href="#faq-pseudo">pseudo</a>, date de naissance, téléphone et pseudo Discord.</li>
+            <li><strong>Santé et urgence</strong> : contact d'urgence, régime alimentaire, infos médicales utiles et remarques.</li>
+            <li><strong>Préférences</strong> : <a href="#faq-mode">mode clair ou sombre et thème</a>, <strong>liaison de votre compte Discord</strong> (facultative : vos rôles arrivent alors tout seuls sur le Discord des GN qui utilisent le bot ForgeRôle) et lettres d'infos.</li>
+            <li><strong>Compte et sécurité</strong> : email, mot de passe, <strong>double authentification</strong> (un code à 6 chiffres donné par une application sur votre téléphone, en plus du mot de passe ; conseillée aux orgas, obligatoire pour l'admin ForgeRôle), durées de conservation, téléchargement de vos données et suppression de votre compte (avec confirmation ; impossible si vous êtes le seul ORGA+ d'un GN en cours).</li>
+          </ul>
         </article>
         <article class="aide-page" id="p-mes-demandes">
           <h4>Mes demandes (espace ForgeRôle)</h4>
@@ -518,15 +524,15 @@
       <details class="aide-faq"><summary>Pourquoi mon mot de passe est-il refusé ?</summary>
         <p>Il faut au moins 10 caractères, avec au moins une minuscule, une majuscule et un chiffre. Un indicateur vous guide pendant la saisie.</p></details>
       <details class="aide-faq"><summary>Comment activer la double authentification ?</summary>
-        <p>Dans <em>Mon profil</em>, carte « Double authentification » : installez une application d'authentification gratuite (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…), scannez le QR code, puis tapez le code affiché. Ensuite, chaque connexion demande ce code en plus du mot de passe. Téléphone perdu ? <a href="contact.html?motif=technique">Écrivez-nous</a> depuis l'adresse de votre compte.</p></details>
+        <p>Dans <em>Mon profil → Compte et sécurité</em>, carte « Double authentification » : installez une application d'authentification gratuite (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…), scannez le QR code, puis tapez le code affiché. Ensuite, chaque connexion demande ce code en plus du mot de passe. Téléphone perdu ? <a href="contact.html?motif=technique">Écrivez-nous</a> depuis l'adresse de votre compte.</p></details>
       <details class="aide-faq"><summary>Comment supprimer mon compte ?</summary>
-        <p>Dans <em>Mon profil</em>, en bas : « Supprimer mon compte », avec confirmation. C'est impossible si vous êtes le seul ORGA+ d'un GN en cours : demandez d'abord à l'admin ForgeRôle de nommer un autre ORGA+.</p></details>
+        <p>Dans <em>Mon profil → Compte et sécurité</em>, en bas : « Supprimer mon compte », avec confirmation. C'est impossible si vous êtes le seul ORGA+ d'un GN en cours : demandez d'abord à l'admin ForgeRôle de nommer un autre ORGA+.</p></details>
       <details class="aide-faq"><summary>Combien de temps mes données sont-elles gardées ?</summary>
-        <p>Les infos santé, régime alimentaire et contacts d'urgence sont effacées 3 mois après la fin de votre dernier GN. Un compte sans connexion depuis 2 ans est supprimé, après deux e-mails de rappel (30 jours et 7 jours avant). Le détail est dans <em>Mon profil</em> et dans la <a href="confidentialite.html">politique de confidentialité</a>.</p></details>
+        <p>Les infos santé, régime alimentaire et contacts d'urgence sont effacées 3 mois après la fin de votre dernier GN. Un compte sans connexion depuis 2 ans est supprimé, après deux e-mails de rappel (30 jours et 7 jours avant). Le détail est dans <em>Mon profil → Compte et sécurité</em> et dans la <a href="confidentialite.html">politique de confidentialité</a>.</p></details>
       <details class="aide-faq" id="faq-pseudo"><summary>Puis-je afficher un pseudo à la place de mon nom ?</summary>
         <p>Oui. Dans <em>Mon profil</em>, remplissez « Pseudo » et cochez « Afficher mon pseudo à la place de mon nom et de mon prénom » (c'est aussi possible en créant votre compte). Les autres participants voient alors votre pseudo partout : trombinoscope, groupes, groupes d'amis, covoiturage, liens entre persos. Si vous êtes orga ou référent bien-être, les joueurs voient aussi votre pseudo (sur la page publique « L'équipe orga », c'est le nom écrit par l'ORGA+). Les orgas de vos GN et l'admin ForgeRôle voient toujours votre vrai nom, tout comme les référents bien-être quand vous leur écrivez sans rester anonyme.</p></details>
       <details class="aide-faq" id="faq-mode"><summary>Comment passer en mode clair ou changer les couleurs ?</summary>
-        <p>Le bouton ☀ / ☾ en haut de chaque page passe du mode sombre au mode clair, même sans compte. Dans <em>Mon profil → Apparence</em>, vous pouvez aussi suivre le réglage de votre appareil et choisir un thème de couleurs pour les pages ForgeRôle. L'espace et la page d'un GN gardent le thème choisi par son ORGA+, en clair ou en sombre selon votre mode. Ces choix sont gardés sur l'appareil que vous utilisez.</p></details>
+        <p>Le bouton ☀ / ☾ en haut de chaque page passe du mode sombre au mode clair, même sans compte. Dans <em>Mon profil → Préférences</em>, vous pouvez aussi suivre le réglage de votre appareil et choisir un thème de couleurs pour les pages ForgeRôle. L'espace et la page d'un GN gardent le thème choisi par son ORGA+, en clair ou en sombre selon votre mode. Ces choix sont gardés sur l'appareil que vous utilisez.</p></details>
       <details class="aide-faq"><summary>Qui voit mes infos personnelles ?</summary>
         <p>Vous, et les ORGA+ des GN où vous êtes inscrit (ainsi que les ORGA à qui ils ont confié les inscriptions). Les autres joueurs ne les voient jamais. Ces règles sont appliquées par la base de données elle-même, pas seulement par l'affichage.</p></details>
 
@@ -615,6 +621,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=101"></script>
+  <script type="module" src="js/aide.js?v=102"></script>
 </body>
 </html>

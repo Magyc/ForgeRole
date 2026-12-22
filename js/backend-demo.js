@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=101';
+import { erreurMotDePasse } from './motdepasse.js?v=102';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -2410,12 +2410,12 @@ export function create() {
       }
       const nomGn = g ? db.gns.find((x) => x.id === g)?.nom : null;
       const pied = !g && cible === 'tous' ? 'Message d\'information sur le service ForgeRôle, envoyé à tous les comptes.'
-        : !g ? 'Vous recevez la lettre d\'infos de ForgeRôle parce que vous l\'avez demandée. Pour ne plus la recevoir : Mon profil, rubrique « Lettres d\'infos ».'
-          : `Vous recevez ce message parce que vous êtes inscrit(e) à ${nomGn} sur ForgeRôle. Pour ne plus recevoir les lettres des GN : Mon profil, rubrique « Lettres d'infos ».`;
+        : !g ? 'Vous recevez la lettre d\'infos de ForgeRôle parce que vous l\'avez demandée. Pour ne plus la recevoir : Mon profil, onglet « Préférences », rubrique « Lettres d\'infos ».'
+          : `Vous recevez ce message parce que vous êtes inscrit(e) à ${nomGn} sur ForgeRôle. Pour ne plus recevoir les lettres des GN : Mon profil, onglet « Préférences », rubrique « Lettres d'infos ».`;
       const dest = destinatairesLettre(db, g, cible);
       dest.forEach((p) => ajouterCourriel(db, {
         userId: p.id, a: p.email, sujet: g ? `[${nomGn}] ${sujet}` : sujet, corps: `${corps}\n\n—\n${pied}`, motif: 'lettre',
-        lien: g ? `espace.html?gn=${db.gns.find((x) => x.id === g)?.slug}#accueil` : 'espace.html#profil', bouton: g ? 'Ouvrir mon espace' : 'Gérer mes lettres d\'infos',
+        lien: g ? `espace.html?gn=${db.gns.find((x) => x.id === g)?.slug}#accueil` : 'espace.html#profil/preferences', bouton: g ? 'Ouvrir mon espace' : 'Gérer mes lettres d\'infos',
       }));
       db.lettres.push({ id: id(), gn_id: g, cible, sujet, corps, nb: dest.length, auteur: moiBrut().id, created_at: maintenant() });
       ecrireDb(db);

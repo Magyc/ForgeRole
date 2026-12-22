@@ -226,6 +226,12 @@ code { background: var(--accent-clair); padding: 0 .3em; border-radius: 4px; }
 /* onglets d'une page de l'espace (boutons ou liens) */
 .onglets-page, .onglets-liens { margin-bottom: 1rem; overflow-x: auto; }
 .onglets-page button, .onglets-liens a { flex: 0 1 auto; padding: .7rem 1.1rem; white-space: nowrap; }
+.onglets .manque { display: inline-block; width: .55rem; height: .55rem; margin-left: .3rem; border-radius: 50%; background: var(--danger); }
+/* Mon profil sur téléphone : les 4 onglets restent tous visibles */
+@media (max-width: 600px) {
+  .onglets-page[data-page="profil"] { display: grid; grid-template-columns: 1fr 1fr; }
+  .onglets-page[data-page="profil"] button { padding: .7rem .4rem; }
+}
 .onglets-liens a {
   text-decoration: none; font-weight: 600; color: var(--texte-doux);
   border-bottom: 3px solid transparent; margin-bottom: -2px;
