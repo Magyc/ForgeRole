@@ -413,7 +413,7 @@ const STRUCTURE: Categorie[] = [
   ] },
   { cle: 'communaute', nom: 'Communauté', salons: [
     { cle: 'discussion', nom: 'discussion', type: 0, sujet: 'On parle GN, jeu de rôle et tout le reste, dans la bonne humeur.' },
-    { cle: 'presentations', nom: 'présentations', type: 0, sujet: 'Présentez-vous : vos GN, vos persos, vos envies. Un modèle est épinglé.' },
+    { cle: 'presentations', nom: 'présentations', type: 0, sujet: 'Présentez-vous : vos GN, vos persos, vos envies.' },
     { cle: 'recherche_gn', nom: 'recherche-gn', type: 15, sujet: RECHERCHE, tags: TAGS_RECHERCHE },
     { cle: 'photos', nom: 'photos-et-costumes', type: 0, sujet: 'Vos costumes, accessoires, décors et souvenirs de GN. Uniquement avec l\'accord des personnes reconnaissables.' },
     { cle: 'calendrier', nom: 'calendrier-des-gn', type: 0, lecture: true, sujet: 'Les GN publiés sur ForgeRôle, annoncés automatiquement.' },
@@ -469,7 +469,7 @@ function messageBienvenue(site: string, nomServeur: string) {
 //  Accueil du serveur ForgeRôle : messages illustrés, questions d'arrivée, rôles au choix, filtre
 // ---------------------------------------------------------------------
 // À augmenter quand l'accueil change : le site de test refait alors la mise en place tout seul (supabase.yml)
-const VERSION_ACCUEIL = 3;
+const VERSION_ACCUEIL = 4;
 
 // Règles de vie : affichées dans #bienvenue, à recopier dans Discord pour l'acceptation obligatoire
 const REGLES: [string, string, string][] = [
@@ -575,7 +575,7 @@ async function messagesAccueil(config: any, site: string) {
     texteV2(`Vous voilà sur **${config.guild_nom}**, le point de rencontre des passionnés de grandeur nature. Que vous ayez vingt GN derrière vous ou aucun, il y a une place près du feu.`),
     separateur,
     texteV2('### 🔥 Par où commencer'),
-    ligneBouton(`**1. Présentez-vous**\nTrois lignes dans ${lien('presentations')}, un modèle vous attend.`, 'Me présenter', url('presentations')),
+    ligneBouton(`**1. Présentez-vous**\nUn petit mot dans ${lien('presentations')} suffit.`, 'Me présenter', url('presentations')),
     ligneBouton(`**2. Trouvez votre prochain GN**\nParcourez ${lien('calendrier')} et ${lien('recherche_gn')}.`, 'Voir les annonces', url('recherche_gn')),
     ligneBouton(`**3. Venez discuter**\nQuestions, souvenirs, idées : tout commence dans ${lien('discussion')}.`, 'Discuter', url('discussion')),
     separateur,
@@ -610,11 +610,7 @@ async function messagesAccueil(config: any, site: string) {
   ]));
   await publierAccueil(config, 'modele_presentations', s.presentations, cadre([
     ...await banniere(config, site, 'presentations'),
-    texteV2([
-      'Copiez ce modèle, remplissez ce que vous voulez, laissez le reste :', '```',
-      'Pseudo :', 'Région :', 'Mon expérience du GN :', 'Mon meilleur souvenir (ou ce qui m\'attire) :', 'Mes univers préférés :', 'Ce que je cherche ici :', '```',
-      '-# Restez discret : pas de téléphone, d\'adresse ni de nom de famille.',
-    ].join('\n')),
+    texteV2('Dites-nous qui vous êtes et ce qui vous amène au GN. Deux lignes suffisent, et tout le monde est bienvenu !'),
   ]), true);
   await publierAccueil(config, 'rappel_photos', s.photos, cadre([
     ...await banniere(config, site, 'photos'),
@@ -625,6 +621,8 @@ async function messagesAccueil(config: any, site: string) {
       '• Quelqu\'un vous demande de retirer sa photo ? Retirez-la, sans discuter.',
     ].join('\n')),
   ]), true);
+  const sujet = STRUCTURE.flatMap((c) => c.salons).find((c) => c.cle === 'presentations')!.sujet;
+  await discord('PATCH', `/channels/${s.presentations}`, { topic: sujet }).catch(() => null);
   for (const [salon, id] of anciens) await discord('DELETE', `/channels/${salon}/messages/${id}`).catch(() => null);
 }
 
