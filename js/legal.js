@@ -10,6 +10,7 @@ const reglages = await api.getReglages().catch(() => ({}));
 const editeur = reglages.asso_rna ? 'association' : 'particulier';
 document.querySelectorAll('[data-editeur]').forEach((el) => { el.hidden = el.dataset.editeur !== editeur; });
 document.querySelectorAll('[data-si-r]').forEach((el) => { el.hidden = !reglages[el.dataset.siR]; });
+document.querySelectorAll('[data-sauf-r]').forEach((el) => { el.hidden = !!reglages[el.dataset.saufR]; });
 document.querySelectorAll('[data-r]').forEach((el) => {
   const v = reglages[el.dataset.r];
   if (!v) return;

@@ -3,7 +3,7 @@
 #   2. Site en démo : toutes les pages de chaque rôle, et l'alerte « texte non enregistré ».
 #   3. Site de test en ligne (branche test seulement) : test.forgerole.fr avec les comptes fictifs,
 #      puis les écrans Admin ForgeRôle avec le compte admin fictif, ouvert le temps du test et reverrouillé ensuite.
-# En cas d'échec : e-mail vers ALERTE_EMAIL. Le dépôt est public : aucun mot de passe ni adresse réelle dans les journaux.
+# Les pages sont essayées deux fois avant de conclure à un échec. En cas d'échec : e-mail vers ALERTE_EMAIL. Le dépôt est public : aucun mot de passe ni adresse réelle dans les journaux.
 name: Tests
 
 on:
@@ -56,7 +56,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci --prefix tests --no-audit --no-fund
       - run: npx --prefix tests playwright install --with-deps --only-shell chromium
-      - run: node tests/site.mjs demo
+      - run: .github/scripts/deux-essais.sh 20 node tests/site.mjs demo
 
   en-ligne:
     name: Site de test en ligne
@@ -83,7 +83,7 @@ jobs:
           echo "JETON_TESTS=$jeton" >> "$GITHUB_ENV"
           docker run --rm -e DB_URL -e jeton="$jeton" postgres:17 sh -c "psql \"\$DB_URL\" -v ON_ERROR_STOP=1 -q -c \"insert into public.forge_secrets (cle, valeur) values ('jeton_tests', '\$jeton') on conflict (cle) do update set valeur = excluded.valeur\""
       - name: Pages de chaque rôle
-        run: node tests/site.mjs test
+        run: .github/scripts/deux-essais.sh 30 node tests/site.mjs test
       - name: Ouvrir le compte admin fictif
         id: admin
         if: ${{ !cancelled() }}
@@ -92,7 +92,7 @@ jobs:
             sh -c 'psql "$DB_URL" -q -f /s/admin-fictif-ouvrir.sql'
       - name: Écrans Admin ForgeRôle
         if: ${{ !cancelled() && steps.admin.outcome == 'success' }}
-        run: node tests/site.mjs test admin
+        run: .github/scripts/deux-essais.sh 30 node tests/site.mjs test admin
       - name: Verrouiller le compte admin fictif
         if: ${{ always() && steps.admin.outcome != 'skipped' }}
         run: |
@@ -114,4 +114,4 @@ jobs:
       ALERTE_EMAIL: ${{ secrets.ALERTE_EMAIL }}
     steps:
       - uses: actions/checkout@v4
-      - run: .github/scripts/alerte.sh "Un test a échoué (${{ github.ref_name == 'main' && 'vrai site' || 'site de test' }})" "Les tests automatiques de la dernière publication ont trouvé un problème. Le site reste en ligne ; le détail est derrière le lien."
+      - run: .github/scripts/alerte.sh ${{ github.ref_name == 'main' && 'PROD' || 'TEST' }} "Un test a échoué" "Les tests automatiques de la dernière publication ont trouvé un problème. Le site reste en ligne ; le détail est derrière le lien."

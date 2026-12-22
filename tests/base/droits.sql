@@ -133,6 +133,27 @@ update courriels set envoye_le = now() where destinataire = 'a@exemple.fr';
 update courriels set envoye_le = now() + interval '1 minute' where destinataire = 'a@exemple.fr';
 insert into resultats select 'E-mails comptés une fois, par GN', count(*) filter (where gn_id = pg_temp.g(1)) = 3 and sum(nb) = 4, sum(nb)::text from stats_courriels;
 insert into resultats select 'E-mails bien-être sans leur type dans les statistiques', count(*) = 0, count(*)::text from stats_courriels where motif = 'bienetre';
+-- BG : plus d'accès après avoir quitté le GN
+select pg_temp.voit('Un joueur lit son BG validé', 4, format('select sign(count(*))::bigint from bg_fichiers where gn_id = %L and joueur_id = auth.uid() and droit_fichier(''bg'', chemin, ''lire'')', pg_temp.g(1)), 1);
+\o
+delete from participations where gn_id = pg_temp.g(1) and user_id = pg_temp.u(4);
+create temp table bg_quitte on commit drop as select chemin from bg_fichiers where gn_id = pg_temp.g(1) and joueur_id = pg_temp.u(4);
+grant select on bg_quitte to authenticated;
+\o /dev/null
+select pg_temp.voit('Parti du GN : il ne voit plus son BG', 4, format('select count(*) from bg_fichiers where gn_id = %L', pg_temp.g(1)), 0);
+select pg_temp.voit('Parti du GN : il ne lit plus le fichier', 4, 'select count(*) from bg_quitte where droit_fichier(''bg'', chemin, ''lire'')', 0);
+-- Photo signalée puis retirée par l'ORGA+ : son fichier est à effacer du stockage
+\o
+create temp table photo_signalee on commit drop as select id, gn_id, cible from signalements_photos where statut = 'nouveau' and type = 'photo' limit 1;
+grant select on photo_signalee to authenticated;
+select pg_temp.devenir(14, 'aal1');
+select traiter_signalement_photo((select id from photo_signalee), 'retiree', null);
+select pg_temp.redevenir();
+\o /dev/null
+insert into resultats select 'Photo retirée : plus sur la page souvenir', count(*) = 0, count(*)::text
+  from photo_signalee s join gns g on g.id = s.gn_id, jsonb_array_elements(g.souvenir -> 'photos') p where p ->> 'chemin' = s.cible;
+insert into resultats select 'Photo retirée : fichier à effacer du stockage', count(*) = 1, count(*)::text
+  from photo_signalee s join fichiers_a_supprimer f on f.bucket = 'documents' and f.chemin = s.cible;
 -- Toutes les tables sont protégées
 insert into resultats select 'Table protégée (RLS) : ' || tablename, rowsecurity, 'RLS désactivée' from pg_tables where schemaname = 'public';
 \o

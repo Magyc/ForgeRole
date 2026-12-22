@@ -88,4 +88,4 @@ jobs:
       - name: Prévenir l'admin en cas d'échec
         if: failure()
         run: |
-          .github/scripts/alerte.sh "L'essai de restauration a échoué" "La dernière sauvegarde de la base n'a pas pu être relue correctement. Les sauvegardes risquent d'être inutilisables : regardez le détail du travail « Essai de restauration »."
+          .github/scripts/alerte.sh PROD "L'essai de restauration a échoué" "La dernière sauvegarde de la base n'a pas pu être relue correctement. Les sauvegardes risquent d'être inutilisables : regardez le détail du travail « Essai de restauration »."

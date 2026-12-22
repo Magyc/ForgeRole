@@ -1874,7 +1874,7 @@ export function create() {
       ['email_expediteur', 'asso_email'].forEach((k) => { if (d[k] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d[k])) throw new Error('Adresse e-mail invalide.'); });
       if (d.discord_url && !/^https:\/\//.test(d.discord_url)) throw new Error('Le lien Discord doit commencer par https://');
       if ('courriels_par_jour' in d) d = { ...d, courriels_par_jour: Math.max(1, Number(d.courriels_par_jour) || 280) };
-      const CHAMPS = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication',
+      const CHAMPS = ['discord_url', 'courriels_par_jour', 'don_url', 'don_texte', 'site_url', 'email_expediteur', 'nom_expediteur', 'asso_nom', 'asso_adresse', 'asso_rna', 'asso_email', 'asso_telephone', 'directeur_publication', 'responsable_donnees',
         'dons_actifs', 'dons_couts', 'dons_recus', 'dons_periode', 'dons_maj_le', 'dons_merci', 'dons_donateurs', 'abonnements_actifs', 'tarifs', 'tarifs_texte'];
       const valeur = (k, v) => {
         if (typeof v === 'boolean' || (v && typeof v === 'object')) return v;
