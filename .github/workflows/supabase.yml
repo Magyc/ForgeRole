@@ -175,10 +175,22 @@ jobs:
           requete() { docker run --rm postgres:17 psql "$DB_URL" -At -v ON_ERROR_STOP=1 -c "$1"; }
           etat="select coalesce(discord_bot ->> 'version_accueil', '1') from public.forge_reglages where id = 1"
           if [ "$(requete "$etat")" = "$voulue" ]; then echo "Accueil Discord déjà en version $voulue."; exit 0; fi
+          # les bannières sont publiées par Cloudflare en parallèle : on les attend (3 minutes au plus)
+          for i in img/discord/*.jpg; do
+            for _ in $(seq 36); do curl -sfI "https://test.forgerole.fr/$i" | grep -qi '^content-type: image/' && break; sleep 5; done
+          done
           requete "select public.discord_ajouter('installer') where public.discord_forge_actif()"
           for _ in $(seq 24); do sleep 5; [ "$(requete "$etat")" = "$voulue" ] && break; done
           requete "select 'version ' || coalesce(discord_bot ->> 'version_accueil', '1') || ', à faire : ' || coalesce(discord_bot ->> 'a_faire', '?') from public.forge_reglages where id = 1"
           [ "$(requete "$etat")" = "$voulue" ] || echo "::warning::Accueil Discord pas encore en version $voulue (voir le diagnostic)."
+          # ce que Discord a vraiment enregistré (rien de personnel : nos propres messages et réglages)
+          serveur=$(requete "select discord_bot ->> 'guild' from public.forge_reglages where id = 1")
+          bienvenue=$(requete "select discord_bot -> 'salons' ->> 'bienvenue' from public.forge_reglages where id = 1")
+          lire() { curl -sS -H "Authorization: Bot $DISCORD_BOT_TOKEN" "https://discord.com/api/v10$1"; }
+          lire "/guilds/$serveur/onboarding" | jq -c '{accueil: .enabled, salons_par_defaut: (.default_channel_ids | length), questions: [.prompts[] | {title, in_onboarding, choix: (.options | length)}]}'
+          lire "/guilds/$serveur/auto-moderation/rules" | jq -c '[.[] | {name, enabled}]'
+          lire "/guilds/$serveur/welcome-screen" | jq -c '{bienvenue: (.welcome_channels // [] | length)}'
+          lire "/channels/$bienvenue/messages?limit=20" | jq -c '[.[] | select(.author.bot) | {id, images: [.. | .media? // empty | {width, height}]}]'
 
       - name: Diagnostic du bot Discord (version de test uniquement)
         if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'

@@ -469,7 +469,7 @@ function messageBienvenue(site: string, nomServeur: string) {
 //  Accueil du serveur ForgeRôle : messages illustrés, questions d'arrivée, rôles au choix, filtre
 // ---------------------------------------------------------------------
 // À augmenter quand l'accueil change : le site de test refait alors la mise en place tout seul (supabase.yml)
-const VERSION_ACCUEIL = 2;
+const VERSION_ACCUEIL = 3;
 
 // Règles de vie : affichées dans #bienvenue, à recopier dans Discord pour l'acceptation obligatoire
 const REGLES: [string, string, string][] = [
@@ -530,9 +530,10 @@ const SONDAGES: { question: string; plusieurs?: boolean; reponses: [string, stri
 ];
 
 // Bannières publiées avec le site ; si l'une manque, le message part sans image
-async function banniere(site: string, nom: string): Promise<any[]> {
+async function banniere(config: any, site: string, nom: string): Promise<any[]> {
   const url = `${site}/img/discord/${nom}.jpg`;
   const la = await fetch(url, { method: 'HEAD' }).then((r) => r.ok && (r.headers.get('content-type') || '').startsWith('image/')).catch(() => false);
+  if (!la) config.sans_image = true;
   return la ? [{ type: 12, items: [{ media: { url } }] }] : [];
 }
 // Message « nouvelle présentation » de Discord : 10 texte, 14 séparateur, 9 texte avec bouton à droite, 17 cadre coloré
@@ -570,7 +571,7 @@ async function messagesAccueil(config: any, site: string) {
     }
   }
   await publierAccueil(config, 'bienvenue', s.bienvenue, cadre([
-    ...await banniere(site, 'bienvenue'),
+    ...await banniere(config, site, 'bienvenue'),
     texteV2(`Vous voilà sur **${config.guild_nom}**, le point de rencontre des passionnés de grandeur nature. Que vous ayez vingt GN derrière vous ou aucun, il y a une place près du feu.`),
     separateur,
     texteV2('### 🔥 Par où commencer'),
@@ -581,13 +582,13 @@ async function messagesAccueil(config: any, site: string) {
     texteV2('-# Choisissez vos centres d\'intérêt, votre région et vos univers dans **Salons et rôles**, tout en haut de la liste des salons.'),
   ]));
   await publierAccueil(config, 'regles', s.bienvenue, cadre([
-    ...await banniere(site, 'regles'),
+    ...await banniere(config, site, 'regles'),
     ...REGLES.map(([emoji, titre, detail], i) => texteV2(`**${emoji} ${i + 1}. ${titre}**\n${detail}`)),
     separateur,
     texteV2('-# En restant sur ce serveur, vous acceptez ces règles de vie.'),
   ]));
   await publierAccueil(config, 'roles', s.bienvenue, cadre([
-    ...await banniere(site, 'roles'),
+    ...await banniere(config, site, 'roles'),
     texteV2([
       'Les rôles **Joueur**, **Orga**, **Partenaire** et **Association** viennent de votre compte ForgeRôle.',
       '**1.** Liez votre compte Discord à votre profil ForgeRôle.',
@@ -600,7 +601,7 @@ async function messagesAccueil(config: any, site: string) {
     texteV2('-# Le bot ne lit pas les messages des salons.'),
   ]));
   await publierAccueil(config, 'liens', s.liens, cadre([
-    ...await banniere(site, 'liens'),
+    ...await banniere(config, site, 'liens'),
     ligneBouton('**🏠 Le site ForgeRôle**\nTous les GN, votre espace et vos personnages.', 'Ouvrir', `${site}/`),
     ligneBouton('**📅 Le calendrier**\nLes GN à venir, dates et lieux.', 'Ouvrir', `${site}/calendrier.html`),
     ligneBouton('**❓ L\'aide**\nGuides pour joueurs, PNJ et orgas.', 'Ouvrir', `${site}/aide.html`),
@@ -608,7 +609,7 @@ async function messagesAccueil(config: any, site: string) {
     ligneBouton('**✉️ Nous écrire**\nUn compte, un bug, un GN à ouvrir.', 'Ouvrir', `${site}/contact.html`),
   ]));
   await publierAccueil(config, 'modele_presentations', s.presentations, cadre([
-    ...await banniere(site, 'presentations'),
+    ...await banniere(config, site, 'presentations'),
     texteV2([
       'Copiez ce modèle, remplissez ce que vous voulez, laissez le reste :', '```',
       'Pseudo :', 'Région :', 'Mon expérience du GN :', 'Mon meilleur souvenir (ou ce qui m\'attire) :', 'Mes univers préférés :', 'Ce que je cherche ici :', '```',
@@ -616,7 +617,7 @@ async function messagesAccueil(config: any, site: string) {
     ].join('\n')),
   ]), true);
   await publierAccueil(config, 'rappel_photos', s.photos, cadre([
-    ...await banniere(site, 'photos'),
+    ...await banniere(config, site, 'photos'),
     texteV2([
       'Costumes, accessoires, décors, maquillages, souvenirs de jeu : montrez-nous tout !',
       '• **Demandez l\'accord** des personnes reconnaissables, et des parents pour un mineur.',
@@ -886,6 +887,8 @@ async function installerForge(guild: string) {
   }
   await garder();
   config.a_faire = await accueilEtSecurite(guild, infos, config);
+  if (config.sans_image) config.a_faire.push('Les bannières des messages d\'accueil n\'étaient pas encore en ligne : recliquez dans une minute.');
+  delete config.sans_image;
   config.version_accueil = VERSION_ACCUEIL;
   await garder();
   return config;
