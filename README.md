@@ -157,7 +157,8 @@ Chaque nouveauté est d'abord poussée sur `test`. On l'essaie sur test.forgerol
 | `gn.html`, `js/site.js` | Page publique d'un GN |
 | `equipe.html` | Ancienne page équipe : renvoie vers `gn.html#equipe` |
 | `connexion.html`, `js/connexion.js` | Connexion, inscription, mot de passe oublié |
-| `espace.html`, `js/espace.js` | Espace joueur et espace ORGA |
+| `espace.html`, `js/espace.js` | Espace joueur et espace ORGA : menu, navigation, pages de tous |
+| `js/pages-*.js` | Pages des orgas (`participants`, `gestion`), des vitrines, de l'Admin et des demandes, chargées à leur première ouverture |
 | `js/ui.js` | Outils partagés (champs du profil, dates, messages) |
 | `js/api.js` | Choisit le mode démo ou Supabase |
 | `js/backend-demo.js` | Données fictives du mode démo |

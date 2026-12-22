@@ -2,11 +2,13 @@
 // covoiturage, aide au montage et au rangement) et les vues des orgas, prêtes à imprimer :
 // liste d'accueil avec pointage, fiche cuisine, plan de couchage, covoiturage par ville, bénévoles.
 // Chaque question est facultative : l'ORGA+ choisit ce qu'il demande dans les réglages.
-import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=96';
+import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=98';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
-export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
+export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates }) {
   const { api, vue, moi, estMj, estMjPlus, mod, gn } = ctx;
+
+  const { versDate, fmtJour, fmtJourCourt, fmtHeure, quand } = dates; // définis dans outils.js, qui résume aussi la logistique de chacun
 
   const COUCHAGES_DEFAUT = ['Tente (j\'apporte la mienne)', 'Couchage en dur sur place', 'Véhicule aménagé', 'Je dors ailleurs'];
   const QUESTIONS = [
@@ -22,16 +24,8 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
   const sansAccent = (t) => String(t ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
   // ----- Dates et heures -----
-  const versDate = (iso) => new Date(`${String(iso).slice(0, 10)}T12:00:00`);
   const isoDe = (d) => d.toLocaleDateString('sv-SE'); // AAAA-MM-JJ, heure locale
   const aujourdhui = () => isoDe(new Date());
-  const fmtJour = (iso) => (iso ? versDate(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '');
-  const fmtJourCourt = (iso) => (iso ? versDate(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
-  const fmtHeure = (t) => {
-    if (!t) return '';
-    const [h, m] = String(t).split(':');
-    return `${Number(h)} h${m && m !== '00' ? ` ${m}` : ''}`;
-  };
   const hhmm = (t) => (t ? String(t).slice(0, 5) : '');
   // Jours proposés : deux jours avant le GN (montage) jusqu'au lendemain (rangement)
   function joursDuGn(ev) {
@@ -44,18 +38,8 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
     for (const d = new Date(debut); d <= fin && jours.length < 30; d.setDate(d.getDate() + 1)) jours.push(isoDe(d));
     return jours;
   }
-  // « samedi 5 mars vers 9 h », ou l'ancien texte libre s'il n'y a pas de jour
-  const quand = (l, k, court = false) => {
-    if (!l) return '';
-    if (l[`${k}_jour`]) return `${court ? fmtJourCourt(l[`${k}_jour`]) : fmtJour(l[`${k}_jour`])}${l[`${k}_heure`] ? ` ${court ? '' : 'vers '}${fmtHeure(l[`${k}_heure`])}` : ''}`;
-    return l[k] || '';
-  };
   const texteCovoit = (x) => (x.covoit === 'propose' ? `Propose ${x.covoit_places ?? '?'} pl.` : x.covoit === 'cherche' ? 'Cherche' : '');
   const texteCouchage = (x) => [x.couchage, x.place && `place : ${x.place}`].filter(Boolean).join(' · ');
-  // Résumé d'une ligne pour les listes de joueurs et le tableau de bord
-  const texteLogistique = (l) => (l ? [quand(l, 'arrivee', true) && `arrivée ${quand(l, 'arrivee', true)}`, l.couchage,
-    l.covoit === 'propose' ? `propose ${l.covoit_places ?? '?'} place(s) de covoit` : l.covoit === 'cherche' ? 'cherche un covoit' : null,
-    l.aide_avant && 'aide au montage', l.aide_apres && 'aide au rangement'].filter(Boolean).join(' · ') || 'remplie' : '');
   const compte = (tab) => Object.entries(tab.reduce((m, k) => { if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
   const regimeParticulier = (r) => (r && !/^aucun/i.test(r) ? r : null);
 
@@ -623,5 +607,5 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe }) {
     return vueVenir(param);
   }
 
-  return { vueLogistique, texteLogistique };
+  return { vueLogistique };
 }
