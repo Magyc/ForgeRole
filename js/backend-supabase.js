@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=100';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=100';
+import { erreurMotDePasse } from './motdepasse.js?v=101';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=101';
 
 // Version de test seulement : changement rapide entre les comptes fictifs
 const MDP_COMPTES_TEST = 'TestForge2026';
@@ -235,11 +235,11 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.auth.mfa.unenroll({ factorId }));
       await sb.auth.refreshSession();
     },
-    async signUp(email, password, { lettresForge = false, captchaToken } = {}) {
+    async signUp(email, password, { nom = '', prenom = '', pseudo = '', afficherPseudo = false, lettresForge = false, captchaToken } = {}) {
       const faible = erreurMotDePasse(password);
       if (faible) throw new Error(faible);
       const data = check(await sb.auth.signUp({
-        email, password, options: { captchaToken, emailRedirectTo: pageDuSite('connexion.html'), data: { cgu_acceptees_le: new Date().toISOString(), lettres_forge: !!lettresForge } },
+        email, password, options: { captchaToken, emailRedirectTo: pageDuSite('connexion.html'), data: { cgu_acceptees_le: new Date().toISOString(), lettres_forge: !!lettresForge, nom, prenom, pseudo, afficher_pseudo: !!afficherPseudo } },
       }));
       return { needsConfirmation: !data.session };
     },

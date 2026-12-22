@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=100';
+import { erreurMotDePasse } from './motdepasse.js?v=101';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -984,7 +984,7 @@ export function create() {
       db.users.find((x) => x.id === u.id).last_sign_in_at = maintenant();
       ecrireDb(db);
     },
-    async signUp(email, password, { lettresForge = false } = {}) {
+    async signUp(email, password, { nom = '', prenom = '', pseudo = '', afficherPseudo = false, lettresForge = false } = {}) {
       const db = lireDb();
       email = email.trim().toLowerCase();
       if (db.users.some((x) => x.email === email)) throw new Error('Un compte existe déjà avec cet email.');
@@ -992,7 +992,7 @@ export function create() {
       if (faible) throw new Error(faible);
       const uid = id();
       db.users.push({ id: uid, email, password });
-      db.profiles.push({ id: uid, email, created_at: maintenant(), cgu_acceptees_le: maintenant(), lettres_forge: !!lettresForge });
+      db.profiles.push({ id: uid, email, nom, prenom, pseudo: pseudo || null, afficher_pseudo: !!pseudo && !!afficherPseudo, created_at: maintenant(), cgu_acceptees_le: maintenant(), lettres_forge: !!lettresForge });
       ecrireDb(db);
       localStorage.setItem(CLE_SESSION, uid);
       return { needsConfirmation: false };

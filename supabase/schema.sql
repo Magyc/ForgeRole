@@ -324,8 +324,15 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql security definer set search_path = public
 as $$
+declare
+  m jsonb := coalesce(new.raw_user_meta_data, '{}');
+  ps text := nullif(trim(regexp_replace(m ->> 'pseudo', '\s+', ' ', 'g')), '');
 begin
-  insert into public.profiles (id) values (new.id);
+  -- nom, prénom et pseudo saisis à la création du compte (un pseudo de mauvaise longueur est ignoré, sans bloquer la création)
+  if length(ps) not between 2 and 40 then ps := null; end if;
+  insert into public.profiles (id, prenom, nom, pseudo, afficher_pseudo)
+    values (new.id, nullif(left(trim(m ->> 'prenom'), 100), ''), nullif(left(trim(m ->> 'nom'), 100), ''), ps,
+            ps is not null and coalesce(m ->> 'afficher_pseudo', '') = 'true');
   insert into public.coordonnees (id, email, cgu_acceptees_le, lettres_forge)
     values (new.id, new.email, case when new.raw_user_meta_data ? 'cgu_acceptees_le' then now() end,
             coalesce((new.raw_user_meta_data ->> 'lettres_forge')::boolean, false));

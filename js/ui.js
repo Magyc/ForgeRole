@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=100';
-import { debutEnregistrement } from './saisie.js?v=100';
+import { markdownHtml } from './markdown.js?v=101';
+import { debutEnregistrement } from './saisie.js?v=101';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -218,8 +218,8 @@ export async function ouvrirFichier(obtenirUrl, item) {
 }
 
 export const CHAMPS_PROFIL = [
-  { k: 'prenom', l: 'Prénom', req: true },
   { k: 'nom', l: 'Nom', req: true },
+  { k: 'prenom', l: 'Prénom', req: true },
   { k: 'date_naissance', l: 'Date de naissance', type: 'date', req: true },
   { k: 'telephone', l: 'Téléphone', type: 'tel', req: true },
   { k: 'discord', l: 'Pseudo Discord', aide: 'Pour vous retrouver sur le Discord du GN.' },
@@ -244,7 +244,33 @@ export const nomPublic = (p) => (p?.afficher_pseudo && p.pseudo ? p.pseudo : nom
 // Rappel du pseudo à côté du vrai nom, pour les orgas (les joueurs entre eux ne connaissent que lui)
 export const pseudoHtml = (p) => (p?.pseudo ? ` <small class="aide" title="${p.afficher_pseudo ? 'Pseudo affiché aux autres participants' : 'Pseudo (non affiché aux autres participants)'}">« ${esc(p.pseudo)} »</small>` : '');
 
-export function champsProfilHtml(p) {
+// Pseudo et case « l'afficher », à placer juste après le nom et le prénom (Mon profil et création de compte)
+export function champsPseudoHtml(p) {
+  return `<div class="champ"><label for="f-pseudo">Pseudo</label>
+      <input id="f-pseudo" name="pseudo" value="${esc(p?.pseudo)}" minlength="2" maxlength="40" autocomplete="nickname"></div>
+    <div class="champ pleine" id="bloc-pseudo">
+      <label class="case"><input type="checkbox" id="afficher-pseudo"${p?.afficher_pseudo ? ' checked' : ''}> Afficher mon pseudo à la place de mon nom et de mon prénom</label>
+      <small id="apercu-pseudo" aria-live="polite"></small>
+      <small>Facultatif. Les orgas de vos GN, leurs référents bien-être (si vous leur écrivez sans rester anonyme) et l’admin ForgeRôle voient toujours votre vrai nom.</small></div>`;
+}
+// Montre en direct le nom que verront les autres participants ; renvoie une fonction qui dit si le pseudo est à afficher
+export function brancherPseudo(form) {
+  const coche = form.querySelector('#afficher-pseudo');
+  const val = (k) => form.elements[k].value.trim();
+  const maj = () => {
+    coche.disabled = !val('pseudo');
+    const nom = nomPublic({ prenom: val('prenom'), nom: val('nom'), pseudo: val('pseudo'), afficher_pseudo: coche.checked });
+    const vide = !val('prenom') && !val('nom') && !(val('pseudo') && coche.checked);
+    form.querySelector('#apercu-pseudo').innerHTML = vide ? '' : `Les autres participants verront : <strong>${esc(nom)}</strong>`;
+  };
+  ['prenom', 'nom', 'pseudo'].forEach((k) => form.elements[k].addEventListener('input', maj));
+  coche.addEventListener('change', maj);
+  maj();
+  return () => !!val('pseudo') && coche.checked;
+}
+
+// apresNom : champs ajoutés juste après le nom et le prénom
+export function champsProfilHtml(p, { apresNom = '' } = {}) {
   return CHAMPS_PROFIL.map((c) => {
     const v = p?.[c.k] ?? '';
     const req = c.req ? ' required' : '';
@@ -258,7 +284,7 @@ export function champsProfilHtml(p) {
       champ = `<input id="f-${c.k}" name="${c.k}" type="${c.type || 'text'}" value="${esc(v)}"${req}>`;
     }
     const pleine = c.type === 'textarea' ? ' pleine' : '';
-    return `<div class="champ${pleine}"><label for="f-${c.k}">${esc(c.l)}${etoile}</label>${champ}${c.aide ? `<small>${esc(c.aide)}</small>` : ''}</div>`;
+    return `<div class="champ${pleine}"><label for="f-${c.k}">${esc(c.l)}${etoile}</label>${champ}${c.aide ? `<small>${esc(c.aide)}</small>` : ''}</div>${c.k === 'prenom' ? apresNom : ''}`;
   }).join('');
 }
 

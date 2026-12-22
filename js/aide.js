@@ -1,7 +1,7 @@
 // Page d'aide de ForgeRôle : guide par rôle, recherche, et ouverture directe sur une page
 // (aide.html?page=<vue de l'espace>&role=<joueur|pnj|orga|orgaplus|bienetre|vitrine>).
-import { getApi } from './api.js?v=100';
-import { bandeauDemo, completerPied } from './ui.js?v=100';
+import { getApi } from './api.js?v=101';
+import { bandeauDemo, completerPied } from './ui.js?v=101';
 
 const ROLES = ['joueur', 'pnj', 'orga', 'orgaplus', 'bienetre', 'vitrine'];
 const CLE_ROLE = 'forge.aide.role';

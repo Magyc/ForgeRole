@@ -1,8 +1,8 @@
 // Page de connexion / inscription.
-import { getApi } from './api.js?v=100';
-import { esc, action, toast, bandeauDemo, completerPied } from './ui.js?v=100';
-import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=100';
-import { brancherAntiRobot } from './antirobot.js?v=100';
+import { getApi } from './api.js?v=101';
+import { esc, action, toast, bandeauDemo, completerPied, champsPseudoHtml, brancherPseudo } from './ui.js?v=101';
+import { erreurMotDePasse, brancherIndicateurMdp } from './motdepasse.js?v=101';
+import { brancherAntiRobot } from './antirobot.js?v=101';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -12,6 +12,8 @@ const formC = document.getElementById('form-connexion');
 const formI = document.getElementById('form-inscription');
 const formN = document.getElementById('form-nouveau');
 const formCode = document.getElementById('form-code');
+document.getElementById('i-pseudo').innerHTML = champsPseudoHtml();
+const pseudoAffiche = brancherPseudo(formI);
 // anti-robots (si activé dans la configuration) : un jeton par envoi
 const jetonConnexion = brancherAntiRobot(formC);
 const jetonInscription = brancherAntiRobot(formI);
@@ -99,6 +101,10 @@ document.getElementById('code-annuler').onclick = async () => {
 
 formI.onsubmit = (e) => {
   e.preventDefault();
+  if (!formI.nom.value.trim() || !formI.prenom.value.trim()) {
+    toast('Indiquez votre nom et votre prénom.', 'erreur');
+    return;
+  }
   if (!formI.cgu.checked) {
     toast('Pour créer un compte, acceptez les conditions d\'utilisation et la politique de confidentialité.', 'erreur');
     return;
@@ -109,7 +115,10 @@ formI.onsubmit = (e) => {
     return;
   }
   action(formI.querySelector('[type=submit]'), async () => {
-    const r = await api.signUp(formI.email.value, formI.password.value, { lettresForge: formI.lettres_forge.checked, captchaToken: await jetonInscription() });
+    const r = await api.signUp(formI.email.value, formI.password.value, {
+      nom: formI.nom.value.trim(), prenom: formI.prenom.value.trim(), pseudo: formI.pseudo.value.trim(), afficherPseudo: pseudoAffiche(),
+      lettresForge: formI.lettres_forge.checked, captchaToken: await jetonInscription(),
+    });
     if (r.needsConfirmation) {
       formI.innerHTML = '<p class="encart">Compte créé ! Un email de confirmation vient de vous être envoyé. Cliquez sur le lien qu\'il contient, puis revenez vous connecter.</p>';
     } else {
