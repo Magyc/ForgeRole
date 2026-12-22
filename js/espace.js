@@ -13,7 +13,10 @@ import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=97';
 import { creerGroupes, cibleHtml } from './groupes.js?v=97';
 import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=97';
 
-const api = await getApi();
+// Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
+const apiReelle = await getApi();
+let vueComme = null; // { personne, inscrits, acces, retour } quand un ORGA+ regarde l'espace d'un inscrit
+const api = new Proxy(apiReelle, { get: (reelle, nom) => (vueComme ? vueComme.acces(nom) : reelle[nom]) });
 bandeauDemo(api);
 
 const vue = document.getElementById('vue');
@@ -63,7 +66,7 @@ const partage = () => ({
   api, vue, etat, moi, estMjPlus, aDroit, accesVue, estSuperAdmin, mod, groupesDuGn, chargerTout, chargerReglesCompetences,
   dessinerMenu, dessinerEntete, quitterEspaceGn, marquerLectureSeule, ongletsHtml, brancherOnglets, brancherTri, brancherSuppressions,
   lignesHtml, lireLignes, listeAnnoncesHtml, echeanceHtml, VERIFICATIONS, verificationsDuGn, tachesDuGn, tacheFaite,
-  rendreCompetences, competencesCochees, etatValidations, verrouillee, nomsReferents,
+  rendreCompetences, competencesCochees, etatValidations, verrouillee, nomsReferents, voirComme,
 });
 const dansGn = { api, vue, moi, estMj, estMjPlus, aDroit, mod: (m) => mod(m), gn: () => gnCourant };
 // Fichier d'une version plus récente que cette page (site mis à jour depuis son ouverture)
@@ -88,6 +91,8 @@ const FICHIERS = {
   securite: async () => memeVersion(await import('./securite.js?v=97')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
   inscriptions: async () => memeVersion(await import('./inscriptions.js?v=97')).creerInscriptions(dansGn),
+  // « Voir comme un joueur » (ORGA+)
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=97')),
 };
 const charges = {};
 function charger(nom) {
@@ -324,6 +329,7 @@ function dejaVu(page) {
   return moi()?.inscrit_le || new Date(0).toISOString();
 }
 function marquerVu(page) {
+  if (vueComme) return;
   try {
     const v = JSON.parse(localStorage.getItem(cleVu()) || '{}');
     v[page] = new Date().toISOString();
@@ -387,10 +393,14 @@ function dessinerMenu(courante) {
   // Lot Q : en bas du menu, l'aide de la page ouverte (dans le guide de mon rôle) et le bouton de suggestion
   const pied = html && `<div class="menu-pied">
     <a href="aide.html?page=${encodeURIComponent(courante)}&amp;role=${roleAide(courante)}" target="_blank" rel="noopener">❓ Aide sur cette page</a>
-    <button type="button" class="lien" id="btn-suggestion">💡 Suggérer une amélioration</button></div>`;
+    ${gnCourant && estMjPlus() ? '<button type="button" class="lien" id="btn-voir-comme">👁 Voir comme un joueur</button>' : ''}
+    ${vueComme ? '' : '<button type="button" class="lien" id="btn-suggestion">💡 Suggérer une amélioration</button>'}</div>`;
+
   menu.innerHTML = html && `<button type="button" class="menu-bascule" aria-expanded="false" aria-controls="menu-contenu"><span aria-hidden="true">☰</span> ${ici || 'Menu'}</button><div class="menu-contenu" id="menu-contenu">${html}${pied}</div>`;
   const sugg = document.getElementById('btn-suggestion');
   if (sugg) sugg.onclick = () => ouvrirSuggestion(courante, ici);
+  const voir = document.getElementById('btn-voir-comme');
+  if (voir) voir.onclick = () => action(voir, () => voirComme());
   menu.classList.remove('menu-deplie');
   document.querySelector('.espace-corps').classList.toggle('sans-menu', !html);
   const bascule = menu.querySelector('.menu-bascule');
@@ -505,6 +515,16 @@ async function router() {
   let [nom, param] = (location.hash.slice(1) || (gnCourant ? 'accueil' : 'jeux')).split('/');
   // anciennes adresses des modèles de fiches
   if (nom === 'fiche' || nom === 'config-pnj') [nom, param] = ['fiches', nom === 'fiche' ? 'perso' : 'pnj'];
+  // « Voir comme un joueur » s'arrête en quittant le GN ; le profil global et les demandes de la personne ne sont pas montrés
+  if (vueComme && VUES_FORGE[nom]) {
+    if (nom === 'jeux') await finirVueComme();
+    else {
+      toast('Cette page est hors du GN : elle n\'est pas montrée dans la vue d\'un joueur.');
+      history.replaceState(null, '', '#accueil');
+      [nom, param] = ['accueil', undefined];
+    }
+    if (tour !== tourRouteur) return;
+  }
   // pages de la plateforme : on quitte le GN ouvert
   if (VUES_FORGE[nom] && gnCourant) {
     quitterEspaceGn();
@@ -562,6 +582,7 @@ async function router() {
     if (cle === 'accueil' && !estMj() && mod('securite')) await charger('securite').then((s) => s.bandeauCharte()).catch(() => {});
     // le retour sur le jeu s'écrit justement une fois le GN terminé ; un signalement reste possible après le jeu
     if (gnCourant?.statut === 'archive') marquerLectureSeule(['retour', 'securite', 'bienetre'].includes(cle));
+    if (vueComme) figerVueComme(cle);
   });
   if (tour === tourRouteur) vue.focus({ preventScroll: true });
 }
@@ -575,10 +596,64 @@ function marquerLectureSeule(formulairesOuverts = false) {
     ? 'Ce GN est terminé. Vous pouvez encore tout modifier (ORGA+) ; les joueurs, PNJ et ORGA le voient en lecture seule.'
     : 'Ce GN est terminé : vous pouvez tout relire, mais plus rien modifier.';
   vue.prepend(bandeau);
-  if (estMjPlus()) return;
+  if (!estMjPlus()) figerFormulaires();
+}
+function figerFormulaires() {
   vue.querySelectorAll('form :is(input, select, textarea, button), .lien-danger, [data-valider], [data-oui], .boutons-validation button, label[for$="fichier"]').forEach((x) => {
     if (x.tagName === 'LABEL') { x.hidden = true; return; }
     x.disabled = true;
+  });
+}
+
+// ---------------------------------------------------------------------
+//  « Voir comme un joueur » (ORGA+) : l'espace d'un inscrit, en lecture seule (js/voir-comme.js)
+// ---------------------------------------------------------------------
+let dernierVuComme = 'exemple-joueur'; // proposé la prochaine fois
+async function voirComme(id = dernierVuComme) {
+  const m = await charger('voirComme');
+  const retour = vueComme ? vueComme.retour : location.hash;
+  const suite = await m.creerVueComme({ reel: apiReelle, id, modules: () => modulesActifs(gnCourant) });
+  if (!suite) throw new Error('Cette personne n\'est plus inscrite au GN.');
+  const dejaDedans = !!vueComme;
+  dernierVuComme = id;
+  // plus aucun formulaire à l'écran pendant qu'on change de vue
+  vue.innerHTML = '<p class="chargement">Chargement…</p>';
+  vueComme = { ...suite, retour };
+  await rafraichirSession();
+  document.getElementById('bandeau-vue-comme')?.remove();
+  document.querySelector('.espace-corps').before(m.bandeauVueComme(vueComme, {
+    pnj: mod('pnj'),
+    changer: (autre) => voirComme(autre).catch((e) => toast(e.message, 'erreur')),
+    quitter: async () => {
+      const { retour: ou } = vueComme;
+      await finirVueComme();
+      allerA(ou || '#accueil');
+    },
+  }));
+  // en changeant de personne on reste sur la même page ; sinon on commence par son accueil
+  if (dejaDedans) routerSur(); else allerA('#accueil');
+}
+function allerA(hash) {
+  if (location.hash === hash) routerSur(); else location.hash = hash;
+}
+// Retour à sa propre vue, avec ses propres droits
+async function finirVueComme() {
+  vue.innerHTML = '<p class="chargement">Chargement…</p>';
+  vueComme = null;
+  nbGroupesVisibles = 0;
+  document.getElementById('bandeau-vue-comme')?.remove();
+  await rafraichirSession();
+}
+function figerVueComme(cle) {
+  figerFormulaires();
+  vue.querySelectorAll('[data-tache], [data-deposer], [data-retirer], #accepter-charte, #accord-trombi, #importer, #quitter, #groupe-renommer, #groupe-nouveau-lien, #groupe-quitter, #groupe-copier, #groupe-partager')
+    .forEach((x) => { x.disabled = true; });
+  charger('voirComme').then(({ NOTES }) => {
+    if (!NOTES[cle] || !vueComme) return;
+    const p = document.createElement('p');
+    p.className = 'encart encart-discret';
+    p.textContent = NOTES[cle];
+    vue.prepend(p);
   });
 }
 

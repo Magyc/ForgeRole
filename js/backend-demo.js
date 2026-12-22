@@ -2965,6 +2965,10 @@ export function create() {
     async getMaLogistique() {
       return copie((lireDb().logistique || []).find((y) => duGn(y) && y.user_id === moi()?.id) || null);
     },
+    async logistiqueDe(userId) {
+      exigerMj();
+      return copie((lireDb().logistique || []).find((y) => duGn(y) && y.user_id === userId) || null);
+    },
     async saveMaLogistique(d) {
       exigerMembre();
       const db = lireDb();

@@ -17,12 +17,12 @@ export const VERSION = '?v=97';
 let
   api, vue, etat, estMjPlus, mod, moi, outils, chargerReglesCompetences, aDroit, accesVue, tachesDuGn, tacheFaite, etatValidations, brancherTri,
   groupesDuGn, estSuperAdmin, dessinerMenu, brancherSuppressions, rendreCompetences, verrouillee, nomsReferents, competencesCochees,
-  marquerLectureSeule, dessinerEntete;
+  marquerLectureSeule, dessinerEntete, voirComme;
 export function brancher(partage) {
   ({
     api, vue, etat, estMjPlus, mod, moi, outils, chargerReglesCompetences, aDroit, accesVue, tachesDuGn, tacheFaite, etatValidations, brancherTri,
     groupesDuGn, estSuperAdmin, dessinerMenu, brancherSuppressions, rendreCompetences, verrouillee, nomsReferents, competencesCochees,
-    marquerLectureSeule, dessinerEntete,
+    marquerLectureSeule, dessinerEntete, voirComme,
   } = partage);
 }
 
@@ -663,6 +663,8 @@ async function vueFicheJoueur(id) {
     <h1 class="titre-avatar">${avatarHtml(photo, nomComplet(p), 'moyen')} ${esc(nomComplet(p))} ${badgeRole(p.role)}</h1>
     <p class="aide">${voirInfos ? esc(p.email) + ' · ' : ''}inscrit le ${esc(fmtDateCourte(p.created_at))}</p>
 
+    ${plus && (p.role === 'joueur' || p.role === 'pnj') ? '<p><button type="button" class="bouton bouton-secondaire bouton-petit" id="voir-comme">👁 Voir l\'espace comme cette personne</button></p>' : ''}
+
     ${p.role === 'joueur' || p.role === 'pnj' ? `
     <section class="carte">
       <h2>ORGA référents</h2>
@@ -882,6 +884,8 @@ async function vueFicheJoueur(id) {
     };
   }
 
+  const bVoir = document.getElementById('voir-comme');
+  if (bVoir) bVoir.onclick = () => action(bVoir, () => voirComme(id));
   vue.querySelectorAll('[data-pdf]').forEach((b) => {
     b.onclick = () => action(b, () => outils.imprimerFiches([id], { secrets: b.dataset.pdf === 'secrets' }));
   });

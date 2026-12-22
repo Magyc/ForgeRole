@@ -1229,6 +1229,10 @@ export async function create(url, key, { r2 = '' } = {}) {
     async getMaLogistique() {
       return check(await sb.from('logistique').select('*').eq('gn_id', G()).eq('user_id', await uid()).maybeSingle());
     },
+    // Réponse d'un inscrit (orgas : « Voir comme un joueur »)
+    async logistiqueDe(userId) {
+      return check(await sb.from('logistique').select('*').eq('gn_id', G()).eq('user_id', userId).maybeSingle());
+    },
     async saveMaLogistique(d) {
       const champs = choisir(d, CHAMPS_LOGISTIQUE);
       check(await sb.from('logistique').upsert({ ...champs, gn_id: G(), user_id: await uid(), updated_at: new Date().toISOString() }, { onConflict: 'gn_id,user_id' }));

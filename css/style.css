@@ -1043,3 +1043,7 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .champ > .md-barre { margin-bottom: -.3rem; }
 .champ > .md-apercu { margin-top: -.3rem; }
 .aide-md td:first-child { white-space: nowrap; }
+
+/* « Voir comme un joueur » (ORGA+) */
+.bandeau-vue-comme { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; padding: .55rem 1.5rem; background: var(--attention-clair); color: var(--attention); border-bottom: 1px solid var(--bordure); }
+.bandeau-vue-comme select { width: auto; max-width: 16rem; padding: .3rem .5rem; }
