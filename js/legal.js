@@ -1,11 +1,15 @@
-// Pages légales : complète les infos de l'association à partir des réglages du super admin.
-import { getApi } from './api.js?v=105';
-import { bandeauDemo, completerPied } from './ui.js?v=105';
+// Pages légales : complète les infos de l'éditeur à partir des réglages du super admin.
+// Tant qu'aucun n° RNA ou SIREN n'est renseigné, l'éditeur est un particulier non professionnel.
+import { getApi } from './api.js?v=106';
+import { bandeauDemo, completerPied } from './ui.js?v=106';
 
 const api = await getApi();
 bandeauDemo(api);
 completerPied(api);
 const reglages = await api.getReglages().catch(() => ({}));
+const editeur = reglages.asso_rna ? 'association' : 'particulier';
+document.querySelectorAll('[data-editeur]').forEach((el) => { el.hidden = el.dataset.editeur !== editeur; });
+document.querySelectorAll('[data-si-r]').forEach((el) => { el.hidden = !reglages[el.dataset.siR]; });
 document.querySelectorAll('[data-r]').forEach((el) => {
   const v = reglages[el.dataset.r];
   if (!v) return;

@@ -3,11 +3,11 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=105';
-import { demanderJetonAntiRobot } from './antirobot.js?v=105';
+} from './ui.js?v=106';
+import { demanderJetonAntiRobot } from './antirobot.js?v=106';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=105';
+export const VERSION = '?v=106';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri;
@@ -170,10 +170,10 @@ async function vueSite() {
         <div class="champ"><label for="r-quota">E-mails par 24 heures, au maximum</label><input id="r-quota" name="courriels_par_jour" type="number" min="1" value="${esc(reglages.courriels_par_jour ?? 280)}" required><small class="aide">Offre gratuite de Brevo : 300 par jour. Au-delà, les e-mails attendent et partent le lendemain ; les lettres d'infos passent après les autres.</small></div>
         <h3 class="pleine">Association éditrice <small class="aide">(mentions légales, confidentialité, CGU)</small></h3>
         ${champReglage('asso_nom', 'Nom de l\'association', 'placeholder="Association ForgeRôle"')}
-        ${champReglage('asso_rna', 'N° RNA ou SIREN', 'placeholder="W123456789"')}
+        ${champReglage('asso_rna', 'N° RNA ou SIREN', 'placeholder="W123456789"', 'Vide : le site est présenté comme édité par un particulier, à titre non professionnel. À remplir quand l\'association existe, et avant d\'activer les abonnements.')}
         ${champReglage('asso_adresse', 'Adresse du siège', '', '')}
         ${champReglage('asso_email', 'E-mail de contact (et données personnelles)', 'type="email"')}
-        ${champReglage('asso_telephone', 'Téléphone de l\'association', 'type="tel"', 'Obligatoire dans les mentions légales.')}
+        ${champReglage('asso_telephone', 'Téléphone de l\'association', 'type="tel"', 'Obligatoire dans les mentions légales d\'une association.')}
         ${champReglage('directeur_publication', 'Directeur ou directrice de la publication', 'placeholder="Nom du ou de la président(e)"')}
         <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
       </form>

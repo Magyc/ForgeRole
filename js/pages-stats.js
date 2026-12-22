@@ -1,9 +1,9 @@
 // Page « Statistiques » de l'Admin ForgeRôle : fréquentation, GN, modules, e-mails.
 // Chargée à la demande par espace.js. Des totaux seulement (fonction stats_detaillees), jamais de nom de personne.
-import { esc, fmtDateCourte, telechargerCsv, MODULES, modulesActifs, STATUTS_GN } from './ui.js?v=105';
+import { esc, fmtDateCourte, telechargerCsv, MODULES, modulesActifs, STATUTS_GN } from './ui.js?v=106';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=105';
+export const VERSION = '?v=106';
 
 // Fourni par espace.js au chargement
 let api, vue, ongletsHtml, brancherOnglets, brancherTri;

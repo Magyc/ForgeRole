@@ -133,7 +133,7 @@ En bref :
    update public.profiles set super_admin = true
    where id = (select id from auth.users where email = 'votre@email.fr');
    ```
-7. Dans **Réglages du site** : adresse du site, adresse d'envoi des e-mails, infos de l'association (elles remplissent les mentions légales, la politique de confidentialité et les CGU).
+7. Dans **Réglages du site** : adresse du site, adresse d'envoi des e-mails, infos de l'association (elles remplissent les mentions légales, la politique de confidentialité et les CGU ; sans n° RNA ou SIREN, le site est présenté comme édité par un particulier, à titre non professionnel).
 
 **E-mails automatiques** : la base les ajoute à la table `courriels` (réponse à une demande ou une question avec un bouton « Répondre sur ForgeRôle », accusé de réception avec lien de suivi pour une demande sans compte, inscription validée, fiche validée, BG disponible, rappel 3 jours avant l'échéance d'une tâche, rappels avant suppression d'un compte inactif) ; `pg_net` appelle aussitôt `forge-envoi`, et `pg_cron` relance toutes les 15 minutes. Personne ne répond par e-mail : tout se passe sur le site.
 
