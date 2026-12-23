@@ -160,6 +160,8 @@ async function parcourir(s, { gnsMax = 9 } = {}) {
   for (const [i, g] of gns.slice(0, gnsMax).entries()) {
     await entrer(s, g);
     const liens = await visiterMenu(s, `GN ${i + 1}`);
+    // infos pratiques : toujours au menu, et une seule fois (dans « Infos du GN » pour un ORGA+, sinon leur propre page)
+    if (liens.includes('infos') === liens.includes('evenement')) echec(`${s.nom} > GN ${i + 1}`, 'infos pratiques absentes ou en double dans le menu');
     // la fiche d'un joueur n'est pas dans le menu
     if (!liens.includes('joueurs')) continue;
     await allerA(s, 'joueurs', `GN ${i + 1}`);
@@ -281,7 +283,7 @@ async function alerteSaisie(s) {
     await page.click('#form-infos [type=submit]');
     await page.waitForSelector('.toast-ok');
     await allerA(s, 'infos', 'infos pratiques sans module');
-    verifier('infos pratiques : toujours là sans le module « Venir au GN »', await page.locator('#menu-contenu a[href="#infos"]').count() === 1
+    verifier('infos pratiques : toujours là sans le module « Venir au GN »', await page.locator('#menu-contenu a[href="#infos"]').count() === 0
       && /Le Moulin/.test(await page.locator('#vue').innerText()) && /À apporter/i.test(await page.locator('#vue').innerText()), 'page absente ou incomplète');
 
     await allerA(s, 'competences', 'deux formulaires');
