@@ -3,9 +3,9 @@
 import {
   esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN,
   MODELE_CHARTE, blocsCharte, charteHtml, MOMENTS_SIGNALEMENT, STATUTS_SIGNALEMENT,
-} from './ui.js?v=120';
+} from './ui.js?v=121';
 
-export const VERSION = '?v=120'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=121'; // vérifiée par espace.js au chargement
 
 // ctx : { api, vue, ongletsHtml, brancherOnglets, moi, estMj, estMjPlus, gn (GN ouvert) }
 export function creerSecurite(ctx) {
@@ -239,6 +239,11 @@ export function creerSecurite(ctx) {
 
     // Éditeur de blocs : titre + texte, à déplacer, retirer ou ajouter
     const zone = document.getElementById('blocs-charte');
+    // la barre de mise en forme n'apparaît que sur le bloc en cours d'écriture (sa place reste, rien ne bouge sous la souris)
+    zone.addEventListener('focusin', (e) => {
+      const ici = e.target.closest('.bloc-charte');
+      zone.querySelectorAll('.bloc-charte').forEach((x) => x.classList.toggle('bloc-actif', x === ici));
+    });
     const lire = () => { blocs = [...zone.querySelectorAll('.bloc-charte')].map((x) => ({ titre: x.querySelector('input').value, texte: x.querySelector('textarea').value })); };
     const dessiner = (focus) => {
       zone.innerHTML = blocs.map((b, i) => `<fieldset class="bloc-charte">

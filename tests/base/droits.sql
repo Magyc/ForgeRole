@@ -239,6 +239,33 @@ select pg_temp.accepte('Formulaires : l''ORGA+ relance', 1, format('select relan
 update participations set droits = droits || '{"formulaires": true}' where gn_id = pg_temp.g(1) and user_id = pg_temp.u(2);
 \o /dev/null
 select pg_temp.voit('Formulaires : un ORGA chargé des formulaires lit les réponses', 2, format('select count(*) from reponses_formulaire(%L)', pg_temp.f(1)), 2);
+-- Validation simple ou double (réglage du GN), essayée sur la fiche et un BG d'Hugo (5), par Camille (1, ORGA+)
+\o
+update personnages set statut = 'soumis', valide_referent_le = null, valide_referent_par = null, valide_mjplus_le = null, valide_mjplus_par = null
+  where gn_id = pg_temp.g(1) and joueur_id = pg_temp.u(5);
+delete from referents where gn_id = pg_temp.g(1) and joueur_id = pg_temp.u(5);
+create function pg_temp.valide(colonne text, quand timestamptz) returns text language sql as $$
+  select format('update personnages set %I = %L where gn_id = %L and joueur_id = %L returning (statut = %L)::int + (valide_referent_le is not null)::int + (valide_mjplus_le is not null)::int',
+    colonne, quand, pg_temp.g(1), pg_temp.u(5), 'valide') $$;
+\o /dev/null
+select pg_temp.voit('Validation double : l''ORGA+ seul ne suffit pas', 1, pg_temp.valide('valide_mjplus_le', now()), 1);
+select pg_temp.refuse('Validation simple : un joueur ne change pas le réglage', 5, format('update gns set validation_simple = true where id = %L', pg_temp.g(1)));
+\o
+update personnages set valide_mjplus_le = null where gn_id = pg_temp.g(1) and joueur_id = pg_temp.u(5);
+update gns set validation_simple = true where id = pg_temp.g(1);
+\o /dev/null
+select pg_temp.voit('Validation simple : un joueur ne valide pas sa fiche', 5, pg_temp.valide('valide_mjplus_le', now()), 0);
+select pg_temp.refuse('Validation simple : un ORGA qui n''est pas son référent ne valide pas', 2, pg_temp.valide('valide_referent_le', now()));
+select pg_temp.voit('Validation simple : l''ORGA+ suffit, la fiche est validée', 1, pg_temp.valide('valide_mjplus_le', now()), 3);
+select pg_temp.voit('Validation simple : retirer une validation retire tout', 1, pg_temp.valide('valide_referent_le', null), 0);
+\o
+insert into bg_fichiers (id, gn_id, joueur_id, nom, chemin) values ('d0000000-0000-4000-8000-000000000998', pg_temp.g(1), pg_temp.u(5), 'essai.pdf', pg_temp.g(1) || '/essai-simple.pdf');
+\o /dev/null
+select pg_temp.voit('Validation simple : un BG validé une fois l''est pour tous', 1, 'update bg_fichiers set valide_mjplus_le = now() where id = ''d0000000-0000-4000-8000-000000000998'' returning (valide_referent_le is not null)::int', 1);
+select pg_temp.voit('Validation simple : le joueur voit ce BG', 5, 'select count(*) from bg_fichiers where id = ''d0000000-0000-4000-8000-000000000998''', 1);
+\o
+update gns set validation_simple = false where id = pg_temp.g(1);
+\o /dev/null
 -- BG : plus d'accès après avoir quitté le GN
 select pg_temp.voit('Un joueur lit son BG validé', 4, format('select sign(count(*))::bigint from bg_fichiers where gn_id = %L and joueur_id = auth.uid() and droit_fichier(''bg'', chemin, ''lire'')', pg_temp.g(1)), 1);
 \o

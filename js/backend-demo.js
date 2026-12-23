@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=120';
+import { erreurMotDePasse } from './motdepasse.js?v=121';
 
 const CLE_DB = 'forge-demo-db-v16';
 const CLE_GN = 'forge-gn';
@@ -942,15 +942,17 @@ export function create() {
     if (!peutGerer(jid)) throw new Error('Vous n\'êtes pas ORGA référent de ce joueur.');
     if (!participe(jid)) throw new Error('Cette personne ne participe pas à ce GN.');
   };
-  const appliquerValidation = (obj, type, oui) => {
-    if (type === 'referent') {
-      if (oui && !estReferent(obj.joueur_id)) throw new Error('Seul un ORGA référent de ce joueur peut donner cette validation.');
-      if (!oui) exigerGerer(obj.joueur_id);
-    } else {
-      exigerMjPlus();
-    }
-    obj[`valide_${type}_le`] = oui ? maintenant() : null;
-    obj[`valide_${type}_par`] = oui ? moi().id : null;
+  // types : « referent », « mjplus » ou les deux ; en validation simple, une seule vaut pour les deux
+  const appliquerValidation = (obj, types, oui) => {
+    const voulus = types.split(',');
+    if (!oui) exigerGerer(obj.joueur_id);
+    if (oui && voulus.includes('referent') && !estReferent(obj.joueur_id)) throw new Error('Seul un ORGA référent de ce joueur peut donner cette validation.');
+    if (oui && voulus.includes('mjplus')) exigerMjPlus();
+    const simple = lireDb().gns.find((g) => g.id === gn)?.validation_simple;
+    (simple ? ['referent', 'mjplus'] : voulus).forEach((type) => {
+      obj[`valide_${type}_le`] = oui ? maintenant() : null;
+      obj[`valide_${type}_par`] = oui ? moi().id : null;
+    });
   };
   const bgVisible = (b) => duGn(b) && (peutGerer(b.joueur_id) || (b.joueur_id === moi()?.id && b.valide_referent_le && b.valide_mjplus_le));
   const PERSONNEL = ['email', 'date_naissance', 'telephone', 'discord', 'urgence_nom', 'urgence_telephone', 'regime', 'sante', 'remarques'];
@@ -2486,6 +2488,13 @@ export function create() {
         throw new Error('Seul l’admin ForgeRôle publie, archive ou renomme l\'adresse d\'un GN.');
       }
       g.statut = statut;
+      ecrireDb(db);
+    },
+
+    async reglerModules(gid, modules) {
+      const db = lireDb();
+      if (!moiBrut().super_admin && participation(db, moiBrut().id, gid)?.role !== 'mjplus') throw new Error('Réservé aux ORGA+ de ce GN.');
+      db.gns.find((x) => x.id === gid).modules = copie(modules);
       ecrireDb(db);
     },
 

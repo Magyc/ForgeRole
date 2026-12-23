@@ -1,11 +1,11 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=120';
+import { getApi } from './api.js?v=121';
 import {
   esc, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, bandeauDemo, completerPied, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
   charteHtml, fmtDateCourte, CATEGORIES_PARTENAIRE, texteSolidaire,
-} from './ui.js?v=120';
-import { faqHtml, estJeton } from './inscriptions.js?v=120';
+} from './ui.js?v=121';
+import { faqHtml, estJeton } from './inscriptions.js?v=121';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -189,11 +189,9 @@ try {
   }
 
   // Équipe orga, sur la même page
-  if (!mods.equipe) retirer('equipe');
+  if (!mods.equipe || !equipe.length) retirer('equipe');
   else {
-    document.getElementById('liste-equipe').innerHTML = equipe.length
-      ? equipe.map((m) => `<article class="membre">${carteMembreHtml(m)}</article>`).join('')
-      : '<p class="vide">La présentation de l\'équipe arrive bientôt.</p>';
+    document.getElementById('liste-equipe').innerHTML = equipe.map((m) => `<article class="membre">${carteMembreHtml(m)}</article>`).join('');
   }
 
   // Documents publics

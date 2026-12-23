@@ -6,9 +6,9 @@ import {
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage, telechargerCsv, lireFichierTexte, prixDeBase, prixSolidaire, avecSolidaire,
   demandeSolidaireHtml, donLibreHtml,
-} from './ui.js?v=120';
+} from './ui.js?v=121';
 
-export const VERSION = '?v=120'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=121'; // vérifiée par espace.js au chargement
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -88,7 +88,7 @@ export function creerOutils(ctx) {
   // Dotations de matériel (lot U, js/dotations.js) : récapitulatif sur les fiches et vues des orgas
   // (fichier chargé à la première utilisation, seulement si le module est activé)
   let dotations = null;
-  const chargerDotations = async () => (dotations ||= (await import('./dotations.js?v=120')).creerDotations(ctx, { telechargerCsv, imprimer, nomDe }));
+  const chargerDotations = async () => (dotations ||= (await import('./dotations.js?v=121')).creerDotations(ctx, { telechargerCsv, imprimer, nomDe }));
   const deDotations = (fonction, sinon = '') => async (...args) => (mod('dotations') ? (await chargerDotations())[fonction](...args) : sinon);
 
   // Ma fiche (joueur)
@@ -279,13 +279,30 @@ export function creerOutils(ctx) {
   const ETATS_PAIEMENT = { paye: ['Payé', 'badge-valide'], partiel: ['Partiel', 'badge-attente'], a_payer: ['À payer', 'badge-soumis'], solidaire: ['PAF solidaire demandée', 'badge-attente'], inconnu: ['Montant à fixer', 'badge-vide'] };
   const MOYENS = ['Billetterie', 'Virement', 'Chèque', 'Espèces', 'Autre'];
 
-  async function vuePaiements(filtre = 'tous') {
+  const debutLigne = (p) => `<tr data-id="${esc(p.user_id)}">
+          <td class="titre-carte">${esc(nomDe(p))} ${badgeRole(p.role)}${p.liste_attente ? ' <span class="badge badge-attente">Liste d\'attente</span>' : ''}</td>
+          <td data-label="Statut"><span><span class="badge ${ETATS_PAIEMENT[p.etat][1]}">${ETATS_PAIEMENT[p.etat][0]}</span>${mod('solidaire') && p.solidaire_statut === 'accepte' ? ' <span class="badge badge-vide">PAF solidaire</span>' : ''}${surplusDe(p) ? ` <span class="badge badge-valide" title="Payé en plus du prix de base">+ ${euros(surplusDe(p))}</span>` : ''}</span></td>`;
+  const ligneLecture = (p) => `${debutLigne(p)}
+          <td data-label="Payé"><span><strong>${euros(p.montant_paye || 0)}</strong>${p.du != null ? ` sur ${euros(p.du)}` : ''}</span></td>
+          <td data-label="Moyen, référence">${esc([p.moyen, p.reference].filter(Boolean).join(' · ')) || '<span class="vide">—</span>'}</td>
+          <td data-label="Note">${p.note ? esc(p.note) : '<span class="vide">—</span>'}</td>
+          <td class="actions-paiement">${p.etat !== 'paye' && p.etat !== 'solidaire' && p.du != null ? '<button type="button" class="bouton bouton-petit" data-solder>Tout payé</button> ' : ''}<button type="button" class="lien" data-modifier-paiement aria-label="Modifier le paiement de ${esc(nomDe(p))}">Modifier</button></td></tr>`;
+  const ligneEdition = (p) => `${debutLigne(p)}
+          <td data-label="Payé (€)"><span class="edition-paiement"><label>Payé (€) <input data-k="montant_paye" type="number" min="0" step="0.01" value="${esc(Number(p.montant_paye || 0))}"></label>
+            <label>Attendu (€) <input data-k="montant_du" type="number" min="0" step="0.01" value="${esc(p.montant_du ?? '')}" placeholder="${esc(p.du ?? '')}"></label></span></td>
+          <td data-label="Moyen, référence"><span class="edition-paiement"><select data-k="moyen" aria-label="Moyen de paiement"><option value="">Moyen…</option>${MOYENS.map((m) => `<option${m === p.moyen ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>
+            <input data-k="reference" value="${esc(p.reference || '')}" placeholder="Référence" aria-label="Référence"></span></td>
+          <td data-label="Note"><input data-k="note" value="${esc(p.note || '')}" aria-label="Note, visible de la personne"></td>
+          <td class="actions-paiement"><button type="button" class="bouton bouton-petit" data-enregistrer-paiement>Enregistrer</button> <button type="button" class="lien" data-annuler-paiement>Annuler</button></td></tr>`;
+
+  // Ouverte sur ce qui reste à payer ; chaque ligne se lit, et devient modifiable au clic
+  async function vuePaiements(filtre = 'reste') {
     const liste = await api.listPaiements();
     const ev = gn();
     const avec = liste.map((p) => ({ ...p, du: p.montant_du ?? prixParDefaut(p.role), etat: etatPaiement(p) }));
     const total = (f) => avec.reduce((t, p) => t + (Number(f(p)) || 0), 0);
     const nb = (e) => avec.filter((p) => p.etat === e).length;
-    const visibles = avec.filter((p) => filtre === 'tous' || p.etat === filtre);
+    const visibles = avec.filter((p) => filtre === 'tous' || (filtre === 'reste' ? p.etat !== 'paye' : p.etat === filtre));
     vue.innerHTML = `
       <h1>Paiements <span class="compteur">${liste.length}</span></h1>
       <div class="tuiles">
@@ -295,27 +312,18 @@ export function creerOutils(ctx) {
         <div class="tuile"><strong>${nb('a_payer') + nb('inconnu') + nb('solidaire')}</strong><span>rien payé</span></div>
       </div>
       ${mod('solidaire') ? await solidaireOrgaHtml(avec) : ''}
-      <p class="aide">Montant attendu par défaut : le tarif du GN (${esc(ev.prix_joueur || 'joueur non renseigné')}${ev.prix_pnj ? `, PNJ ${esc(ev.prix_pnj)}` : ''}). Modifiez une case : elle est enregistrée tout de suite. Chaque inscrit voit son statut et la note dans « Mon inscription ».
+      <p class="aide">Montant attendu par défaut : le tarif du GN (${esc(ev.prix_joueur || 'joueur non renseigné')}${ev.prix_pnj ? `, PNJ ${esc(ev.prix_pnj)}` : ''}). Chaque inscrit voit son statut et la note dans « Mon inscription ».
         ${ev.billetterie_url ? `Billetterie : <a href="${esc(ev.billetterie_url)}" target="_blank" rel="noopener">ouvrir ↗</a>` : ''}</p>
       <div class="barre-outils">
-        <label>Afficher <select id="filtre-paiement">${[['tous', 'Tout le monde'], ['a_payer', 'À payer'], ['partiel', 'Partiel'], ['paye', 'Payé'], ['inconnu', 'Montant à fixer'], ...(mod('solidaire') ? [['solidaire', 'PAF solidaire demandée']] : [])].map(([k, l]) => `<option value="${k}"${k === filtre ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label>Afficher <select id="filtre-paiement">${[['reste', 'À payer (tout ce qui manque)'], ['tous', 'Tout le monde'], ['a_payer', 'Rien payé'], ['partiel', 'Partiel'], ['paye', 'Payé'], ['inconnu', 'Montant à fixer'], ...(mod('solidaire') ? [['solidaire', 'PAF solidaire demandée']] : [])].map(([k, l]) => `<option value="${k}"${k === filtre ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
         <button type="button" class="bouton bouton-secondaire" id="import-billetterie">Importer l'export de la billetterie (CSV)</button>
         <button type="button" class="bouton bouton-secondaire" id="export-paiements">Exporter (tableur)</button>
       </div>
       <input type="file" id="fichier-billetterie" accept=".csv,text/csv,text/plain" hidden>
       <div id="apercu-import"></div>
-      <div class="tableau-conteneur"><table class="tableau tableau-paiements">
-        <thead><tr><th>Nom</th><th>Statut</th><th>Attendu (€)</th><th>Payé (€)</th><th>Moyen</th><th>Référence</th><th>Note (visible de la personne)</th><th></th></tr></thead>
-        <tbody>${visibles.map((p) => `<tr data-id="${esc(p.user_id)}">
-          <td>${esc(nomDe(p))} ${badgeRole(p.role)}${p.liste_attente ? ' <span class="badge badge-attente">Liste d\'attente</span>' : ''}</td>
-          <td><span class="badge ${ETATS_PAIEMENT[p.etat][1]}">${ETATS_PAIEMENT[p.etat][0]}</span>${mod('solidaire') && p.solidaire_statut === 'accepte' ? ' <span class="badge badge-vide">PAF solidaire</span>' : ''}${surplusDe(p) ? ` <span class="badge badge-valide" title="Payé en plus du prix de base">+ ${euros(surplusDe(p))}</span>` : ''}</td>
-          <td><input data-k="montant_du" type="number" min="0" step="0.01" value="${esc(p.montant_du ?? '')}" placeholder="${esc(p.du ?? '')}" aria-label="Montant attendu"></td>
-          <td><input data-k="montant_paye" type="number" min="0" step="0.01" value="${esc(Number(p.montant_paye || 0))}" aria-label="Montant payé"></td>
-          <td><select data-k="moyen" aria-label="Moyen de paiement"><option value="">—</option>${MOYENS.map((m) => `<option${m === p.moyen ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></td>
-          <td><input data-k="reference" value="${esc(p.reference || '')}" aria-label="Référence"></td>
-          <td><input data-k="note" value="${esc(p.note || '')}" aria-label="Note"></td>
-          <td>${p.etat !== 'paye' && p.etat !== 'solidaire' && p.du != null ? `<button type="button" class="lien" data-solder="${esc(p.user_id)}">Tout payé</button>` : ''}</td></tr>`).join('')
-  || '<tr><td colspan="8" class="vide">Personne dans cette liste.</td></tr>'}</tbody></table></div>`;
+      <div class="tableau-conteneur"><table class="tableau tableau-cartes tableau-paiements">
+        <thead><tr><th>Nom</th><th>Statut</th><th>Payé</th><th>Moyen, référence</th><th>Note (visible de la personne)</th><th></th></tr></thead>
+        <tbody>${visibles.map((p) => ligneLecture(p)).join('') || `<tr><td colspan="6" class="vide">${filtre === 'reste' && liste.length ? 'Tout le monde a payé.' : 'Personne dans cette liste.'}</td></tr>`}</tbody></table></div>`;
 
     document.getElementById('filtre-paiement').onchange = (e) => vuePaiements(e.target.value);
     const lireLigne = (tr) => {
@@ -326,28 +334,33 @@ export function creerOutils(ctx) {
       });
       return d;
     };
-    vue.querySelectorAll('tbody tr[data-id]').forEach((tr) => {
-      tr.querySelectorAll('[data-k]').forEach((x) => {
-        x.onchange = async () => {
-          try {
-            await api.savePaiement(tr.dataset.id, lireLigne(tr));
-            toast('Paiement enregistré.');
-            // payer accepte la PAF solidaire proposée : le montant attendu a changé, on relit tout
-            if (mod('solidaire') && avec.find((p) => p.user_id === tr.dataset.id)?.solidaire_statut === 'propose') await vuePaiements(filtre);
-          } catch (e) { toast(e.message, 'erreur'); }
+    // une ligne à la fois : « Modifier » la remplace par des champs, « Enregistrer » ou « Annuler » la referme
+    const brancherLigne = (tr) => {
+      const p = avec.find((x) => x.user_id === tr.dataset.id);
+      const remplacer = (html) => { const t = document.createElement('tbody'); t.innerHTML = html; const neuve = t.firstElementChild; tr.replaceWith(neuve); brancherLigne(neuve); return neuve; };
+      const bouton = (quoi) => tr.querySelector(`[data-${quoi}]`);
+      if (bouton('modifier-paiement')) bouton('modifier-paiement').onclick = () => remplacer(ligneEdition(p)).querySelector('[data-k=montant_paye]').select();
+      if (bouton('annuler-paiement')) bouton('annuler-paiement').onclick = () => remplacer(ligneLecture(p)).querySelector('[data-modifier-paiement]').focus();
+      const enregistrer = bouton('enregistrer-paiement');
+      if (enregistrer) {
+        enregistrer.onclick = () => {
+          const faux = [...tr.querySelectorAll('[data-k]')].find((x) => !x.reportValidity());
+          if (!faux) action(enregistrer, async () => { await api.savePaiement(p.user_id, lireLigne(tr)); await vuePaiements(filtre); }, 'Paiement enregistré.');
         };
-      });
-    });
-    vue.querySelectorAll('[data-solder]').forEach((b) => {
-      b.onclick = () => {
-        const p = avec.find((x) => x.user_id === b.dataset.solder);
-        const tr = b.closest('tr');
-        action(b, async () => {
-          await api.savePaiement(p.user_id, { ...lireLigne(tr), montant_du: p.montant_du ?? p.du, montant_paye: p.du, moyen: tr.querySelector('[data-k=moyen]').value || 'Autre' });
+        tr.onkeydown = (e) => {
+          if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); enregistrer.click(); }
+          if (e.key === 'Escape') bouton('annuler-paiement').click();
+        };
+      }
+      const solder = bouton('solder');
+      if (solder) {
+        solder.onclick = () => action(solder, async () => {
+          await api.savePaiement(p.user_id, { montant_du: p.montant_du ?? p.du, montant_paye: p.du, moyen: p.moyen || 'Autre', reference: p.reference || null, note: p.note || null });
           await vuePaiements(filtre);
-        }, 'Paiement soldé.');
-      };
-    });
+        }, `${nomDe(p)} a tout payé.`);
+      }
+    };
+    vue.querySelectorAll('tbody tr[data-id]').forEach(brancherLigne);
     vue.querySelectorAll('[data-solidaire-de]').forEach((li) => {
       const p = avec.find((x) => x.user_id === li.dataset.solidaireDe);
       const champ = li.querySelector('input');
@@ -576,7 +589,7 @@ export function creerOutils(ctx) {
     l.aide_avant && 'aide au montage', l.aide_apres && 'aide au rangement'].filter(Boolean).join(' · ') || 'remplie' : '');
   let logistique = null;
   const vueLogistique = async (...args) => {
-    logistique ||= (await import('./logistique.js?v=120')).creerLogistique(ctx, {
+    logistique ||= (await import('./logistique.js?v=121')).creerLogistique(ctx, {
       telechargerCsv, imprimer, nomDe, dates: { versDate, fmtJour, fmtJourCourt, fmtHeure, quand },
     });
     return logistique.vueLogistique(...args);

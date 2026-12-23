@@ -747,6 +747,9 @@ update public.personnages
   set champs = jsonb_strip_nulls(jsonb_build_object('concept', concept, 'description', description))
   where champs = '{}'::jsonb and (concept is not null or description is not null);
 
+-- Réglage du GN (lot 8) : une fiche ou un BG est validé par un référent ET un ORGA+ (double, par défaut) ou par l'un des deux
+alter table public.gns add column if not exists validation_simple boolean not null default false;
+
 -- Contrôle commun aux doubles validations (perso et BG)
 create or replace function public.controle_validations(
   g uuid, joueur uuid,
@@ -835,6 +838,18 @@ begin
       new.gn_id, new.joueur_id,
       case when tg_op = 'UPDATE' then old.valide_referent_le end, new.valide_referent_le,
       case when tg_op = 'UPDATE' then old.valide_mjplus_le end, new.valide_mjplus_le);
+    -- validation simple : la première vaut pour les deux, en retirer une retire les deux
+    if exists (select 1 from public.gns where id = new.gn_id and validation_simple) then
+      if tg_op = 'UPDATE' and ((old.valide_referent_le is not null and new.valide_referent_le is null)
+                               or (old.valide_mjplus_le is not null and new.valide_mjplus_le is null)) then
+        new.valide_referent_le := null; new.valide_referent_par := null;
+        new.valide_mjplus_le := null; new.valide_mjplus_par := null;
+      elsif new.valide_referent_le is null and new.valide_mjplus_le is not null then
+        new.valide_referent_le := new.valide_mjplus_le; new.valide_referent_par := new.valide_mjplus_par;
+      elsif new.valide_mjplus_le is null and new.valide_referent_le is not null then
+        new.valide_mjplus_le := new.valide_referent_le; new.valide_mjplus_par := new.valide_referent_par;
+      end if;
+    end if;
   end if;
 
   -- statut calculé à partir des deux validations
@@ -946,6 +961,18 @@ begin
       new.gn_id, new.joueur_id,
       case when tg_op = 'UPDATE' then old.valide_referent_le end, new.valide_referent_le,
       case when tg_op = 'UPDATE' then old.valide_mjplus_le end, new.valide_mjplus_le);
+    -- validation simple : la première vaut pour les deux, en retirer une retire les deux
+    if exists (select 1 from public.gns where id = new.gn_id and validation_simple) then
+      if tg_op = 'UPDATE' and ((old.valide_referent_le is not null and new.valide_referent_le is null)
+                               or (old.valide_mjplus_le is not null and new.valide_mjplus_le is null)) then
+        new.valide_referent_le := null; new.valide_referent_par := null;
+        new.valide_mjplus_le := null; new.valide_mjplus_par := null;
+      elsif new.valide_referent_le is null and new.valide_mjplus_le is not null then
+        new.valide_referent_le := new.valide_mjplus_le; new.valide_referent_par := new.valide_mjplus_par;
+      elsif new.valide_mjplus_le is null and new.valide_referent_le is not null then
+        new.valide_mjplus_le := new.valide_referent_le; new.valide_mjplus_par := new.valide_referent_par;
+      end if;
+    end if;
   end if;
   return new;
 end;

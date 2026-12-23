@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=120';
-import { debutEnregistrement } from './saisie.js?v=120';
+import { markdownHtml } from './markdown.js?v=121';
+import { debutEnregistrement } from './saisie.js?v=121';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -591,34 +591,67 @@ export function choixThemeHtml(nom, actuel, { legende = 'Thème', aide = '' } = 
 }
 
 // Modules qu'un GN peut activer ou non
+// [clé, nom, ce qu'il fait en une ligne, activé par défaut, famille (celle du menu), détail].
+// Sans famille : ce n'est pas un module à cocher dans l'onglet Modules, mais une option d'une autre page (indiquée en commentaire).
 export const MODULES = [
-  ['competences', 'Compétences', 'Choix des compétences avec un budget de points sur la fiche de perso.'],
-  ['bg', 'BG', 'Les ORGA déposent un BG par joueur, visible après double validation.'],
-  ['taches', 'Tâches des joueurs', 'Liste des choses à faire avant le jeu, avec échéances.'],
-  ['equipe', 'Page équipe', 'Présentation publique de l\'équipe orga.'],
-  ['documents', 'Documents publics', 'Règles et documents à lire sur la page du GN.'],
-  ['pnj', 'PNJ', 'Inscriptions comme PNJ, page PNJ et fiche PNJ pour les ORGA.'],
-  ['securite', 'Charte et bien-être', 'Charte et règlement à accepter pour s\'inscrire, référents bien-être et signalements confidentiels.'],
-  ['attente', 'Liste d\'attente', 'Quand le GN est complet, les nouvelles inscriptions passent en liste d\'attente. Désactivée : un GN complet refuse les inscriptions.', false],
-  // lot O : inscriptions
-  ['tablees', 'Groupes d\'amis', 'Les inscrits invitent leurs amis par un lien ; les orgas voient qui vient avec qui (écriture des persos, couchage, covoiturage).', false],
-  ['faq', 'FAQ', 'Questions fréquentes écrites par l\'orga, sur la page publique du GN et dans l\'espace des inscrits.'],
-  ['groupes', 'Groupes et factions', 'Les orgas répartissent joueurs et PNJ en groupes et factions (secrets ou non), et leur réservent des annonces, documents et tâches.'],
-  ['droit_image', 'Droit à l\'image', 'Chacun choisit à l\'inscription ce que l\'orga peut faire des photos où il apparaît (publier, garder entre participants, refuser) ; les ORGA+ voient les choix avant de publier.'],
-  // outils des orgas (lot J) : désactivés tant que l'ORGA+ ne les coche pas
-  ['liens', 'Liens entre persos', 'Alliés, rivaux, familles… et carte des relations. Chaque joueur voit les liens connus sur sa fiche.', false],
-  ['paiements', 'Suivi des paiements', 'Qui a payé quoi, à la main ou en important l\'export de la billetterie. Chacun voit son statut.', false],
-  ['solidaire', 'PAF solidaire', 'Ceux qui ont un petit budget demandent un tarif plus bas à l\'inscription, l\'orga valide ; ceux qui le veulent paient un peu plus. Fonctionne avec le suivi des paiements.', false],
-  ['logistique', 'Venir au GN (logistique)', 'Arrivée, repas, couchage, covoiturage, aide au montage et au rangement : chacun remplit, les orgas ont la liste d\'accueil, la fiche cuisine, le plan de couchage et les exports.', false],
-  ['trombi', 'Trombinoscope', 'Photos et noms de persos des inscrits qui l\'acceptent, visibles des membres du GN.', false],
-  ['retours', 'Retours après le jeu', 'Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).', false],
-  ['envois', 'Documents à envoyer', 'Les orgas demandent des documents (autorisation parentale, certificat, photo…) ; chaque inscrit dépose le sien depuis son espace, l\'orga le valide ou le refuse avec un motif. Effacés 3 mois après le jeu.', false],
-  ['dotations', 'Dotations de matériel', 'Le matériel remis à chacun : pour tous, par archétype, par compétence, par groupe ou faction, ou spécial. Chaque joueur le voit sur sa fiche ; les orgas ont la liste à préparer et la liste par personne, imprimables.', false],
-  ['formulaires', 'Formulaires', 'Les orgas posent les mêmes questions à beaucoup de joueurs ou de PNJ (envies de jeu, choix d\'ateliers, sondage…) ; chacun répond dans son espace, avec synthèse, relances et export tableur. Anonyme possible.', false],
-  ['partenaires', 'Partenaires présents', 'Artisans, costumiers, boutiques… présents sur le GN (stand, réparations, location). Ils le demandent depuis leur vitrine ou vous les invitez ; une fois acceptés, ils apparaissent sur la page du GN et le GN sur leur vitrine.', false],
-  ['souvenir', 'Page souvenir', 'Une fois le GN terminé, page publique avec texte, photos et citations de joueurs.', false],
-  ['discord', 'Bot Discord', 'Le bot ForgeRôle sur le Discord du GN : rôles Joueur, PNJ, Orga (et par groupe) donnés automatiquement, annonces relayées, rappels des tâches, commandes /gn, /mes-taches, /mon-perso. Se règle dans Infos du GN.', false],
+  ['pnj', 'PNJ', 'Des places, une fiche et une page à part pour les PNJ.', true, 'Participants',
+    'Inscriptions comme PNJ avec leur tarif et leurs places, page PNJ des orgas, et une fiche PNJ à la place de la fiche de perso.'],
+  ['groupes', 'Groupes et factions', 'Répartir les inscrits et leur parler groupe par groupe.', true, 'Participants',
+    'Les orgas répartissent joueurs et PNJ en groupes et factions (secrets ou non), et leur réservent des annonces, documents et tâches.'],
+  ['tablees', 'Groupes d\'amis', 'Les inscrits font venir leurs amis par un lien.', false, 'Participants',
+    'Les orgas voient qui vient avec qui : utile pour l\'écriture des persos, le couchage et le covoiturage.'],
+  ['paiements', 'Suivi des paiements', 'Qui a payé quoi, à la main ou par import.', false, 'Participants',
+    'Saisie à la main ou import de l\'export de la billetterie. Chacun voit son statut dans « Mon inscription ».'],
+  ['trombi', 'Trombinoscope', 'Les visages des inscrits qui l\'acceptent.', false, 'Participants',
+    'Photos et noms de persos, visibles des membres du GN seulement.'],
+  ['securite', 'Charte et bien-être', 'Charte à accepter, référents bien-être, signalements.', true, 'Participants',
+    'Charte et règlement à accepter pour s\'inscrire, référents bien-être affichés sur la page du GN et signalements confidentiels.'],
+  ['faq', 'FAQ', 'Les réponses aux questions qui reviennent.', true, 'Communication',
+    'Écrite par l\'orga, sur la page publique du GN et dans l\'espace des inscrits.'],
+  ['taches', 'Tâches', 'Une liste de choses à faire, avec échéances.', true, 'Demandes aux joueurs',
+    'Chaque joueur voit ce qu\'il lui reste à faire avant le jeu. Certaines tâches se cochent toutes seules.'],
+  ['formulaires', 'Formulaires', 'Les mêmes questions à tout le monde.', false, 'Demandes aux joueurs',
+    'Envies de jeu, choix d\'ateliers, sondage… Chacun répond dans son espace, avec synthèse, relances et export tableur. Anonyme possible.'],
+  ['envois', 'Documents à recevoir', 'Autorisation parentale, certificat, photo…', false, 'Demandes aux joueurs',
+    'Chaque inscrit dépose le sien depuis son espace, l\'orga le valide ou le refuse avec un motif. Effacés 3 mois après le jeu.'],
+  ['competences', 'Compétences', 'Choisies par les joueurs avec un budget de points.', true, 'Contenu du jeu',
+    'Compétences et archétypes du GN, avec prérequis possibles, à choisir sur la fiche de perso.'],
+  ['bg', 'BG', 'L\'histoire de chaque perso, à télécharger.', true, 'Contenu du jeu',
+    'Les ORGA déposent un BG par joueur ; il devient visible une fois validé.'],
+  ['dotations', 'Matériel', 'Ce que l\'orga remet à chacun au début du jeu.', false, 'Contenu du jeu',
+    'Pour tous, par archétype, par compétence, par groupe ou faction, ou spécial. Chaque joueur voit le sien ; les orgas ont la liste à préparer et la liste par personne, imprimables.'],
+  ['liens', 'Liens entre persos', 'Alliés, rivaux, familles… et leur carte.', false, 'Contenu du jeu',
+    'Chaque joueur voit les liens connus sur sa fiche ; les secrets restent chez les orgas.'],
+  ['documents', 'Documents publics', 'Règles et documents sur la page du GN.', true, 'Contenu du jeu',
+    'Lisibles de tous, ou réservés à certains groupes. Les documents internes des orgas sont toujours là, avec ou sans ce module.'],
+  ['logistique', 'Venir au GN (logistique)', 'Arrivée, repas, couchage, covoiturage.', false, 'Sur place',
+    'Chacun remplit sa venue, aide au montage et au rangement comprise. Les orgas ont la liste d\'accueil, la fiche cuisine, le plan de couchage et les exports.'],
+  ['partenaires', 'Partenaires présents', 'Artisans, costumiers, boutiques sur le GN.', false, 'Sur place',
+    'Ils demandent à venir depuis leur vitrine ou vous les invitez ; une fois acceptés, ils apparaissent sur la page du GN et le GN sur leur vitrine.'],
+  ['retours', 'Retours après le jeu', 'Un questionnaire une fois le jeu passé.', false, 'Fin du GN',
+    'Note et questions réglables, anonyme possible.'],
+  ['souvenir', 'Page souvenir', 'Texte, photos et citations, après le jeu.', false, 'Fin du GN',
+    'Page publique, une fois le GN terminé.'],
+  ['attente', 'Liste d\'attente', 'Quand le GN est complet, les nouvelles inscriptions attendent une place.', false], // Infos du GN > Inscriptions et tarifs
+  ['droit_image', 'Droit à l\'image', 'Chacun choisit à l\'inscription ce que l\'orga peut faire de ses photos.'], // Infos du GN > Inscriptions et tarifs
+  ['solidaire', 'PAF solidaire', 'Un tarif plus bas pour les petits budgets, validé par l\'orga.', false], // sous Suivi des paiements
+  ['discord', 'Bot Discord', 'Rôles, annonces et rappels sur le Discord du GN.', false], // Infos du GN > Discord
+  ['equipe', 'Page équipe', 'L\'équipe orga sur la page du GN.'], // Équipe orga > Page publique
 ];
+export const MODULES_A_COCHER = MODULES.filter((m) => m[4]);
+// Trois formules pour démarrer : elles cochent les modules, rien n'est définitif
+export const FORMULES = [
+  ['essentiel', 'Essentiel', 'Inscriptions, charte, tâches, FAQ et documents. Pour un petit GN ou une première fois.', ['securite', 'taches', 'faq', 'documents']],
+  ['classique', 'Classique', 'L\'Essentiel, avec compétences, BG, PNJ, groupes, paiements et logistique.', ['securite', 'taches', 'faq', 'documents', 'competences', 'bg', 'pnj', 'groupes', 'paiements', 'logistique']],
+  ['complet', 'Complet', 'Tous les modules.', MODULES_A_COCHER.map(([m]) => m)],
+];
+export const modulesDeFormule = (cle) => {
+  const actifs = FORMULES.find(([k]) => k === cle)[3];
+  return Object.fromEntries(MODULES_A_COCHER.map(([m]) => [m, actifs.includes(m)]));
+};
+export const choixFormuleHtml = () => `<fieldset class="champ pleine choix-formule"><legend>Formule de départ</legend>
+          ${FORMULES.map(([k, nom, desc]) => `<label class="case"><input type="radio" name="formule" value="${k}"${k === 'classique' ? ' checked' : ''}> <span><strong>${esc(nom)}</strong><br><small>${esc(desc)}</small></span></label>`).join('')}
+          <small>Vous pourrez ajouter ou retirer chaque module dans Infos du GN, onglet Modules.</small></fieldset>`;
 export const avecListeAttente = (g) => modulesActifs(g).attente;
 // un module sans réglage prend sa valeur par défaut (activé, sauf indication contraire)
 export const modulesActifs = (g) => {

@@ -49,7 +49,7 @@
 
   // Bouton soleil / lune dans l'en-tête de toutes les pages
   document.addEventListener('DOMContentLoaded', () => {
-    const zone = possible && document.querySelector('.entete nav, .entete .utilisateur');
+    const zone = possible && (document.getElementById('compte-menu') || document.querySelector('.entete nav, .entete .utilisateur'));
     if (!zone) return;
     const b = document.createElement('button');
     b.type = 'button';

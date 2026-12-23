@@ -5,22 +5,22 @@ import {
   recrutePnj, DROITS_IMAGE, gnTermine, badgeStatut, badgeRole, avatarHtml, estOrgaRole, telechargerCsv, champsFiche, SEXES, libelleDroitImage,
   lireFormulaire, champsProfilHtml, boutonsFichierHtml, brancherBoutonsFichier, champsPersoHtml, donneesPerso, champsFichePnj, champsHtml,
   lireChamps, joursAvant, enCsv, formulaireOuvert,
-} from './ui.js?v=120';
-import { documentsManquants } from './envois.js?v=120';
-import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=120';
-import { creerZip } from './zip.js?v=120';
+} from './ui.js?v=121';
+import { documentsManquants } from './envois.js?v=121';
+import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=121';
+import { creerZip } from './zip.js?v=121';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=120';
+export const VERSION = '?v=121';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
-  api, vue, etat, estMjPlus, mod, moi, outils, chargerReglesCompetences, aDroit, accesVue, tachesDuGn, tacheFaite, etatValidations, brancherTri,
+  api, vue, etat, estMjPlus, mod, moi, outils, chargerReglesCompetences, aDroit, accesVue, tachesDuGn, tacheFaite, etatValidations, validationSimple, brancherTri,
   groupesDuGn, estSuperAdmin, dessinerMenu, brancherSuppressions, rendreCompetences, verrouillee, nomsReferents, competencesCochees,
   marquerLectureSeule, dessinerEntete, voirComme, ongletsHtml, brancherOnglets;
 export function brancher(partage) {
   ({
-    api, vue, etat, estMjPlus, mod, moi, outils, chargerReglesCompetences, aDroit, accesVue, tachesDuGn, tacheFaite, etatValidations, brancherTri,
+    api, vue, etat, estMjPlus, mod, moi, outils, chargerReglesCompetences, aDroit, accesVue, tachesDuGn, tacheFaite, etatValidations, validationSimple, brancherTri,
     groupesDuGn, estSuperAdmin, dessinerMenu, brancherSuppressions, rendreCompetences, verrouillee, nomsReferents, competencesCochees,
     marquerLectureSeule, dessinerEntete, voirComme, ongletsHtml, brancherOnglets,
   } = partage);
@@ -179,9 +179,52 @@ function jaugeHtml(titre, inscrits, places, attente) {
   </div>`;
 }
 
+// Inscription qu'on peut valider tout de suite (une personne en liste d'attente reçoit sa place sur la page Liste d'attente)
+const inscriptionAValider = (j) => !j.inscription_valide_le && !j.liste_attente && profilComplet(j);
+// Une fiche ou un BG qui attend MA validation, selon mes rôles et le réglage du GN (validation simple ou double)
+function attendMaValidation(x, jeSuisReferent) {
+  if (validationSimple()) return (jeSuisReferent || estMjPlus()) && !(x.valide_referent_le && x.valide_mjplus_le);
+  return (jeSuisReferent && !x.valide_referent_le) || (estMjPlus() && !x.valide_mjplus_le);
+}
+
+// Part des tâches faites par chaque joueur (chacun les siennes : certaines sont réservées à des groupes)
+async function compterTaches(tout) {
+  if (!mod('taches')) return tout;
+  const [taches, faites, appartenances] = await Promise.all([
+    tachesDuGn(), api.listTachesFaites(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
+  ]);
+  tout.joueurs.forEach((j) => {
+    const ctx = { profil: j, perso: j.perso, nbBg: j.nbBgValides, logistique: !!j.logistique, faites: new Set(faites.filter((f) => f.joueur_id === j.id).map((f) => f.tache_id)) };
+    const siennes = taches.filter((t) => ciblePour(t, j.id, appartenances));
+    j.tachesToutes = taches.length > 0 && siennes.every((t) => tacheFaite(t, ctx));
+  });
+  return tout;
+}
+// Étapes des joueurs : [clé, libellé, test « c'est fait », réservé aux orgas chargés des inscriptions, jauge du tableau de bord].
+// Chacune est aussi un filtre « pas encore fait » de la page Joueurs (#joueurs/manque-profil).
+function etapesJoueurs(suivi, perso) {
+  return [
+    ['profil', 'Profils complets', (j) => profilComplet(j), true, true],
+    ['inscription', 'Inscriptions validées', (j) => !!j.inscription_valide_le, true, true],
+    ['referent', 'Ont un ORGA référent', (j) => j.referents.length > 0, true, true],
+    suivi.charte && ['charte', `Charte acceptée (v${suivi.charte.version})`, (j) => j.charte?.etat === 'ok', false, true],
+    suivi.droitImage && ['image', 'Droit à l\'image répondu', (j) => !!j.droit_image, false, true],
+    ['fiche-creee', 'Fiches créées', (j) => !!j.perso, false, false],
+    ['fiche-envoyee', 'Fiches envoyées aux ORGA', (j) => j.perso && j.perso.statut !== 'brouillon', false, true],
+    !validationSimple() && ['valide-ref', 'Fiches validées par le référent', (j) => !!j.perso?.valide_referent_le, false, false],
+    ['fiche-validee', 'Fiches PJ validées', (j) => j.perso?.statut === 'valide', false, true],
+    mod('bg') && ['bg', 'BG reçus (validés)', (j) => j.nbBgValides > 0, false, true],
+    mod('taches') && ['taches', 'Toutes les tâches faites', (j) => j.tachesToutes, false, true],
+    // paiements, logistique et liens ont leur tuile sur le tableau de bord
+    suivi.paiements && ['paiement', 'Ont tout payé', (j) => j.paiement?.etat === 'paye', false, false],
+    suivi.logistique && ['logistique', 'Logistique remplie', (j) => !!j.logistique, false, false],
+    suivi.liens && ['liens', 'Ont au moins un lien', (j) => j.nbLiens > 0, false, false],
+  ].filter((e) => e && (perso || !e[3]));
+}
+
 async function vueTableauDeBord() {
   const pnjActif = recrutePnj(etat.gnCourant);
-  const [{ joueurs, pnjs, budget, suivi }, ev, nbJ, nbP, retours] = await Promise.all([chargerTout(), api.getEvent(),
+  const [{ joueurs, pnjs, budget, suivi }, ev, nbJ, nbP, retours] = await Promise.all([chargerTout().then(compterTaches), api.getEvent(),
     api.nbJoueurs(etat.gnCourant.id, 'joueur'), pnjActif ? api.nbJoueurs(etat.gnCourant.id, 'pnj') : 0,
     mod('retours') && estMjPlus() ? api.listRetours().catch(() => null) : null]);
   const peutRelancer = aDroit('annonces') || aDroit('inscriptions');
@@ -208,12 +251,11 @@ async function vueTableauDeBord() {
   const envoyee = (j) => j.perso && j.perso.statut !== 'brouillon';
   const pasCharte = (j) => j.charte && j.charte.etat !== 'ok';
 
-  // À faire : [liste, libellé, lien vers la liste filtrée, relance possible (lot X)]
+  // [liste, libellé, lien vers la liste filtrée, sujet de la relance]. Avec un sujet de relance, ce sont les joueurs qu'on attend.
   const aFaire = [
-    perso && [joueurs.filter((j) => !j.inscription_valide_le && profilComplet(j)), 'inscription(s) de joueur à valider', '#joueurs/inscription'],
-    perso && avecPnj && pnjs.length && [pnjs.filter((j) => !j.inscription_valide_le && profilComplet(j)), 'inscription(s) de PNJ à valider', '#pnjs'],
-    [joueurs.filter((j) => envoyee(j) && j.jeSuisReferent && !j.perso.valide_referent_le), 'fiche(s) à valider en tant que référent', '#joueurs/perso'],
-    plus && [joueurs.filter((j) => envoyee(j) && !j.perso.valide_mjplus_le), 'fiche(s) à valider en tant que ORGA+', '#joueurs/perso'],
+    perso && [joueurs.filter(inscriptionAValider), 'inscription(s) de joueur à valider', '#joueurs/inscription'],
+    perso && avecPnj && pnjs.length && [pnjs.filter(inscriptionAValider), 'inscription(s) de PNJ à valider', '#pnjs/inscription'],
+    [joueurs.filter((j) => envoyee(j) && attendMaValidation(j.perso, j.jeSuisReferent)), 'fiche(s) à valider', '#joueurs/perso'],
     mod('bg') && [joueurs.filter((j) => j.bgAValider > 0), 'joueur(s) avec un BG à valider', '#joueurs/bg'],
     plus && [joueurs.filter((j) => !j.referents.length), 'joueur(s) sans ORGA référent', '#joueurs/sans-ref'],
     [joueurs.filter((j) => j.perso && j.perso.points > budget), 'dépassement(s) de points', '#joueurs/points'],
@@ -227,24 +269,38 @@ async function vueTableauDeBord() {
     perso && [joueurs.filter((j) => !profilComplet(j)), 'joueur(s) au profil incomplet', '#joueurs/manque-profil', 'profil'],
     [joueurs.filter((j) => !j.liste_attente && !envoyee(j)), 'joueur(s) n\'ont pas encore envoyé leur fiche', '#joueurs/manque-fiche-envoyee', 'fiche'],
     avecEnvois && demandesDocs.some((d) => d.obligatoire) && [presents.filter((j) => documentsManquants(demandesDocs, recusDocs, j, etat.gnCourant).length), 'inscrit(s) n\'ont pas envoyé tous leurs documents', '#documents-recus', 'documents'],
-    avecEnvois && [presents.filter((j) => recusDocs.some((r) => r.user_id === j.id && r.statut === 'recu')), 'inscrit(s) avec un document à vérifier', '#documents-recus'],
+    avecEnvois && [presents.filter((j) => recusDocs.some((r) => r.user_id === j.id && r.statut === 'recu')), 'personne(s) avec un document à vérifier', '#documents-recus'],
   ].filter(Boolean);
   const restants = aFaire.filter(([l]) => l.length);
   const faits = aFaire.filter(([l]) => !l.length);
-  const aFaireHtml = `<section class="carte">
-      <h2>À faire ${restants.length ? '' : '<span class="badge badge-valide">Tout est à jour</span>'}</h2>
-      ${restants.length ? `<ul class="a-traiter">${restants.map(([liste, libelle, lien, quoi], i) => {
+  const amoi = restants.filter(([, , , quoi]) => !quoi);
+  const attendus = restants.filter(([, , , quoi]) => quoi);
+  const ligneAFaire = (x) => {
+    const [liste, libelle, lien, quoi] = x;
     const derniere = quoi && relances.find((r) => r.quoi === quoi);
     const bouton = quoi && peutRelancer && liste.some((j) => !j.liste_attente || quoi === 'profil')
-      ? `<span class="a-traiter-relance"><button type="button" class="bouton bouton-petit bouton-secondaire" data-relance="${i}">Relancer par e-mail</button>${derniere ? ` <small class="aide">dernière relance le ${esc(fmtDateHeure(derniere.created_at))} (${derniere.nb} personne${derniere.nb > 1 ? 's' : ''})</small>` : ''}</span>` : '';
+      ? `<span class="a-traiter-relance"><button type="button" class="bouton bouton-petit bouton-secondaire" data-relance="${restants.indexOf(x)}">Relancer par e-mail</button>${derniere ? ` <small class="aide">dernière relance le ${esc(fmtDateHeure(derniere.created_at))} (${derniere.nb} personne${derniere.nb > 1 ? 's' : ''})</small>` : ''}</span>` : '';
     return `<li>
         <a class="a-traiter-lien" href="${lien}"><strong>${liste.length}</strong> ${esc(libelle)} →</a>
         <small class="aide">${liste.slice(0, 5).map((j) => `<a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a>`).join(', ')}${liste.length > 5 ? ` et ${liste.length - 5} autre(s)` : ''}</small>
         ${bouton}
       </li>`;
-  }).join('')}</ul>` : '<p class="vide">Rien en attente pour l\'instant.</p>'}
-      ${peutRelancer && restants.some(([, , , q]) => q) ? '<p class="aide">« Relancer par e-mail » envoie un rappel court avec un lien vers la bonne page, une fois par jour au plus pour chaque sujet. Les comptes de test et les personnes en liste d\'attente ne sont pas relancés (sauf pour le profil).</p>' : ''}
-      ${faits.length && restants.length ? `<p class="aide a-traiter-faits">✔ À jour : ${faits.map(([, l]) => esc(l.replace(/^(inscrit|joueur)\(s\) |\(s\)/g, ''))).join(' · ')}</p>` : ''}
+  };
+  const aJour = (liste) => {
+    const l = faits.filter((x) => liste.includes(!!x[3]));
+    return l.length ? `<p class="aide a-traiter-faits">✔ À jour : ${l.map(([, t]) => esc(t.replace(/^(inscrit|joueur)\(s\) |\(s\)/g, ''))).join(' · ')}</p>` : '';
+  };
+  // Deux listes : ce que l'orga peut faire tout de suite, et ce qui dépend des joueurs (à relancer)
+  const aFaireHtml = `<section class="carte" id="a-vous">
+      <h2>À vous de jouer ${amoi.length ? '' : '<span class="badge badge-valide">Tout est à jour</span>'}</h2>
+      ${amoi.length ? `<ul class="a-traiter">${amoi.map(ligneAFaire).join('')}</ul>` : '<p class="vide">Rien à traiter de votre côté pour l\'instant.</p>'}
+      ${aJour([false])}
+    </section>
+    <section class="carte" id="on-attend">
+      <h2>On attend les joueurs ${attendus.length ? '' : '<span class="badge badge-valide">Tout le monde a répondu</span>'}</h2>
+      ${attendus.length ? `<ul class="a-traiter">${attendus.map(ligneAFaire).join('')}</ul>` : ''}
+      ${peutRelancer && attendus.length ? '<p class="aide">« Relancer par e-mail » envoie un rappel court avec un lien vers la bonne page, une fois par jour au plus pour chaque sujet. Les comptes de test et les personnes en liste d\'attente ne sont pas relancés (sauf pour le profil).</p>' : ''}
+      ${aJour([true])}
     </section>`;
 
   // Avancement des joueurs : les grandes étapes, chacune ouvre la liste de ceux qui n'y sont pas encore
@@ -255,16 +311,8 @@ async function vueTableauDeBord() {
       <span class="jauge-barre"><span style="width:${pc}%"></span></span>
       <span class="jauge-detail">${ok} / ${total}${total - ok ? ` · ${total - ok} en attente` : ''}</span></a>`;
   };
-  const nb = (test) => joueurs.filter(test).length;
-  const etapes = [
-    perso && etape('Profils complets', nb(profilComplet), n, '#joueurs/manque-profil'),
-    perso && etape('Inscriptions validées', nb((j) => !!j.inscription_valide_le), n, '#joueurs/manque-inscription'),
-    suivi.charte && etape(`Charte acceptée (v${suivi.charte.version})`, nb((j) => j.charte?.etat === 'ok'), n, '#joueurs/manque-charte'),
-    suivi.droitImage && etape('Droit à l\'image répondu', nb((j) => !!j.droit_image), n, '#joueurs/manque-image'),
-    etape('Fiches envoyées aux ORGA', nb(envoyee), n, '#joueurs/manque-fiche-envoyee'),
-    etape('Fiches PJ validées', nb((j) => j.perso?.statut === 'valide'), n, '#joueurs/manque-fiche-validee'),
-    mod('bg') && etape('BG reçus (validés)', nb((j) => j.nbBgValides > 0), n, '#joueurs/manque-bg'),
-  ].filter(Boolean);
+  const etapes = etapesJoueurs(suivi, perso).filter(([, , , , tableau]) => tableau)
+    .map(([cle, libelle, test]) => etape(libelle, joueurs.filter(test).length, n, `#joueurs/manque-${cle}`));
 
   // Charte et droit à l'image (modules « securite » et « droit_image »)
   const repartition = (liste) => {
@@ -333,11 +381,11 @@ async function vueTableauDeBord() {
   vue.innerHTML = `
     <h1>Tableau de bord</h1>
     <p class="aide">${esc(ev.nom || 'Le GN')} · ${esc(datesEvenement(ev))} · ${esc(compteARebours(ev))}${aDroit('tous_joueurs') ? '' : ' · statistiques de vos joueurs'}</p>
-    ${ongletsHtml('accueil', [['a-faire', `À faire${restants.length ? ` (${restants.length})` : ''}`], ['avancement', 'Avancement'], ['statistiques', 'Statistiques']])}
+    ${ongletsHtml('accueil', [['a-faire', `À faire${amoi.length ? ` (${amoi.length})` : ''}`], ['avancement', 'Avancement'], ['statistiques', 'Statistiques']])}
     <div data-panneau="a-faire">
-    ${await carteGnPretHtml(ev, suivi)}
-    ${jauges}
     ${aFaireHtml}
+    ${jauges}
+    ${await carteGnPretHtml(ev, suivi)}
     </div>
     <div data-panneau="statistiques" class="tuiles">
       <a class="tuile tuile-lien" href="#joueurs"><span class="tuile-valeur">${n}</span><span class="tuile-libelle">${aDroit('tous_joueurs') ? 'joueurs inscrits' : 'joueurs suivis'} →</span></a>
@@ -429,95 +477,57 @@ function alertePoints(j, budget) {
 }
 
 async function vueJoueurs(filtreInitial) {
-  const [{ profils, joueurs, pnjs, budget, suivi }, taches, faites, appartenances] = await Promise.all([
-    chargerTout(), tachesDuGn(), api.listTachesFaites(), mod('groupes') ? api.listGroupeMembres().catch(() => []) : [],
-  ]);
+  const { profils, joueurs, pnjs, budget, suivi } = await chargerTout().then(compterTaches);
   const mjs = profils.filter((p) => estOrgaRole(p.role));
-  const tous = joueurs;
   const plus = aDroit('inscriptions'); // coordonnées, inscriptions, liste d'attente
   const vueComplete = aDroit('tous_joueurs');
-  const photos = await api.photoUrls(tous).catch(() => ({}));
-  // part des tâches faites par chaque joueur (0 à 1)
-  joueurs.forEach((j) => {
-    const ctx = { profil: j, perso: j.perso, nbBg: j.nbBgValides, logistique: !!j.logistique, faites: new Set(faites.filter((f) => f.joueur_id === j.id).map((f) => f.tache_id)) };
-    const siennes = taches.filter((t) => ciblePour(t, j.id, appartenances));
-    j.nbTaches = siennes.length;
-    j.tachesFaites = siennes.filter((t) => tacheFaite(t, ctx)).length;
-    j.tachesToutes = taches.length > 0 && j.tachesFaites === siennes.length;
-  });
-  const envoyee = (j) => j.perso && j.perso.statut !== 'brouillon';
-  // [clé, libellé, test « c'est fait », réservé ORGA+]
-  const JAUGES = [
-    ['profil', 'Profils complets', (j) => profilComplet(j), true],
-    ['inscription', 'Inscriptions validées', (j) => !!j.inscription_valide_le, true],
-    ['referent', 'Ont un ORGA référent', (j) => j.referents.length > 0, true],
-    ['fiche-creee', 'Fiches créées', (j) => !!j.perso, false],
-    ['fiche-envoyee', 'Fiches envoyées aux ORGA', envoyee, false],
-    ['valide-ref', 'Fiches validées par le référent', (j) => !!j.perso?.valide_referent_le, false],
-    ['fiche-validee', 'Fiches PJ validées', (j) => j.perso?.statut === 'valide', false],
-    ['bg', 'BG reçus (validés)', (j) => j.nbBgValides > 0, false],
-    ['taches', 'Toutes les tâches faites', (j) => j.tachesToutes, false],
-    // modules du GN : seulement s'ils sont activés (et, pour les paiements, si l'on en est chargé)
-    ['paiement', 'Ont tout payé', (j) => j.paiement?.etat === 'paye', false],
-    ['logistique', 'Logistique remplie', (j) => !!j.logistique, false],
-    ['liens', 'Ont au moins un lien', (j) => j.nbLiens > 0, false],
-    // lot R : charte (dernière version) et droit à l'image (une réponse, quelle qu'elle soit)
-    ['charte', `Charte acceptée${suivi.charte ? ` (v${suivi.charte.version})` : ''}`, (j) => j.charte?.etat === 'ok', false],
-    ['image', 'Droit à l\'image répondu', (j) => !!j.droit_image, false],
-  ].filter(([cle, , , reserve]) => (plus || !reserve) && !(cle === 'bg' && !mod('bg')) && !(cle === 'taches' && !mod('taches'))
-    && !(cle === 'paiement' && !suivi.paiements) && !(cle === 'logistique' && !suivi.logistique) && !(cle === 'liens' && !suivi.liens)
-    && !(cle === 'charte' && !suivi.charte) && !(cle === 'image' && !suivi.droitImage));
+  const photos = await api.photoUrls(joueurs).catch(() => ({}));
+  const JAUGES = etapesJoueurs(suivi, plus);
   const avecSuivi = !!(suivi.paiements || suivi.logistique || suivi.liens || suivi.trombi);
-  const n = joueurs.length;
-  const jaugesHtml = `<div class="jauges">${JAUGES.map(([cle, libelle, test]) => {
-    const ok = joueurs.filter(test).length;
-    const pct = n ? Math.round((ok / n) * 100) : 0;
-    const niveauJ = pct >= 80 ? 'haut' : pct >= 50 ? 'moyen' : 'bas';
-    return `<button type="button" class="jauge jauge-${niveauJ}" data-jauge="${cle}" title="Voir les ${n - ok} joueur(s) qui n'y sont pas encore">
-      <span class="jauge-entete"><span class="jauge-libelle">${esc(libelle)}</span><strong>${pct} %</strong></span>
-      <span class="jauge-barre"><span style="width:${pct}%"></span></span>
-      <span class="jauge-detail">${ok} / ${n}${n - ok ? ` · ${n - ok} en attente` : ''}</span>
-    </button>`;
-  }).join('')}</div>`;
-  const totalTaches = joueurs.reduce((t, j) => t + j.nbTaches, 0); // chacun ses tâches (certaines sont réservées à des groupes)
-  const moyenneTaches = n && totalTaches ? Math.round((joueurs.reduce((t, j) => t + j.tachesFaites, 0) / totalTaches) * 100) : null;
+  const mineur = (j) => ageLeJourJ(j) != null && ageLeJourJ(j) < 18;
+  // [libellé, test, courant : bouton toujours visible] ; les autres filtres sont dans la liste « Plus de filtres »
+  const FILTRES = {
+    inscription: plus && ['Inscription à valider', inscriptionAValider, true],
+    perso: ['Fiche à valider', (j) => j.perso && j.perso.statut !== 'brouillon' && j.perso.statut !== 'valide', true],
+    bg: mod('bg') && ['BG à valider', (j) => j.bgAValider > 0, true],
+    'sans-ref': plus && ['Sans ORGA référent', (j) => !j.referents.length, true],
+    miens: vueComplete && ['Mes joueurs', (j) => j.jeSuisReferent, true],
+    attente: plus && mod('attente') && ['Liste d\'attente', (j) => j.liste_attente],
+    points: ['Dépassement de points', (j) => j.perso && j.perso.points > budget],
+    mineurs: plus && ['Mineurs le jour du jeu', mineur],
+    'paiement-partiel': suivi.paiements && ['Paiement partiel', (j) => j.paiement?.etat === 'partiel'],
+    covoit: suivi.logistique && ['Covoiturage (propose ou cherche)', (j) => !!j.logistique?.covoit],
+    trombi: suivi.trombi && ['Dans le trombinoscope', (j) => !!j.trombi],
+  };
+  const consent = filtresConsentement(suivi);
+  Object.assign(FILTRES, consent);
+  JAUGES.forEach(([cle, libelle, test]) => { FILTRES[`manque-${cle}`] = [`${libelle.replace(/^(Fiches|Profils|Inscriptions|BG) /, '')} : non`, (j) => !test(j)]; });
+  Object.keys(FILTRES).forEach((k) => { if (!FILTRES[k]) delete FILTRES[k]; });
+  const courants = Object.keys(FILTRES).filter((k) => FILTRES[k][2]);
+  const option = (k) => `<option value="${esc(k)}">${esc(FILTRES[k][0])}</option>`;
+  const autres = Object.keys(FILTRES).filter((k) => !FILTRES[k][2] && !k.startsWith('manque-') && !consent[k]);
   vue.innerHTML = `
     <h1>${vueComplete ? 'Joueurs' : 'Mes joueurs'} <span class="compteur">${joueurs.length}</span>${pnjs.length && mod('pnj') ? ` <a class="aide" href="#pnjs">+ ${pnjs.length} PNJ</a>` : ''}</h1>
     ${vueComplete ? '' : '<p class="aide">Vous voyez les joueurs dont vous êtes ORGA référent. Les ORGA+ attribuent les joueurs aux ORGA.</p>'}
     ${plus ? '' : '<p class="aide">Les coordonnées et infos personnelles sont réservées aux ORGA+ et aux ORGA chargés des inscriptions.</p>'}
-    <details class="carte avancement" id="avancement"${localStorage.getItem('forge.avancement') === '1' ? ' open' : ''}>
-      <summary><h2 class="titre-jauges">Avancement ${moyenneTaches != null ? `<small class="aide">· tâches accomplies en moyenne : ${moyenneTaches} %</small>` : ''}</h2></summary>
-      ${jaugesHtml}
-      <p class="aide">Cliquez sur une jauge pour afficher les joueurs qui n'y sont pas encore.</p>
-    </details>
     <div class="barre-outils">
       <input type="search" id="recherche" placeholder="Rechercher un nom, un perso, un ORGA…" aria-label="Rechercher">
-      <select id="filtre" aria-label="Filtrer">
-        <option value="">Tous les joueurs</option>
-        <optgroup label="Pas encore fait">${JAUGES.map(([cle, libelle]) => `<option value="manque-${cle}">${esc(libelle.replace(/^(Fiches|Profils|Inscriptions|BG) /, ''))} : non</option>`).join('')}</optgroup>
-        <optgroup label="À traiter">
-        ${vueComplete ? '<option value="miens">Mes joueurs (dont je suis référent)</option>' : ''}
-        ${plus ? `<option value="sans-ref">Sans ORGA référent</option>
-        <option value="inscription">Inscription à valider</option>
-        <option value="attente">Liste d'attente</option>` : ''}
-        <option value="perso">Fiche à valider</option>
-        ${mod('bg') ? '<option value="bg">BG à valider</option>' : ''}
-        <option value="points">Dépassement de points</option>
-        ${plus ? '<option value="mineurs">Mineurs le jour du jeu</option>' : ''}
-        </optgroup>
-        ${avecConsentement(suivi) ? `<optgroup label="Charte et droit à l'image">${Object.entries(filtresConsentement(suivi)).map(([cle, [libelle]]) => `<option value="${cle}">${esc(libelle)}</option>`).join('')}</optgroup>` : ''}
-        ${suivi.paiements || suivi.logistique || suivi.trombi ? `<optgroup label="Modules">
-        ${suivi.paiements ? '<option value="paiement-partiel">Paiement partiel</option>' : ''}
-        ${suivi.logistique ? '<option value="covoit">Covoiturage (propose ou cherche)</option>' : ''}
-        ${suivi.trombi ? '<option value="trombi">Dans le trombinoscope</option>' : ''}
-        </optgroup>` : ''}
+      <select id="filtre" aria-label="Plus de filtres">
+        <option value="">Plus de filtres…</option>
+        ${autres.map(option).join('')}
+        <optgroup label="Pas encore fait">${JAUGES.map(([cle]) => option(`manque-${cle}`)).join('')}</optgroup>
+        ${Object.keys(consent).length ? `<optgroup label="Charte et droit à l'image">${Object.keys(consent).map(option).join('')}</optgroup>` : ''}
       </select>
       ${plus ? '<button type="button" class="bouton bouton-secondaire" id="export">Exporter en CSV (tableur)</button>' : ''}
       <button type="button" class="bouton bouton-secondaire" id="export-pdf" title="Les fiches des joueurs affichés ci-dessous">📄 Fiches en PDF</button>
     </div>
+    <div class="filtres-partenaires" id="filtres-courants" role="group" aria-label="Filtres courants">
+      ${['', ...courants].map((k) => `<button type="button" data-filtre="${k}" aria-pressed="false">${k ? esc(FILTRES[k][0]) : 'Tous'} <span class="nb-filtre">${k ? joueurs.filter(FILTRES[k][1]).length : joueurs.length}</span></button>`).join('')}
+    </div>
+    ${plus ? barreSelectionHtml() : ''}
     <div class="tableau-conteneur">
-      <table class="tableau">
-        <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="referents">ORGA référents</th><th data-tri="perso">Personnage</th>${mod('bg') ? '<th data-tri="bg">BG</th>' : ''}${avecConsentement(suivi) ? '<th data-tri="consentement">Charte · image</th>' : ''}${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
+      <table class="tableau tableau-cartes">
+        <thead><tr>${plus ? CASE_TOUS : ''}<th data-tri="nom">Nom</th>${plus ? '<th data-tri="inscription">Inscription</th>' : ''}<th data-tri="referents">ORGA référents</th><th data-tri="perso">Personnage</th>${mod('bg') ? '<th data-tri="bg">BG</th>' : ''}${avecConsentement(suivi) ? '<th data-tri="consentement">Charte · image</th>' : ''}${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
         <tbody id="lignes"></tbody>
       </table>
     </div>
@@ -526,27 +536,12 @@ async function vueJoueurs(filtreInitial) {
 
   const tbody = document.getElementById('lignes');
   const filtre = document.getElementById('filtre');
-  const FILTRES = {
-    mineurs: (j) => ageLeJourJ(j) != null && ageLeJourJ(j) < 18,
-    miens: (j) => j.jeSuisReferent,
-    'sans-ref': (j) => !j.referents.length,
-    inscription: (j) => !j.inscription_valide_le,
-    attente: (j) => j.liste_attente,
-    perso: (j) => j.perso && j.perso.statut !== 'brouillon' && j.perso.statut !== 'valide',
-    bg: (j) => j.bgAValider > 0,
-    points: (j) => j.perso && j.perso.points > budget,
-    'paiement-partiel': (j) => j.paiement?.etat === 'partiel',
-    covoit: (j) => !!j.logistique?.covoit,
-    trombi: (j) => !!j.trombi,
-  };
-  JAUGES.forEach(([cle, , test]) => { FILTRES[`manque-${cle}`] = (j) => !test(j); });
-  Object.entries(filtresConsentement(suivi)).forEach(([cle, [, test]]) => { FILTRES[cle] = test; });
+  let cleFiltre = Object.hasOwn(FILTRES, filtreInitial || '') ? filtreInitial : '';
   const ORDRE_STATUT = { soumis: 0, brouillon: 1, valide: 2 };
   const etatTri = { cle: 'nom', sens: 'asc' };
   let affiches = [];
   const trier = brancherTri(vue.querySelector('.tableau'), {
     nom: (j) => `${j.nom || ''} ${j.prenom || ''}`.trim().toLowerCase(),
-    contact: (j) => j.email,
     inscription: (j) => (j.liste_attente ? 3 : j.inscription_valide_le ? 0 : profilComplet(j) ? 1 : 2),
     referents: (j) => j.referents.map(nomComplet).join(', '),
     perso: (j) => (j.perso ? ORDRE_STATUT[j.perso.statut] ?? 3 : 4),
@@ -554,44 +549,82 @@ async function vueJoueurs(filtreInitial) {
     consentement: triConsentement,
     suivi: (j) => ({ paye: 0, partiel: 1, a_payer: 2, inconnu: 3 }[j.paiement?.etat] ?? 4) * 10 + (j.logistique ? 0 : 1),
   }, etatTri, () => dessiner());
-  if (filtreInitial && Object.hasOwn(FILTRES, filtreInitial) && filtre.querySelector(`option[value="${filtreInitial}"]`)) filtre.value = filtreInitial;
+  const selection = plus ? brancherSelection(() => joueurs, () => vueJoueurs(cleFiltre)) : null;
   function dessiner() {
     const f = document.getElementById('recherche').value.toLowerCase();
-    const cle = filtre?.value;
-    const liste = trier(tous.filter((j) => (!cle || !Object.hasOwn(FILTRES, cle) || FILTRES[cle](j))
+    filtre.value = cleFiltre && !FILTRES[cleFiltre][2] ? cleFiltre : '';
+    vue.querySelectorAll('[data-filtre]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filtre === cleFiltre)));
+    const liste = trier(joueurs.filter((j) => (!cleFiltre || FILTRES[cleFiltre][1](j))
       && (!f || [nomComplet(j), j.pseudo, j.email, j.perso?.nom, j.perso?.archetype, ...j.referents.map(nomComplet)].join(' ').toLowerCase().includes(f))));
     affiches = liste;
     tbody.innerHTML = liste.length ? liste.map((j) => `
       <tr>
-        <td><a class="nom-avatar" href="#joueur/${encodeURIComponent(j.id)}">${avatarHtml(photos[j.id], nomComplet(j))} ${esc(nomComplet(j))}</a>${pseudoHtml(j)}${plus && ageLeJourJ(j) != null && ageLeJourJ(j) < 18 ? ` <span class="badge badge-attente" title="Âge le premier jour du jeu">${ageLeJourJ(j)} ans le jour J</span>` : ''}</td>
-        ${plus ? `<td>${esc(j.email)}<br><small>${esc(j.telephone || '')}${j.discord ? ` · Discord : ${esc(j.discord)}` : ''}</small></td>
-        <td>${j.liste_attente ? '<span class="badge badge-attente">Liste d\'attente</span><br>' : ''}${j.inscription_valide_le ? '<span class="badge badge-valide">Validée</span>'
+        ${plus ? caseSelectionHtml(j) : ''}
+        <td class="titre-carte"><a class="nom-avatar" href="#joueur/${encodeURIComponent(j.id)}">${avatarHtml(photos[j.id], nomComplet(j))} ${esc(nomComplet(j))}</a>${pseudoHtml(j)}${plus && mineur(j) ? ` <span class="badge badge-attente" title="Âge le premier jour du jeu">${ageLeJourJ(j)} ans le jour J</span>` : ''}</td>
+        ${plus ? `<td data-label="Inscription">${j.liste_attente ? '<span class="badge badge-attente">Liste d\'attente</span><br>' : ''}${j.inscription_valide_le ? '<span class="badge badge-valide">Validée</span>'
     : profilComplet(j) ? '<span class="badge badge-soumis">À valider</span>' : '<span class="badge badge-brouillon">Incomplète</span>'}</td>` : ''}
-        <td>${j.referents.length ? j.referents.map((o) => esc(nomComplet(o))).join('<br>') : '<span class="vide">—</span>'}</td>
-        <td>${j.perso?.nom ? esc(j.perso.nom) + '<br>' : ''}${j.perso?.archetype ? `<small>${esc(j.perso.archetype)}</small><br>` : ''}${badgeStatut(j.perso?.statut)}
+        <td data-label="ORGA référents">${j.referents.length ? j.referents.map((o) => esc(nomComplet(o))).join('<br>') : '<span class="vide">—</span>'}</td>
+        <td data-label="Personnage">${j.perso?.nom ? esc(j.perso.nom) + '<br>' : ''}${j.perso?.archetype ? `<small>${esc(j.perso.archetype)}</small><br>` : ''}${badgeStatut(j.perso?.statut)}
           ${j.perso && j.perso.statut !== 'brouillon' ? `<br>${etatValidations(j.perso)}` : ''} ${alertePoints(j, budget)}</td>
-        ${mod('bg') ? `<td>${j.nbBg ? `${j.nbBg} fichier(s)${j.bgAValider ? `<br><span class="badge badge-soumis">${j.bgAValider} à valider</span>` : ''}` : '—'}</td>` : ''}
-        ${avecConsentement(suivi) ? `<td>${consentementCelluleHtml(j, suivi)}</td>` : ''}
-        ${avecSuivi ? `<td>${suiviCelluleHtml(j, suivi)}</td>` : ''}
+        ${mod('bg') ? `<td data-label="BG">${j.nbBg ? `${j.nbBg} fichier(s)${j.bgAValider ? `<br><span class="badge badge-soumis">${j.bgAValider} à valider</span>` : ''}` : '—'}</td>` : ''}
+        ${avecConsentement(suivi) ? `<td data-label="Charte · image">${consentementCelluleHtml(j, suivi)}</td>` : ''}
+        ${avecSuivi ? `<td data-label="Suivi">${suiviCelluleHtml(j, suivi)}</td>` : ''}
       </tr>`).join('') : `<tr><td colspan="${(plus ? 5 : 3) + (mod('bg') ? 1 : 0) + (avecSuivi ? 1 : 0) + (avecConsentement(suivi) ? 1 : 0)}" class="vide">Aucun joueur trouvé.</td></tr>`;
+    selection?.();
   }
   dessiner();
   document.getElementById('recherche').oninput = dessiner;
-  filtre.onchange = dessiner;
-  const avancement = document.getElementById('avancement');
-  avancement.ontoggle = () => localStorage.setItem('forge.avancement', avancement.open ? '1' : '0');
-  vue.querySelectorAll('[data-jauge]').forEach((b) => {
-    b.onclick = () => {
-      const val = `manque-${b.dataset.jauge}`;
-      filtre.value = filtre.value === val ? '' : val;
-      vue.querySelectorAll('[data-jauge]').forEach((x) => x.classList.toggle('active', x === b && filtre.value === val));
-      dessiner();
-      document.querySelector('.tableau-conteneur').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-  });
+  filtre.onchange = () => { cleFiltre = filtre.value; dessiner(); };
+  vue.querySelectorAll('[data-filtre]').forEach((b) => { b.onclick = () => { cleFiltre = b.dataset.filtre; dessiner(); }; });
   if (plus) document.getElementById('export').onclick = () => exporterCsv(joueurs);
   const boutonPdf = document.getElementById('export-pdf');
   boutonPdf.onclick = () => action(boutonPdf, () => outils.imprimerFiches(affiches.map((j) => j.id)));
+}
+
+// ---------- Valider plusieurs inscriptions d'un coup (pages Joueurs et PNJ) ----------
+const CASE_TOUS = '<th class="case-selection"><input type="checkbox" id="cocher-tous" aria-label="Cocher toutes les inscriptions à valider affichées"></th>';
+const caseSelectionHtml = (j) => `<td class="case-selection">${inscriptionAValider(j)
+  ? `<input type="checkbox" data-choisir="${esc(j.id)}" aria-label="Choisir ${esc(nomComplet(j))}">` : ''}</td>`;
+const barreSelectionHtml = () => `<div class="barre-selection" id="barre-selection" hidden><strong></strong>
+      <button type="button" class="bouton bouton-petit" id="valider-selection">✔ Valider la sélection</button>
+      <button type="button" class="lien" id="vider-selection">Tout décocher</button></div>`;
+// Rend la fonction à appeler chaque fois que les lignes sont redessinées (les cases cochées sont gardées)
+function brancherSelection(inscrits, recharger) {
+  const choisis = new Set();
+  const barre = document.getElementById('barre-selection');
+  const tous = document.getElementById('cocher-tous');
+  const cases = () => [...vue.querySelectorAll('[data-choisir]')];
+  const compter = () => {
+    barre.hidden = !choisis.size;
+    barre.querySelector('strong').textContent = `${choisis.size} inscription${choisis.size > 1 ? 's' : ''} choisie${choisis.size > 1 ? 's' : ''}`;
+    const l = cases();
+    tous.hidden = !l.length;
+    tous.checked = l.length > 0 && l.every((c) => c.checked);
+    tous.indeterminate = !tous.checked && l.some((c) => c.checked);
+  };
+  const cocher = (c, oui) => { c.checked = oui; if (oui) choisis.add(c.dataset.choisir); else choisis.delete(c.dataset.choisir); };
+  const redessiner = () => {
+    cases().forEach((c) => { c.checked = choisis.has(c.dataset.choisir); c.onchange = () => { cocher(c, c.checked); compter(); }; });
+    compter();
+  };
+  tous.onchange = () => { const oui = tous.checked; cases().forEach((c) => cocher(c, oui)); compter(); };
+  document.getElementById('vider-selection').onclick = () => { choisis.clear(); redessiner(); };
+  const bouton = document.getElementById('valider-selection');
+  bouton.onclick = () => {
+    const ids = [...choisis];
+    const noms = inscrits().filter((j) => choisis.has(j.id)).map(nomComplet);
+    if (!confirm(`Valider ${ids.length > 1 ? `ces ${ids.length} inscriptions` : 'cette inscription'} ?\n\n${noms.slice(0, 15).join(', ')}${noms.length > 15 ? ` et ${noms.length - 15} autre(s)` : ''}`)) return;
+    action(bouton, async () => {
+      const rates = [];
+      for (const id of ids) {
+        try { await api.validerInscription(id, true); } catch (e) { rates.push(e); }
+      }
+      await recharger();
+      if (rates.length) toast(`${ids.length - rates.length} inscription(s) validée(s), ${rates.length} en échec : ${rates[0].message}`, 'erreur');
+      else toast(`${ids.length} inscription${ids.length > 1 ? 's validées' : ' validée'}.`);
+    });
+  };
+  return redessiner;
 }
 
 function exporterCsv(joueurs) {
@@ -629,20 +662,24 @@ function lignesCsvJoueurs(joueurs) {
   return [cols.map(([t]) => t), ...joueurs.map((j) => cols.map(([, f]) => f(j)))];
 }
 
-// Boutons de double validation (référent puis ORGA+) pour un objet (fiche ou BG)
+// Boutons de validation d'une fiche ou d'un BG. Un seul clic suffit quand la même personne est ORGA+ et référent,
+// ou quand le GN a choisi la validation simple.
 function boutonsValidationHtml(obj, jeSuisReferent, attr) {
-  const b = [];
-  if (jeSuisReferent) {
-    b.push(obj.valide_referent_le
-      ? `<button type="button" class="lien" ${attr}="referent" data-oui="0">Retirer ma validation (référent)</button>`
-      : `<button type="button" class="bouton bouton-petit" ${attr}="referent" data-oui="1">✔ Valider (ORGA référent)</button>`);
+  const plus = estMjPlus();
+  const valider = (types, libelle) => `<button type="button" class="bouton bouton-petit" ${attr}="${types}" data-oui="1">✔ ${libelle}</button>`;
+  const retirer = (types, libelle) => `<button type="button" class="lien" ${attr}="${types}" data-oui="0">${libelle}</button>`;
+  const [ref, orga] = [!!obj.valide_referent_le, !!obj.valide_mjplus_le];
+  if (validationSimple()) {
+    if (!plus && !jeSuisReferent) return '';
+    if (ref && orga) return retirer('referent', 'Retirer la validation');
+    // réglage changé alors qu'une seule validation était donnée : on complète avec celle que je peux donner
+    return valider(plus ? 'mjplus' : 'referent', 'Valider');
   }
-  if (estMjPlus()) {
-    b.push(obj.valide_mjplus_le
-      ? `<button type="button" class="lien" ${attr}="mjplus" data-oui="0">Retirer la validation ORGA+</button>`
-      : `<button type="button" class="bouton bouton-petit" ${attr}="mjplus" data-oui="1">✔ Valider (ORGA+)</button>`);
-  }
-  return b.join(' ');
+  if (plus && jeSuisReferent && ref === orga) return ref ? retirer('referent,mjplus', 'Retirer la validation') : valider('referent,mjplus', 'Valider');
+  return [
+    jeSuisReferent && (ref ? retirer('referent', 'Retirer ma validation (référent)') : valider('referent', 'Valider (ORGA référent)')),
+    plus && (orga ? retirer('mjplus', 'Retirer la validation ORGA+') : valider('mjplus', 'Valider (ORGA+)')),
+  ].filter(Boolean).join(' ');
 }
 
 async function vueFicheJoueur(id) {
@@ -674,7 +711,7 @@ async function vueFicheJoueur(id) {
   const materielHtml = await outils.materielCarteHtml(p, perso).catch(() => '');
   const inscrit = ['joueur', 'pnj'].includes(p.role);
   // une fiche ou un BG qui attend MA validation : point rouge sur son onglet
-  const attendMoi = (x) => (jeSuisReferent && !x.valide_referent_le) || (plus && !x.valide_mjplus_le);
+  const attendMoi = (x) => attendMaValidation(x, jeSuisReferent);
   const onglets = [
     inscrit && ['suivi', 'Suivi'],
     voirInfos && ['infos', 'Inscription et infos', inscrit && !p.inscription_valide_le && profilComplet(p) && 'Inscription à valider'],
@@ -687,7 +724,7 @@ async function vueFicheJoueur(id) {
   vue.innerHTML = `
     <p>${estPnj ? '<a href="#pnjs">← Tous les PNJ</a>' : `<a href="#joueurs">← ${aDroit('tous_joueurs') ? 'Tous les joueurs' : 'Mes joueurs'}</a>`}</p>
     <h1 class="titre-avatar">${avatarHtml(photo, nomComplet(p), 'moyen')} ${esc(nomComplet(p))}${pseudoHtml(p)} ${badgeRole(p.role)}</h1>
-    <p class="aide">${voirInfos ? esc(p.email) + ' · ' : ''}inscrit le ${esc(fmtDateCourte(p.created_at))}</p>
+    <p class="aide">${voirInfos ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>${p.telephone ? ` · <a href="tel:${esc(p.telephone.replace(/[^+\d]/g, ''))}">${esc(p.telephone)}</a>` : ''}${p.discord ? ` · Discord : ${esc(p.discord)}` : ''} · ` : ''}inscrit le ${esc(fmtDateCourte(p.created_at))}</p>
 
     ${plus && inscrit ? '<p><button type="button" class="bouton bouton-secondaire bouton-petit" id="voir-comme">👁 Voir l\'espace comme cette personne</button></p>' : ''}
 
@@ -749,8 +786,8 @@ async function vueFicheJoueur(id) {
       ${perso ? '<p class="boutons-pdf"><button type="button" class="bouton bouton-secondaire bouton-petit" data-pdf="">📄 Fiche en PDF</button> <button type="button" class="bouton bouton-secondaire bouton-petit" data-pdf="secrets">📄 PDF avec la fiche secrète ORGA</button></p>' : ''}
       ${perso && perso.statut !== 'brouillon' ? `<div class="bandeau-validation">${etatValidations(perso)}
         <span>${boutonsValidationHtml(perso, jeSuisReferent, 'data-valider-perso')}
-        ${verrouillee(perso) ? '<button type="button" class="lien" id="deverrouiller">🔓 Déverrouiller (retire les deux validations)</button>' : ''}</span></div>
-        <p class="aide">« Fiche PJ validée » = validée par un ORGA référent ET par un ORGA+. Dès la première validation, la fiche est verrouillée pour le joueur.</p>` : ''}
+        ${verrouillee(perso) ? `<button type="button" class="lien" id="deverrouiller">🔓 Déverrouiller (retire ${validationSimple() ? 'la validation' : 'les deux validations'})</button>` : ''}</span></div>
+        <p class="aide">${validationSimple() ? 'Ce GN a choisi la validation simple : un ORGA référent ou un ORGA+ suffit. Une fois validée, la fiche est verrouillée pour le joueur.' : '« Fiche PJ validée » = validée par un ORGA référent ET par un ORGA+. Dès la première validation, la fiche est verrouillée pour le joueur.'}</p>` : ''}
       ${perso ? '' : '<p class="aide">Ce joueur n\'a pas encore créé sa fiche. Vous pouvez déjà lui attribuer un archétype.</p>'}
       ${perso?.statut === 'brouillon' ? '<p class="aide">Fiche en brouillon : le joueur ne l\'a pas encore envoyée.</p>' : ''}
       ${depasse && mod('competences') ? `<div class="encart encart-erreur">⚠ Dépassement de points : ${total} sur ${regles.budget}.${secret?.note_points ? ` Note : ${esc(secret.note_points)}` : ' Aucune note de justification.'}</div>` : ''}
@@ -790,7 +827,7 @@ async function vueFicheJoueur(id) {
 
     ${mod('bg') ? `<section class="carte" data-panneau="bg">
       <h2>BG du joueur</h2>
-      <p class="aide">Le joueur ne voit un BG qu'après sa double validation (ORGA référent + ORGA+).</p>
+      <p class="aide">Le joueur ne voit un BG qu'après sa ${validationSimple() ? 'validation (ORGA référent ou ORGA+)' : 'double validation (ORGA référent + ORGA+)'}.</p>
       <ul class="liste-fichiers" id="liste-bg">${bgs.length ? bgs.map((b, i) => `
         <li><div><strong>${esc(b.nom)}</strong><p>${esc(fmtDateCourte(b.created_at))} · ${etatValidations(b)}
           ${b.valide_referent_le && b.valide_mjplus_le ? '<span class="badge badge-valide">visible par le joueur</span>' : ''}</p>
@@ -872,7 +909,7 @@ async function vueFicheJoueur(id) {
   const dever = document.getElementById('deverrouiller');
   if (dever) {
     dever.onclick = () => {
-      if (!confirm('Déverrouiller la fiche ? Les deux validations seront retirées et le joueur pourra la modifier.')) return;
+      if (!confirm('Déverrouiller la fiche ? La validation sera retirée et le joueur pourra la modifier.')) return;
       action(dever, async () => { await api.deverrouillerPerso(id); await recharger(); }, 'Fiche déverrouillée.');
     };
   }
@@ -933,7 +970,7 @@ async function vueFicheJoueur(id) {
       action(e.submitter, async () => {
         await api.uploadBg(id, formBg.fichier.files[0]);
         await recharger();
-      }, 'BG déposé. Il sera visible par le joueur après validation par son ORGA référent et un ORGA+.');
+      }, 'BG déposé. Il sera visible par le joueur une fois validé.');
     };
     brancherBoutonsFichier(document.getElementById('liste-bg'), bgs, api.bgUrl);
     vue.querySelectorAll('[data-valider-bg]').forEach((b) => {
@@ -956,7 +993,8 @@ async function vueFicheJoueur(id) {
 async function vuePnjs(filtreInitial) {
   const [{ pnjs, suivi }, fiches] = await Promise.all([chargerTout(), api.listFichesPnj()]);
   const consent = avecConsentement(suivi);
-  const FILTRES = filtresConsentement(suivi);
+  const valide = aDroit('inscriptions');
+  const FILTRES = { ...(valide ? { inscription: ['Inscription à valider', inscriptionAValider] } : {}), ...filtresConsentement(suivi) };
   const avecSuivi = !!(suivi.paiements || suivi.logistique || suivi.trombi);
   const plus = estMjPlus();
   const config = champsFichePnj(etat.gnCourant);
@@ -972,11 +1010,12 @@ async function vuePnjs(filtreInitial) {
     ${consent ? `<p class="aide">${[suivi.charte ? `Charte v${suivi.charte.version} acceptée par <strong>${pnjs.filter((j) => j.charte?.etat === 'ok').length}/${pnjs.length}</strong> PNJ` : '',
     suivi.droitImage ? `droit à l'image répondu par <strong>${pnjs.filter((j) => j.droit_image).length}/${pnjs.length}</strong>` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
     <div class="barre-outils"><input type="search" id="recherche-pnj" placeholder="Rechercher un nom…" aria-label="Rechercher">
-      ${consent ? `<select id="filtre-pnj" aria-label="Filtrer"><option value="">Tous les PNJ</option>
+      ${Object.keys(FILTRES).length ? `<select id="filtre-pnj" aria-label="Filtrer"><option value="">Tous les PNJ</option>
         ${Object.entries(FILTRES).map(([cle, [libelle]]) => `<option value="${cle}">${esc(libelle)}</option>`).join('')}</select>` : ''}</div>
+    ${valide ? barreSelectionHtml() : ''}
     <div class="tableau-conteneur">
-      <table class="tableau">
-        <thead><tr><th data-tri="nom">Nom</th>${plus ? '<th data-tri="contact">Contact</th><th data-tri="inscription">Inscription</th>' : ''}<th data-tri="fiche">Fiche PNJ</th>
+      <table class="tableau tableau-cartes">
+        <thead><tr>${valide ? CASE_TOUS : ''}<th data-tri="nom">Nom</th>${plus ? '<th data-tri="inscription">Inscription</th>' : ''}<th data-tri="fiche">Fiche PNJ</th>
           ${premiers.map((c) => `<th data-tri="ch-${esc(c.cle)}">${esc(c.libelle)}</th>`).join('')}<th data-tri="referents">ORGA référents</th>${consent ? '<th data-tri="consentement">Charte · image</th>' : ''}${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
         <tbody id="lignes-pnj"></tbody>
       </table>
@@ -984,7 +1023,6 @@ async function vuePnjs(filtreInitial) {
   const tbody = document.getElementById('lignes-pnj');
   const valeurs = {
     nom: (j) => `${j.nom || ''} ${j.prenom || ''}`.trim().toLowerCase(),
-    contact: (j) => j.email,
     inscription: (j) => (j.liste_attente ? 3 : j.inscription_valide_le ? 0 : profilComplet(j) ? 1 : 2),
     fiche: (j) => remplis(j),
     consentement: triConsentement,
@@ -999,18 +1037,20 @@ async function vuePnjs(filtreInitial) {
     const liste = trier(pnjs.filter((j) => (!cle || FILTRES[cle][1](j)) && (!f || [nomComplet(j), j.pseudo, j.email].join(' ').toLowerCase().includes(f))));
     tbody.innerHTML = liste.length ? liste.map((j) => `
       <tr>
-        <td><a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a>${pseudoHtml(j)}</td>
-        ${plus ? `<td>${esc(j.email)}<br><small>${esc(j.telephone || '')}</small></td>
-        <td>${j.liste_attente ? '<span class="badge badge-attente">Liste d\'attente</span>' : j.inscription_valide_le ? '<span class="badge badge-valide">Validée</span>'
+        ${valide ? caseSelectionHtml(j) : ''}
+        <td class="titre-carte"><a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a>${pseudoHtml(j)}</td>
+        ${plus ? `<td data-label="Inscription">${j.liste_attente ? '<span class="badge badge-attente">Liste d\'attente</span>' : j.inscription_valide_le ? '<span class="badge badge-valide">Validée</span>'
     : profilComplet(j) ? '<span class="badge badge-soumis">À valider</span>' : '<span class="badge badge-brouillon">Incomplète</span>'}</td>` : ''}
-        <td>${remplis(j)} / ${config.length}</td>
-        ${premiers.map((c) => `<td><small>${esc(ficheDe.get(j.id)?.champs?.[c.cle] || '—')}</small></td>`).join('')}
-        <td>${j.referents.length ? j.referents.map((o) => esc(nomComplet(o))).join('<br>') : '<span class="vide">—</span>'}</td>
-        ${consent ? `<td>${consentementCelluleHtml(j, suivi)}</td>` : ''}
-        ${avecSuivi ? `<td>${suiviCelluleHtml(j, suivi)}</td>` : ''}
+        <td data-label="Fiche PNJ">${remplis(j)} / ${config.length}</td>
+        ${premiers.map((c) => `<td data-label="${esc(c.libelle)}"><small>${esc(ficheDe.get(j.id)?.champs?.[c.cle] || '—')}</small></td>`).join('')}
+        <td data-label="ORGA référents">${j.referents.length ? j.referents.map((o) => esc(nomComplet(o))).join('<br>') : '<span class="vide">—</span>'}</td>
+        ${consent ? `<td data-label="Charte · image">${consentementCelluleHtml(j, suivi)}</td>` : ''}
+        ${avecSuivi ? `<td data-label="Suivi">${suiviCelluleHtml(j, suivi)}</td>` : ''}
       </tr>`).join('') : `<tr><td colspan="11" class="vide">${pnjs.length ? 'Aucun PNJ trouvé.' : 'Aucun PNJ inscrit pour l\'instant.'}</td></tr>`;
+    selection?.();
   }
   const filtrePnj = document.getElementById('filtre-pnj');
+  const selection = valide ? brancherSelection(() => pnjs, () => vuePnjs(filtrePnj?.value)) : null;
   if (filtrePnj && Object.hasOwn(FILTRES, filtreInitial || '')) filtrePnj.value = filtreInitial;
   if (filtrePnj) filtrePnj.onchange = dessiner;
   dessiner();

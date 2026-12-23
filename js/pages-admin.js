@@ -2,12 +2,12 @@
 // Chargé à la demande par espace.js, à la première ouverture d'une de ces pages.
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
-  nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=120';
-import { demanderJetonAntiRobot } from './antirobot.js?v=120';
+  nomComplet, ROLES_GN, STATUTS_GN, choixFormuleHtml, modulesDeFormule, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
+} from './ui.js?v=121';
+import { demanderJetonAntiRobot } from './antirobot.js?v=121';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=120';
+export const VERSION = '?v=121';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri, ongletsHtml, brancherOnglets;
@@ -599,6 +599,7 @@ async function vueGns(ouvert) {
         <div class="champ"><label for="g-places">Places joueurs</label><input id="g-places" name="places_max" type="number" min="1" placeholder="Illimité"></div>
         <div class="champ"><label for="g-statut">Statut</label><select id="g-statut" name="statut">${options('brouillon')}</select></div>
         <div class="champ"><label for="g-asso">Association organisatrice</label><select id="g-asso" name="association_id">${optionsAsso(null)}</select><small class="aide">Affichée sur la page du GN ; le GN apparaît sur la page de l'association.</small></div>
+        ${choixFormuleHtml()}
         <div class="champ"><label for="g-modele">Reprendre les règles de</label>
           <select id="g-modele" name="modele"><option value="">— partir de zéro</option>${tous.map((g) => `<option value="${esc(g.id)}">${esc(g.nom)}</option>`).join('')}</select>
           <small class="aide">Copie le budget de points, les archétypes, les compétences (avec leurs prérequis) et les tâches, sans les joueurs.</small></div>
@@ -643,7 +644,8 @@ async function vueGns(ouvert) {
   form.onsubmit = (e) => {
     e.preventDefault();
     const d = lireFormulaire(form);
-    const { modele, responsable, ...champs } = d;
+    const { modele, responsable, formule, ...champs } = d;
+    champs.modules = modulesDeFormule(formule);
     Object.keys(champs).forEach((k) => { if (champs[k] === '') champs[k] = null; });
     if (champs.places_max) champs.places_max = Number(champs.places_max);
     champs.annees_ecoulees = Number(champs.annees_ecoulees || 0);

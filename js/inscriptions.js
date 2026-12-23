@@ -1,8 +1,8 @@
 // Inscriptions (lot O) : groupes d'amis invités par un lien, FAQ du GN, import d'une liste de joueurs.
 // (« tablées » dans la base, pour ne pas confondre avec les groupes et factions en jeu)
-import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj, telechargerCsv, lireFichierTexte } from './ui.js?v=120';
+import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj, telechargerCsv, lireFichierTexte } from './ui.js?v=121';
 
-export const VERSION = '?v=120'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=121'; // vérifiée par espace.js au chargement
 
 // Jeton d'un lien (groupe d'amis ou invitation) : un identifiant, rien d'autre
 export const estJeton = (t) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t || '');
@@ -335,7 +335,7 @@ export function creerInscriptions(ctx) {
       : x.envoye_le ? `<span class="badge badge-soumis">Invité le ${esc(fmtDateCourte(x.envoye_le))}${x.nb_envois > 1 ? ` (${x.nb_envois} envois)` : ''}</span>`
         : '<span class="badge badge-brouillon">Pas encore envoyée</span>');
     vue.innerHTML = `
-      <h1>Importer des joueurs</h1>
+      <h1>Inviter et importer</h1>
       <section class="carte">
         <h2>Depuis un tableur</h2>
         <p class="aide">Vous avez déjà la liste de vos joueurs (billetterie, édition précédente, tableur de l'asso) ? Importez-la : chaque personne reçoit un e-mail avec un lien personnel pour confirmer son inscription. Elle se connecte (ou crée son compte), accepte la charte et règle son droit à l'image comme tout le monde. Personne n'est inscrit sans l'avoir confirmé.</p>

@@ -2,13 +2,13 @@
 // Chargé à la demande par espace.js, à la première ouverture d'une de ces pages.
 import {
   esc, fmtDateCourte, toast, action, lireFormulaire, fmtDateHeure, nomComplet, boutonsFichierHtml, brancherBoutonsFichier, modulesActifs,
-  redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
+  redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES_A_COCHER, FORMULES, modulesDeFormule, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
   champsRetour, badgeRole, carteMembreHtml, estOrgaRole, prixDeBase, euros,
-} from './ui.js?v=120';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=120';
+} from './ui.js?v=121';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=121';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=120';
+export const VERSION = '?v=121';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -24,17 +24,18 @@ export function brancher(partage) {
 }
 
 // Responsabilités qu'un ORGA+ peut confier à un ORGA (les ORGA+ les ont toutes)
+// [clé, titre de colonne, ce que ça permet, module concerné]
 const DROITS_ORGA = [
-  ['tous_joueurs', 'Voir tous les joueurs et PNJ', 'pas seulement ceux dont il est référent'],
-  ['inscriptions', 'Gérer les inscriptions', 'coordonnées, infos perso, validation, liste d\'attente'],
-  ['annonces', 'Publier les annonces', ''],
-  ['regles', 'Gérer archétypes et compétences', ''],
-  ['questions', 'Répondre aux questions des joueurs', ''],
-  ['suppression', 'Supprimer des documents', 'BG, documents publics, fichiers de l\'espace ORGA'],
-  ['paiements', 'Suivre les paiements', 'module Suivi des paiements : montants, import de la billetterie'],
-  ['groupes', 'Gérer les groupes et factions', 'les créer et y placer les joueurs et PNJ'],
-  ['dotations', 'Gérer les dotations de matériel', 'module Dotations : ce que reçoit chacun (tout ORGA peut cocher le matériel remis)'],
-  ['formulaires', 'Gérer les formulaires', 'module Formulaires : les écrire, les envoyer et lire les réponses'],
+  ['tous_joueurs', 'Tous les joueurs', 'voir tous les joueurs et PNJ, pas seulement ceux dont il est référent'],
+  ['inscriptions', 'Inscriptions', 'coordonnées, infos perso, validation, liste d\'attente, documents reçus'],
+  ['annonces', 'Annonces', 'publier les annonces et envoyer les e-mails du GN'],
+  ['questions', 'Questions', 'répondre aux questions des joueurs et écrire la FAQ'],
+  ['suppression', 'Supprimer', 'supprimer des BG, des documents publics et des documents internes'],
+  ['regles', 'Compétences', 'gérer les archétypes et les compétences', 'competences'],
+  ['groupes', 'Groupes', 'créer les groupes et factions, y placer joueurs et PNJ', 'groupes'],
+  ['paiements', 'Paiements', 'suivre les paiements et importer la billetterie', 'paiements'],
+  ['dotations', 'Matériel', 'décider ce que reçoit chacun (tout ORGA peut cocher le matériel remis)', 'dotations'],
+  ['formulaires', 'Formulaires', 'les écrire, les envoyer et lire les réponses', 'formulaires'],
 ];
 
 const CIBLES_LETTRE_GN = { tous: 'tous les inscrits (joueurs, PNJ, liste d\'attente, orgas)', joueurs: 'les joueurs', pnj: 'les PNJ', attente: 'la liste d\'attente', orgas: 'l\'équipe orga' };
@@ -216,7 +217,7 @@ async function dessinerBotDiscord(discord, ev) {
   if (!discord?.guild_id) {
     zone.innerHTML = `
       <p>Le bot donne tout seul les rôles <strong>Joueur</strong>, <strong>PNJ</strong> et <strong>Orga</strong> (et un rôle par groupe ou faction si vous le voulez) aux inscrits qui ont lié leur compte Discord, relaie vos annonces et rappelle les tâches 3 jours avant l'échéance. Il ne lit jamais les messages.</p>
-      <p class="aide">Il faut être administrateur (ou « Gérer le serveur ») du Discord du GN. Connecter le serveur active le module « Bot Discord ».</p>
+      <p class="aide">Il faut être administrateur (ou « Gérer le serveur ») du Discord du GN. Une fois le serveur connecté, le bot se met au travail.</p>
       <p><button type="button" class="bouton" id="bot-connecter">Connecter le Discord du GN</button></p>`;
     document.getElementById('bot-connecter').onclick = (e) => action(e.target, async () => { location.href = await api.discordLien('gn', ev.id); });
     return;
@@ -228,7 +229,7 @@ async function dessinerBotDiscord(discord, ev) {
   if (!zone.isConnected) return; // page quittée pendant le chargement
   const options = (choisi) => `<option value="">— aucun</option>${salons.map((s) => `<option value="${esc(s.id)}"${s.id === choisi ? ' selected' : ''}>#${esc(s.nom)}${s.categorie ? ` (${esc(s.categorie)})` : ''}</option>`).join('')}`;
   zone.innerHTML = `
-    ${actif ? '' : '<p class="encart encart-attention">Le module « Bot Discord » est désactivé (<a href="#evenement/modules">onglet Modules</a>) : le bot ne fait rien pour ce GN.</p>'}
+    ${actif ? '' : '<p class="encart encart-attention">Le bot est en pause : il ne fait rien pour ce GN. <button type="button" class="bouton bouton-petit" data-pause-bot="0">Le remettre au travail</button></p>'}
     ${absent ? '<p class="encart encart-erreur">Le bot n\'a plus accès à ce serveur (il en a été retiré ?). Reconnectez-le.</p>' : ''}
     <p>Serveur connecté : <strong>${esc(discord.guild_nom || discord.guild_id)}</strong>${discord.relie_le ? ` <span class="aide">depuis le ${esc(fmtDateCourte(discord.relie_le))}</span>` : ''}</p>
     <form id="form-bot" class="formulaire grille">
@@ -263,7 +264,7 @@ async function dessinerBotDiscord(discord, ev) {
         : `<button type="button" class="lien" data-salon-groupe="${esc(gr.id)}">Créer le salon</button>`}</li>`).join('')}</ul>
     ${groupes.some((gr) => !discord.salons_groupes?.[gr.id]) ? '<p><button type="button" class="bouton bouton-secondaire bouton-petit" id="bot-salons-tous">Créer les salons manquants</button></p>' : ''}` : ''}
     <p class="aide">Sur Discord, dans Paramètres du serveur > Rôles, placez le rôle du bot <strong>au-dessus</strong> des rôles Joueur, PNJ, Orga et des groupes, sinon il ne peut pas les donner. Commandes : <code>/gn</code>, <code>/places</code>, <code>/mes-taches</code>, <code>/mon-perso</code>, <code>/roles</code>.</p>
-    <p><button type="button" class="lien lien-danger" id="bot-deconnecter">Déconnecter le bot de ce serveur</button></p>`;
+    <p>${actif ? '<button type="button" class="lien" data-pause-bot="1">Mettre le bot en pause</button> · ' : ''}<button type="button" class="lien lien-danger" id="bot-deconnecter">Déconnecter le bot de ce serveur</button></p>`;
   const f = document.getElementById('form-bot');
   f.onsubmit = (e) => {
     e.preventDefault();
@@ -274,6 +275,13 @@ async function dessinerBotDiscord(discord, ev) {
     }, ev.id), 'Réglages du bot enregistrés.');
   };
   const recharger = async () => dessinerBotDiscord(await api.getDiscord(), ev);
+  const pause = zone.querySelector('[data-pause-bot]');
+  if (pause) {
+    pause.onclick = () => {
+      const marche = pause.dataset.pauseBot === '0';
+      action(pause, async () => { await reglerOptions({ discord: marche }); ev.modules = etat.gnCourant.modules; await recharger(); }, marche ? 'Le bot est au travail.' : 'Bot en pause.');
+    };
+  }
   zone.querySelectorAll('[data-salon-groupe]').forEach((btn) => {
     btn.onclick = () => action(btn, async () => { await api.discordSalonsGroupes(btn.dataset.salonGroupe, ev.id); await recharger(); }, 'Salon créé.');
   });
@@ -284,6 +292,13 @@ async function dessinerBotDiscord(discord, ev) {
     if (!confirm('Déconnecter le bot ? Il ne donnera plus de rôles et ne relaiera plus rien. Les rôles déjà créés restent sur Discord.')) return;
     action(e.target, async () => { await api.discordDeconnecter(ev.id); await dessinerBotDiscord(await api.getDiscord(), ev); }, 'Bot déconnecté.');
   };
+}
+
+// Change un ou plusieurs modules sans toucher aux autres
+async function reglerOptions(options) {
+  const modules = { ...(await api.getEvent()).modules, ...options };
+  await api.saveEvent({ modules });
+  etat.gnCourant = { ...etat.gnCourant, modules };
 }
 
 const accentDuTheme = (t) => (AMBIANCES[t] || AMBIANCES.sombre).accent;
@@ -310,7 +325,7 @@ async function vueEvenement() {
       <div class="champ pleine"><label for="e-pres">Présentation du jeu (page d'accueil)</label><textarea data-md id="e-pres" name="presentation" rows="8">${esc(ev.presentation)}</textarea><small>Laissez une ligne vide entre deux paragraphes. Les boutons au-dessus mettent en forme le texte (gras, listes, liens…).</small></div>
       </div>
       <div class="panneau" data-panneau="inscriptions">
-      <div class="champ"><label for="e-places">Nombre de places joueurs</label><input id="e-places" name="places_max" type="number" min="1" value="${esc(ev.places_max ?? '')}" placeholder="Illimité"><small>Au-delà, les inscriptions passent en liste d'attente.</small></div>
+      <div class="champ"><label for="e-places">Nombre de places joueurs</label><input id="e-places" name="places_max" type="number" min="1" value="${esc(ev.places_max ?? '')}" placeholder="Illimité"><label class="case"><input type="checkbox" name="option-attente"${mod('attente') ? ' checked' : ''}> Ouvrir une liste d'attente quand c'est complet</label><small>Sinon, un GN complet refuse les nouvelles inscriptions.</small></div>
       <div class="champ"><label for="e-pnj">Nombre de places PNJ</label><input id="e-pnj" name="places_pnj" type="number" min="1" value="${esc(ev.places_pnj ?? '')}" placeholder="Pas de PNJ"><small>Vide : pas d'inscription comme PNJ.</small></div>
       <div class="champ"><label for="e-age">Âge minimum</label><input id="e-age" name="age_min" type="number" min="0" max="99" value="${esc(ev.age_min ?? '')}" placeholder="Pas de limite"><small>Âge à avoir le premier jour du jeu pour s'inscrire.</small></div>
       <div class="champ"><label for="e-prix-j">Prix joueur</label><input id="e-prix-j" name="prix_joueur" value="${esc(ev.prix_joueur)}" placeholder="Ex. : 60 € (repas compris)"></div>
@@ -324,6 +339,13 @@ async function vueEvenement() {
           <option value="invitation"${ev.inscription_mode === 'invitation' ? ' selected' : ''}>Sur invitation : il faut un code</option>
         </select></div>
       <div class="champ" id="zone-code"${ev.inscription_mode === 'invitation' ? '' : ' hidden'}><label for="e-code">Code d'invitation</label><input id="e-code" name="code" value="${esc(code)}" minlength="4" autocomplete="off"${ev.inscription_mode === 'invitation' ? ' required' : ''}><small>À donner aux personnes invitées. Visible des seuls ORGA+.</small></div>
+      <div class="champ"><label for="e-valid">Validation des fiches et des BG</label>
+        <select id="e-valid" name="validation_simple">
+          <option value="non"${ev.validation_simple ? '' : ' selected'}>Double : le référent, puis un ORGA+</option>
+          <option value="oui"${ev.validation_simple ? ' selected' : ''}>Simple : le référent ou un ORGA+ suffit</option>
+        </select><small>Simple va plus vite pour une petite équipe.</small></div>
+      <div class="champ pleine"><label class="case"><input type="checkbox" name="option-droit_image"${mod('droit_image') ? ' checked' : ''}> Demander le droit à l'image à l'inscription</label>
+        <small>Chacun choisit ce que l'orga peut faire des photos où il apparaît (publier, garder entre participants, refuser) ; vous voyez les choix avant de publier.</small></div>
       <div class="champ pleine"><label class="case"><input type="checkbox" name="discord_recherche"${ev.discord_recherche === false ? '' : ' checked'}> Afficher dans la recherche de joueurs</label>
         <small>Tant qu'il reste des places, votre GN paraît chaque lundi dans #recherche-joueurs-pnj, sur le Discord de ForgeRôle. Jamais pour un GN sur invitation.</small></div>
       </div>
@@ -371,14 +393,24 @@ async function vueEvenement() {
         ${ev.banniere_url ? `<p class="apercu-image"><img src="${esc(ev.banniere_url)}" alt="Bannière actuelle" class="apercu-banniere"> <label><input type="checkbox" name="retirer_banniere"> Retirer</label></p>` : ''}
         <input id="a-ban" name="banniere" type="file" accept="image/*"><small>Image de fond en haut de la page du GN (format paysage).</small></div>
       </div>
-      <fieldset class="champ pleine modules" data-panneau="modules">
-        <legend>Modules activés</legend>
-        ${MODULES.map(([m, nom, desc]) => `<label class="module"><input type="checkbox" name="mod-${m}"${modulesActifs(ev)[m] ? ' checked' : ''}> <span><strong>${esc(nom)}</strong><br><small>${esc(desc)}</small></span></label>`).join('')}
-        <small>Un module désactivé disparaît des menus et des pages ; ses données sont gardées.</small>
-      </fieldset>
+      <div class="champ pleine" data-panneau="modules">
+        <h2>Modules</h2>
+        <p class="aide">Cochez ce qui sert à votre GN. Un module décoché disparaît des menus et des pages ; ses données sont gardées.</p>
+        <div class="formules" role="group" aria-label="Partir d'une formule">
+          ${FORMULES.map(([k, nom, desc]) => `<button type="button" class="formule" data-formule="${k}" aria-pressed="false"><strong>${esc(nom)}</strong> <small>${esc(desc)}</small></button>`).join('')}
+        </div>
+        ${[...new Set(MODULES_A_COCHER.map((m) => m[4]))].map((famille) => `<fieldset class="modules"><legend>${esc(famille)}</legend>
+          ${MODULES_A_COCHER.filter((m) => m[4] === famille).map(([m, nom, desc, , , detail]) => `<div class="module">
+            <label><input type="checkbox" name="mod-${m}"${modulesActifs(ev)[m] ? ' checked' : ''}> <span><strong>${esc(nom)}</strong><br><small>${esc(desc)}</small></span></label>
+            ${m === 'paiements' ? `<label class="module-option"><input type="checkbox" name="mod-solidaire"${modulesActifs(ev).solidaire ? ' checked' : ''}> <span>avec PAF solidaire<br><small>Un tarif plus bas pour les petits budgets, à demander à l'inscription ; ceux qui le veulent paient plus.</small></span></label>` : ''}
+            <details><summary>En savoir plus</summary><p>${esc(detail)}</p></details></div>`).join('')}
+        </fieldset>`).join('')}
+        <p class="aide">Ailleurs : la liste d'attente et le droit à l'image se règlent dans <a href="#evenement/inscriptions">Inscriptions et tarifs</a>, le bot dans <a href="#evenement/discord">Discord</a>, la présentation de l'équipe dans <a href="#equipe/publique">Équipe orga</a>.</p>
+      </div>
       <div class="actions pleine"><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
 
+    <p class="aide" data-panneau="presentation">Tout récupérer sur votre ordinateur (joueurs, fiches, documents…) : <a href="#cloture/export">export complet du GN</a>.</p>
     <details class="carte zone-danger" data-panneau="presentation">
       <summary><h2>Désactiver ce GN</h2></summary>
       <p>Le GN disparaît de ForgeRôle pour tout le monde (joueurs, PNJ et ORGA). <strong>Rien n'est effacé</strong> : seul l’admin ForgeRôle peut le réactiver ou le supprimer définitivement.</p>
@@ -422,8 +454,23 @@ async function vueEvenement() {
   fa.querySelector('.choix-themes').onchange = () => { if (accentDefaut) fa.accent.value = accentDuTheme(fa.ambiance.value); };
   // la PAF solidaire se gère dans le suivi des paiements : l'un ne va pas sans l'autre
   const modPaf = fa['mod-solidaire'], modPaie = fa['mod-paiements'];
-  modPaf.onchange = () => { if (modPaf.checked) modPaie.checked = true; };
-  modPaie.onchange = () => { if (!modPaie.checked) modPaf.checked = false; };
+  modPaf.onchange = () => { if (modPaf.checked) modPaie.checked = true; montrerFormule(); };
+  const casesModules = MODULES_A_COCHER.map(([m]) => fa[`mod-${m}`]);
+  const montrerFormule = () => fa.querySelectorAll('[data-formule]').forEach((b) => {
+    const voulus = modulesDeFormule(b.dataset.formule);
+    b.setAttribute('aria-pressed', String(casesModules.every((c) => c.checked === voulus[c.name.slice(4)])));
+  });
+  casesModules.forEach((c) => c.addEventListener('change', () => { if (!modPaie.checked) modPaf.checked = false; montrerFormule(); }));
+  fa.querySelectorAll('[data-formule]').forEach((b) => {
+    b.onclick = () => {
+      const voulus = modulesDeFormule(b.dataset.formule);
+      casesModules.forEach((c) => { c.checked = voulus[c.name.slice(4)]; });
+      if (!modPaie.checked) modPaf.checked = false;
+      montrerFormule();
+      toast(`Formule ${b.querySelector('strong').textContent} : cliquez sur Enregistrer pour l'appliquer.`);
+    };
+  });
+  montrerFormule();
   fa.onsubmit = (e) => {
     e.preventDefault();
     action(e.submitter, async () => {
@@ -432,9 +479,8 @@ async function vueEvenement() {
       if (fa.retirer_banniere?.checked) images.banniere = null;
       if (fa.logo.files[0]) images.logo = await redimensionnerImage(fa.logo.files[0], 300, 'image/png');
       if (fa.banniere.files[0]) images.banniere = await redimensionnerImage(fa.banniere.files[0], 1600);
-      const modules = Object.fromEntries(MODULES.map(([m]) => [m, fa[`mod-${m}`].checked]));
       await api.saveApparence({ accent: accentDefaut ? null : fa.accent.value, ambiance: fa.ambiance.value === 'sombre' ? null : fa.ambiance.value }, images);
-      await api.saveEvent({ modules });
+      await reglerOptions(Object.fromEntries([...casesModules, modPaf].map((c) => [c.name.slice(4), c.checked])));
       // on recharge pour appliquer partout (menu, couleurs, en-tête)
       etat.gns = await api.listGns();
       etat.gnCourant = etat.gns.find((g) => g.id === etat.gnCourant.id) || etat.gnCourant;
@@ -455,6 +501,9 @@ async function vueEvenement() {
     const codeSaisi = (d.code || '').trim();
     delete d.code;
     d.discord_recherche = form.discord_recherche.checked;
+    d.validation_simple = form.validation_simple.value === 'oui';
+    const options = Object.fromEntries(['attente', 'droit_image'].map((m) => [m, form[`option-${m}`].checked]));
+    Object.keys(options).forEach((m) => delete d[`option-${m}`]);
     d.places_max = d.places_max ? Number(d.places_max) : null;
     d.places_pnj = d.places_pnj ? Number(d.places_pnj) : null;
     d.age_min = d.age_min === '' || d.age_min == null ? null : Number(d.age_min);
@@ -480,6 +529,8 @@ async function vueEvenement() {
       await api.saveEvent(d);
       if (codeSaisi !== code) await api.saveCodeInvitation(codeSaisi);
       etat.gnCourant = { ...etat.gnCourant, ...d };
+      await reglerOptions(options);
+      dessinerMenu('evenement');
     }, 'Infos du GN enregistrées.');
   };
 }
@@ -838,7 +889,7 @@ const CHAMPS_JOURNAL = {
   prerequis_id: 'prérequis', echeance: 'échéance', ordre: 'ordre', verification: 'vérification', bio: 'présentation', role_orga: 'rôle dans l\'orga',
   photo_chemin: 'photo', date_debut: 'date de début', date_fin: 'date de fin', lieu: 'lieu', presentation: 'présentation', infos_pratiques: 'infos pratiques',
   places_max: 'places joueurs', places_pnj: 'places PNJ', prix_joueur: 'prix joueur', prix_pnj: 'prix PNJ', solidaire_prix: 'prix de la PAF solidaire', solidaire_places: 'places en PAF solidaire', solidaire_statut: 'PAF solidaire', montant_du: 'montant attendu', montant_paye: 'montant payé', billetterie_url: 'billetterie',
-  inscription_mode: 'mode d\'inscription', age_min: 'âge minimum', discord_recherche: 'recherche de joueurs', modules: 'modules', accent: 'couleur', ambiance: 'ambiance',
+  inscription_mode: 'mode d\'inscription', age_min: 'âge minimum', discord_recherche: 'recherche de joueurs', validation_simple: 'validation simple ou double', modules: 'modules', accent: 'couleur', ambiance: 'ambiance',
   logo_chemin: 'logo', banniere_chemin: 'bannière', logo_url: 'logo', banniere_url: 'bannière', champs_fiche: 'champs de la fiche perso',
   champs_pnj: 'champs de la fiche PNJ', points_competences: 'points de compétences', desactive_le: 'désactivation', desactive_par: null,
   suite_de: 'suite de', annees_ecoulees: 'années écoulées', sous_titre: 'sous-titre', categorie: 'catégorie', auteur: 'auteur',
@@ -881,31 +932,39 @@ async function vueEquipe() {
   const [equipe, { profils }] = await Promise.all([api.listEquipe(), chargerTout()]);
   const orgas = profils.filter((p) => estOrgaRole(p.role)).sort((a, b) => nomComplet(a).localeCompare(nomComplet(b)));
   const inscrits = profils.filter((p) => p.role === 'joueur' || p.role === 'pnj').sort((a, b) => nomComplet(a).localeCompare(nomComplet(b)));
+  const simples = orgas.filter((o) => o.role === 'mj');
+  const droits = DROITS_ORGA.filter(([, , , m]) => !m || mod(m)); // pas de colonne pour un module éteint
   vue.innerHTML = `
     <h1>Équipe orga</h1>
-    ${mod('equipe') ? ongletsHtml('equipe', [['orga', 'ORGA et responsabilités'], ['publique', 'Page publique']]) : ''}
+    ${ongletsHtml('equipe', [['orga', 'ORGA et responsabilités'], ['publique', 'Page publique']])}
     <section class="carte" data-panneau="orga">
       <h2>Les ORGA de ce GN</h2>
       <p class="aide">Choisissez vos ORGA parmi les personnes déjà inscrites à ce GN (joueurs ou PNJ). Seul l’admin ForgeRôle nomme les ORGA+.</p>
-      <p class="aide">Par défaut, un ORGA suit les joueurs dont il est référent, valide leurs fiches et BG et dépose des documents. Cochez ce que vous voulez lui confier en plus ; les ORGA+ ont toujours tout.</p>
-      <ul class="liste-equipe">${orgas.map((o) => `<li>
-        <div>${esc(nomComplet(o))} ${badgeRole(o.role)}
-        ${o.role === 'mj' ? `<button type="button" class="lien lien-danger" data-retirer-orga="${esc(o.id)}">Retirer de l'équipe</button>` : '<small class="aide">toutes les responsabilités</small>'}</div>
-        ${o.role === 'mj' ? `<form class="droits-orga" data-droits="${esc(o.id)}">
-          <fieldset><legend>Responsabilités confiées</legend>
-          <div class="cases">${DROITS_ORGA.map(([k, libelle, aide]) => `<label class="case"><input type="checkbox" name="${k}"${o.droits?.[k] ? ' checked' : ''}> ${esc(libelle)}${aide ? ` <small class="aide">(${esc(aide)})</small>` : ''}</label>`).join('')}</div>
-          <button class="bouton bouton-petit bouton-secondaire" type="submit">Enregistrer</button></fieldset>
-        </form>` : ''}
-      </li>`).join('')}</ul>
+      <form id="form-droits">
+      <div class="tableau-conteneur"><table class="tableau tableau-cartes tableau-droits">
+        <thead><tr><th>ORGA</th>${droits.map(([, titre, aide]) => `<th title="${esc(aide)}">${esc(titre)}</th>`).join('')}</tr></thead>
+        <tbody>${orgas.map((o) => `<tr${o.role === 'mj' ? ` data-droits="${esc(o.id)}"` : ''}>
+          <td class="titre-carte">${esc(nomComplet(o))} ${badgeRole(o.role)}
+            ${o.role === 'mj' ? `<br><button type="button" class="lien lien-danger" data-retirer-orga="${esc(o.id)}" aria-label="Retirer ${esc(nomComplet(o))} de l'équipe"><small>Retirer</small></button>` : ''}</td>
+          ${o.role === 'mj' ? droits.map(([k, titre]) => `<td data-label="${esc(titre)}"><input type="checkbox" data-droit="${k}"${o.droits?.[k] ? ' checked' : ''} aria-label="${esc(`${titre} : ${nomComplet(o)}`)}"></td>`).join('')
+    : `<td colspan="${droits.length}"><small>toutes les responsabilités</small></td>`}</tr>`).join('')}</tbody>
+      </table></div>
+      ${simples.length ? '<div class="actions"><button class="bouton" type="submit">Enregistrer les responsabilités</button></div>' : ''}
+      </form>
+      <details class="aide"><summary>Que permet chaque colonne ?</summary>
+        <p>Par défaut, un ORGA suit les joueurs dont il est référent, valide leurs fiches et BG et dépose des documents. Cochez ce que vous voulez lui confier en plus ; les ORGA+ ont toujours tout.</p>
+        <ul>${droits.map(([, titre, aide]) => `<li><strong>${esc(titre)}</strong> : ${esc(aide)}</li>`).join('')}</ul></details>
+      <h3 style="margin-top:1.5rem">Nommer un ORGA</h3>
       <form id="form-nommer" class="formulaire en-ligne">
         <select name="user" aria-label="Personne inscrite" required><option value="">Choisir une personne inscrite…</option>
           ${inscrits.map((p) => `<option value="${esc(p.id)}">${esc(nomComplet(p))}${p.role === 'pnj' ? ' (PNJ)' : ''}</option>`).join('')}</select>
         <button class="bouton" type="submit"${inscrits.length ? '' : ' disabled'}>Nommer ORGA</button>
       </form>
     </section>
-    <div data-panneau="publique"${mod('equipe') ? '' : ' hidden'}>
+    <div data-panneau="publique">
     <h2>Page publique « L'équipe »</h2>
-    <p class="aide">Ces fiches s'affichent sur la page publique <a href="gn.html?g=${encodeURIComponent(etat.gnCourant.slug)}#equipe" target="_blank">du GN, rubrique « L'équipe orga »</a>.</p>
+    <p><label class="case"><input type="checkbox" id="montrer-equipe"${mod('equipe') ? ' checked' : ''}> Montrer l'équipe sur la page du GN</label></p>
+    <p class="aide">Dès qu'une fiche existe, la rubrique s'affiche sur la page publique <a href="gn.html?g=${encodeURIComponent(etat.gnCourant.slug)}#equipe" target="_blank">du GN</a>.</p>
     <div class="equipe">${equipe.map((m) => `<article class="membre">${carteMembreHtml(m)}
       <p class="actions-carte"><button type="button" class="lien" data-modif="${esc(m.id)}">Modifier</button>
       <button type="button" class="lien lien-danger" data-suppr="${esc(m.id)}">Supprimer</button></p></article>`).join('') || '<p class="vide">Personne pour l\'instant.</p>'}</div>
@@ -925,13 +984,23 @@ async function vueEquipe() {
     </section>
     </div>`;
   brancherOnglets();
-  vue.querySelectorAll('[data-droits]').forEach((f) => {
-    f.onsubmit = (e) => {
-      e.preventDefault();
-      const droits = Object.fromEntries(DROITS_ORGA.filter(([k]) => f.elements[k].checked).map(([k]) => [k, true]));
-      action(e.submitter, () => api.setDroits(f.dataset.droits, droits), 'Responsabilités enregistrées.');
-    };
-  });
+  const montrer = document.getElementById('montrer-equipe');
+  montrer.onchange = () => action(montrer, () => reglerOptions({ equipe: montrer.checked }), montrer.checked ? 'L\'équipe est visible sur la page du GN.' : 'L\'équipe n\'est plus visible sur la page du GN.');
+  const fd = document.getElementById('form-droits');
+  fd.onsubmit = (e) => {
+    e.preventDefault();
+    action(e.submitter, async () => {
+      for (const tr of fd.querySelectorAll('[data-droits]')) {
+        const o = orgas.find((x) => x.id === tr.dataset.droits);
+        const cases = [...tr.querySelectorAll('[data-droit]')];
+        if (cases.every((c) => c.checked === !!o.droits?.[c.dataset.droit])) continue;
+        // les droits d'un module éteint n'ont pas de colonne : ils restent tels quels
+        const voulus = { ...o.droits, ...Object.fromEntries(cases.map((c) => [c.dataset.droit, c.checked])) };
+        await api.setDroits(o.id, Object.fromEntries(Object.entries(voulus).filter(([, oui]) => oui)));
+      }
+      await vueEquipe();
+    }, 'Responsabilités enregistrées.');
+  };
   const formNommer = document.getElementById('form-nommer');
   formNommer.onsubmit = (e) => {
     e.preventDefault();

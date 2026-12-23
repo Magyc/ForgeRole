@@ -1,6 +1,6 @@
 // Documents demandés aux inscrits (lot W, module « envois ») : autorisation parentale, certificat, photo…
 // L'orga dit ce qu'il attend ; chaque inscrit dépose son fichier ; l'orga le valide ou le refuse avec un motif.
-import { esc, action, toast, texteEnParagraphes, fmtDateCourte, nomComplet, age, peutVisionner, visionner, ouvrirFichier } from './ui.js?v=120';
+import { esc, action, toast, texteEnParagraphes, fmtDateCourte, nomComplet, age, peutVisionner, visionner, ouvrirFichier } from './ui.js?v=121';
 
 const POUR = { joueurs: 'Joueurs', pnj: 'PNJ', tous: 'Tous les inscrits', mineurs: 'Mineurs le jour du jeu' };
 const STATUTS = {
@@ -105,8 +105,8 @@ export function creerEnvois({ api, vue, moi, aDroit, mod, gn, participants }) {
     const titreDe = (did) => demandes.find((d) => d.id === did)?.titre || '';
     const onglets = [['', `Suivi${aVerifier.length ? ` (${aVerifier.length} à vérifier)` : ''}`], ['reglages', 'Documents demandés']];
     const entete = `
-      <h1>Documents des inscrits</h1>
-      ${mod('envois') ? '' : '<div class="encart encart-attention">Le module « Documents à envoyer » est désactivé : les inscrits ne voient pas ces demandes. Activez-le dans <a href="#evenement/modules">Infos du GN, onglet Modules</a>.</div>'}
+      <h1>Documents à recevoir</h1>
+      ${mod('envois') ? '' : '<div class="encart encart-attention">Le module « Documents à recevoir » est désactivé : les inscrits ne voient pas ces demandes. Activez-le dans <a href="#evenement/modules">Infos du GN, onglet Modules</a>.</div>'}
       <div class="onglets onglets-liens">${onglets.map(([o, l]) => `<a href="#documents-recus${o ? `/${o}` : ''}"${o === onglet ? ' class="actif" aria-current="page"' : ''}>${esc(l)}</a>`).join('')}</div>`;
 
     if (onglet === 'reglages') {

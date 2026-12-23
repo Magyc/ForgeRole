@@ -2,7 +2,7 @@
 // Cinq sources : pour tous, par archétype, par compétence, par groupe ou faction, et des dotations spéciales pour une personne.
 // Ce que reçoit chacun est calculé à partir de ces règles et des fiches de perso : le joueur le voit
 // sur sa fiche, les orgas ont la liste à préparer (totaux) et la liste par personne pour la distribution.
-import { esc, toast, action, fmtDateCourte, badgeRole } from './ui.js?v=120';
+import { esc, toast, action, fmtDateCourte, badgeRole } from './ui.js?v=121';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
@@ -125,7 +125,7 @@ export function creerDotations(ctx, { telechargerCsv, imprimer, nomDe }) {
     if (!ONGLETS.some(([k]) => k === onglet)) onglet = '';
     const sansFiche = D.gens.filter((g) => g.p.role === 'joueur' && g.perso?.statut !== 'valide').length;
     vue.innerHTML = `
-      <h1>Dotations de matériel</h1>
+      <h1>Matériel</h1>
       <p class="aide">Ce que l'orga remet à chacun au début du jeu. Chaque joueur voit le sien sur sa fiche de perso. ${D.gens.length} personne(s) avec une place (hors liste d'attente).</p>
       <nav class="onglets onglets-liens">${ONGLETS.map(([k, t]) => `<a href="#dotations${k ? `/${k}` : ''}"${k === onglet ? ' class="actif" aria-current="page"' : ''}>${esc(t)}</a>`).join('')}</nav>
       ${onglet && sansFiche && D.dotations.some((d) => d.source === 'competence' || d.source === 'archetype')

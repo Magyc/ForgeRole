@@ -289,7 +289,20 @@ textarea { resize: vertical; }
 .menu-bloc > summary:hover { background: var(--accent-clair); color: var(--texte); }
 .menu-bloc-actif > summary, .menu-bloc[open] > summary { color: var(--accent); }
 .menu-bloc[open] > summary .compteur { display: none; }
-.vue { flex: 1; min-width: 0; padding: 2rem; max-width: 1050px; outline: none; }
+.menu-bloc-fixe .menu-titre { margin: .8rem .8rem .3rem; font-size: .74rem; letter-spacing: .1em; }
+.vue-colonne { flex: 1; min-width: 0; max-width: 1050px; }
+.vue { padding: 2rem; outline: none; }
+/* Pages d'une même famille (lot 9) : au-dessus de la page, passent à la ligne, jamais de barre de défilement */
+.sous-menu { display: flex; flex-wrap: wrap; gap: .5rem; padding: 1.4rem 2rem 0; }
+.sous-menu[hidden] { display: none; }
+.sous-menu + .vue { padding-top: 1.4rem; }
+.sous-menu[hidden] + .vue { padding-top: 2rem; }
+.sous-menu a {
+  padding: .4rem 1rem; border: 1px solid var(--bordure-champ); border-radius: 999px; background: var(--fond-carte);
+  color: var(--texte); font-size: .93rem; font-weight: 600; text-decoration: none;
+}
+.sous-menu a:hover { background: var(--accent-clair); border-color: var(--accent); }
+.sous-menu a.actif { background: var(--accent); border-color: var(--accent); color: var(--accent-texte); }
 .aide { color: var(--texte-doux); font-size: .93rem; }
 .carte {
   background: var(--fond-carte); border: 1px solid var(--bordure); border-radius: var(--rayon);
@@ -329,6 +342,24 @@ textarea { resize: vertical; }
 .tableau th, .tableau td { text-align: left; padding: .7rem .9rem; border-bottom: 1px solid var(--bordure); vertical-align: top; }
 .tableau th { background: var(--fond-menu); font-size: .88rem; text-transform: uppercase; letter-spacing: .04em; }
 .tableau tr:last-child td { border-bottom: 0; }
+.tableau .case-selection { width: 2.4rem; padding-right: 0; }
+.case-selection input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+.barre-selection { position: sticky; top: .5rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-bottom: 1rem; padding: .6rem 1rem; border: 1px solid var(--accent); border-radius: var(--rayon); background: var(--fond-carte); box-shadow: var(--ombre); }
+.barre-selection[hidden] { display: none; }
+.nb-filtre { color: var(--texte-doux); font-variant-numeric: tabular-nums; }
+/* Sur téléphone, chaque ligne devient une carte : le titre de la colonne (data-label) passe devant la valeur */
+@media (max-width: 760px) {
+  .tableau-cartes, .tableau-cartes tbody, .tableau-cartes tr, .tableau-cartes td { display: block; }
+  .tableau-cartes thead { display: none; }
+  .tableau-cartes tr { position: relative; padding: .8rem 1rem; border-bottom: 1px solid var(--bordure); }
+  .tableau-cartes tr:last-child { border-bottom: 0; }
+  .tableau-cartes td { padding: .15rem 0; border: 0; white-space: normal; }
+  .tableau-cartes td[data-label] { position: relative; min-height: 1.9rem; padding-left: 8rem; }
+  .tableau-cartes td[data-label]::before { content: attr(data-label); position: absolute; left: 0; top: .2rem; width: 7.5rem; color: var(--texte-doux); font-size: .85rem; }
+  .tableau-cartes td.titre-carte { font-weight: 600; padding-bottom: .35rem; }
+  .tableau-cartes td.case-selection { position: absolute; right: 1rem; top: .8rem; width: auto; }
+  .tableau-cartes td.case-selection input { width: 1.4rem; height: 1.4rem; }
+}
 .tableau small { color: var(--texte-doux); }
 
 .filtres { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.2rem; }
@@ -360,15 +391,31 @@ textarea { resize: vertical; }
   .menu-bascule { display: flex; }
   .menu-contenu { display: none; padding-top: .5rem; }
   .menu.menu-deplie .menu-contenu { display: flex; }
-  .vue { padding: 1.2rem; }
+  .vue, .sous-menu[hidden] + .vue { padding: 1.2rem; }
+  .sous-menu { padding: 1rem 1.2rem 0; gap: .4rem; }
+  .sous-menu + .vue { padding-top: 1rem; }
+  .sous-menu a { padding: .4rem .8rem; }
   .entete { padding: .7rem 1rem; }
   .entete nav { gap: .8rem; font-size: .92rem; }
-  /* En-tête de l'espace : logo sur une ligne, boutons du compte dessous ; le nom s'efface (l'avatar reste) */
-  .espace .entete { gap: .6rem; }
-  .espace .utilisateur { width: 100%; flex-wrap: wrap; gap: .5rem; justify-content: space-between; }
+  /* En-tête de l'espace : le logo et la photo de profil ; les boutons du compte s'ouvrent sous la photo */
+  .espace .entete { gap: .6rem; flex-wrap: nowrap; }
+  .espace .utilisateur { position: relative; flex: none; }
   .espace .utilisateur .qui-nom { display: none; }
-  .espace .utilisateur .choix-gn { flex: 1 1 8rem; min-width: 0; max-width: 100%; }
-  .espace .marque { font-size: 1.05rem; max-width: 100%; }
+  .espace .utilisateur .qui { padding: .2rem .45rem .2rem .2rem; border: 1px solid var(--bordure); border-radius: 999px; cursor: pointer; }
+  .espace .utilisateur .qui::after { content: "▾"; color: var(--texte-doux); }
+  .espace .compte-menu {
+    display: none; position: absolute; right: 0; top: calc(100% + .4rem); z-index: 30; width: min(260px, 80vw);
+    flex-direction: column; gap: .6rem; padding: .9rem; background: var(--fond-carte); border: 1px solid var(--bordure);
+    border-radius: var(--rayon); box-shadow: var(--ombre);
+  }
+  .espace .compte-menu.ouvert { display: flex; }
+  .espace .compte-menu > * { order: 0; }
+  .espace .compte-menu .bouton { margin: 0; text-align: center; justify-content: center; }
+  .espace .compte-menu .choix-gn { width: 100%; max-width: 100%; }
+  .espace .compte-menu .bascule-mode { order: 1; width: auto; border-radius: 8px; }
+  .espace .compte-menu .bascule-mode::after { content: ' ' attr(title); font-size: .9rem; }
+  .espace .compte-menu #deconnexion { order: 2; }
+  .espace .marque { font-size: 1.05rem; min-width: 0; }
   h1 { font-size: 1.6rem; }
   .carte-connexion { margin: 0; border-radius: 0; min-height: 100vh; }
 }
@@ -395,6 +442,11 @@ textarea { resize: vertical; }
 
 /* ---------- Administration ---------- */
 .tableau-droits td:not(:first-child), .tableau-droits th:not(:first-child) { text-align: center; width: 5.5rem; }
+.tableau-droits th, .tableau-droits td { padding: .6rem .35rem; }
+.tableau-droits th { font-size: .74rem; letter-spacing: 0; }
+.tableau-droits th:first-child, .tableau-droits td:first-child { padding-left: .9rem; }
+.tableau-droits input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+@media (max-width: 760px) { .tableau-droits.tableau-cartes td { width: auto; text-align: left; padding: .2rem 0 .2rem 8rem; } .tableau-droits.tableau-cartes td.titre-carte { padding-left: 0; } }
 .actions-ligne .lien { display: block; margin-bottom: .35rem; white-space: nowrap; }
 .choix-role { width: auto; }
 .barre-outils select, .barre-outils .bouton { width: auto; max-width: 100%; flex: 0 0 auto; }
@@ -500,7 +552,10 @@ a.jauge { text-decoration: none; }
 label.bouton { cursor: pointer; }
 .titre-avatar { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
 .nom-avatar { display: inline-flex; align-items: center; gap: .5rem; }
-.utilisateur #qui { display: inline-flex; align-items: center; gap: .4rem; }
+.utilisateur .qui { display: inline-flex; align-items: center; gap: .4rem; padding: 0; border: 0; background: none; color: var(--texte); font: inherit; opacity: 1; cursor: default; }
+/* sur ordinateur, les boutons du compte sont posés de part et d'autre du nom */
+.compte-menu { display: contents; }
+.compte-menu #changer-gn, .compte-menu .choix-gn { order: -1; }
 
 /* ---------- Jauges d'avancement (page Joueurs) ---------- */
 .titre-jauges { margin-bottom: .6rem; }
@@ -566,12 +621,23 @@ tr.ligne-active td { background: var(--accent-clair); }
 .apercu-image { display: flex; align-items: center; gap: .8rem; margin: .2rem 0 .4rem; }
 .apercu-logo { height: 48px; max-width: 120px; object-fit: contain; background: var(--fond-champ); border-radius: 6px; padding: 4px; }
 .apercu-banniere { height: 60px; max-width: 220px; object-fit: cover; border-radius: 6px; }
-.modules { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: .8rem 1rem; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-.modules legend { padding: 0 .4rem; font-weight: 600; }
-.modules > small { grid-column: 1 / -1; color: var(--texte-doux); }
-.module { display: flex; gap: .5rem; align-items: flex-start; cursor: pointer; }
+.modules { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: .8rem 1rem; margin: 0 0 1rem; display: grid; gap: .9rem 1.2rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); align-items: start; }
+.modules legend { padding: 0 .4rem; font-weight: 600; color: var(--accent); }
+.module label { display: flex; gap: .5rem; align-items: flex-start; cursor: pointer; }
 .module input { margin-top: .3rem; }
-.module small { color: var(--texte-doux); }
+.module small, .choix-formule small { color: var(--texte-doux); font-weight: 400; }
+.tableau-paiements td[data-label="Payé"] span { white-space: nowrap; }
+.module details, .module .module-option { margin: .2rem 0 0 1.6rem; font-size: .88rem; }
+.module summary { cursor: pointer; color: var(--texte-doux); }
+.module details p { margin: .3rem 0 0; }
+.formules { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); margin: 1rem 0 1.4rem; }
+.formule { display: flex; flex-direction: column; gap: .3rem; padding: .8rem 1rem; border: 1px solid var(--bordure-champ); border-radius: var(--rayon); background: var(--fond-champ); color: var(--texte); font: inherit; text-align: left; cursor: pointer; }
+.formule small { color: var(--texte-doux); }
+.formule:hover, .formule[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-clair); }
+.choix-formule { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: .8rem 1rem; }
+.choix-formule legend { padding: 0 .4rem; font-weight: 600; }
+.choix-formule .case { align-items: flex-start; }
+.bloc-charte:not(.bloc-actif) .md-barre { visibility: hidden; }
 .module input[type=checkbox], .apercu-image input[type=checkbox] { width: 1.1rem; height: 1.1rem; padding: 0; flex-shrink: 0; accent-color: var(--accent); }
 .choix-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: .6rem; border: 0; padding: 0; margin: 0; min-width: 0; }
 .choix-themes legend { font-weight: 600; font-size: .93rem; margin-bottom: .3rem; }
@@ -721,10 +787,6 @@ th.triable[data-sens="desc"]::after { content: ' ▼'; opacity: 1; color: var(--
 
 /* Lot G : responsabilités des ORGA */
 .liste-equipe li > div { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
-.liste-equipe .droits-orga { flex-basis: 100%; margin: 0 0 .6rem; }
-.droits-orga fieldset { border: 1px solid var(--bordure, #ddd); border-radius: .5rem; padding: .5rem .8rem; }
-.droits-orga legend { font-size: .85rem; padding: 0 .3rem; }
-.droits-orga .cases { margin-bottom: .5rem; }
 #dm-nouvelle summary { cursor: pointer; }
 #dm-nouvelle[open] summary { margin-bottom: .6rem; }
 .liste-conservation { padding-left: 1.2rem; margin: 0; display: grid; gap: .5rem; }
@@ -899,7 +961,10 @@ mark { background: var(--accent-clair); color: inherit; padding: 0 .1em; border-
 .citations-edition { list-style: none; padding: 0; display: grid; gap: .8rem; }
 .boutons-pdf { display: flex; gap: .5rem; flex-wrap: wrap; }
 @media (max-width: 760px) { .recherche-menu { min-width: 180px; margin: 0; } }
-.tableau-paiements td { white-space: nowrap; } .tableau-paiements td:first-child { white-space: normal; min-width: 9rem; }
+.tableau-paiements .actions-paiement { text-align: right; }
+.edition-paiement { display: grid; gap: .4rem; }
+.edition-paiement label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .85rem; }
+@media (max-width: 760px) { .tableau-paiements .actions-paiement { text-align: left; padding-top: .4rem; } }
 .suivi { display: inline-block; line-height: 1.7; white-space: nowrap; }
 
 /* ----- Vitrines : page dédiée d'un partenaire ou d'une association ----- */
@@ -1110,6 +1175,9 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 
 /* Lot X : Mon avancement, GN prêt, relances */
 .mon-avancement .jauge-barre { display: block; margin: .2rem 0 .6rem; --c: var(--accent); }
+details.deja-fait { margin-top: .9rem; }
+details.deja-fait > summary { cursor: pointer; color: var(--texte-doux); font-weight: 600; }
+details.deja-fait > .taches { margin-top: .6rem; }
 .etapes-avancement { list-style: none; padding: 0; margin: 0; display: grid; gap: .3rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
 .etapes-avancement li { display: flex; gap: .5rem; align-items: baseline; }
 .etapes-avancement li.fait { opacity: .7; }

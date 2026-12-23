@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=120';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=120';
+import { erreurMotDePasse } from './motdepasse.js?v=121';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=121';
 
 // Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
 const CLE_ADMIN_TEST = 'forge-test-admin';
@@ -179,10 +179,11 @@ export async function create(url, key, { r2 = '' } = {}) {
       throw e;
     }
   };
-  const validation = async (type, oui) => ({
-    [`valide_${type}_le`]: oui ? new Date().toISOString() : null,
-    [`valide_${type}_par`]: oui ? await uid() : null,
-  });
+  // types : « referent », « mjplus » ou les deux (« referent,mjplus ») quand la même personne a les deux rôles
+  const validation = async (types, oui) => {
+    const [le, par] = oui ? [new Date().toISOString(), await uid()] : [null, null];
+    return Object.fromEntries(types.split(',').flatMap((t) => [[`valide_${t}_le`, le], [`valide_${t}_par`, par]]));
+  };
 
   return {
     mode: 'supabase',
@@ -934,6 +935,12 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.from('gns').update({ statut }).eq('id', id));
     },
 
+    // modules d'un GN qui vient d'être créé (l'ORGA+ les change ensuite dans Infos du GN)
+    async reglerModules(id, modules) {
+      oublierEvent();
+      check(await sb.from('gns').update({ modules }).eq('id', id));
+    },
+
     // ----- Bêta (version de test) : reglages.beta = { fin, max }, vide sur le vrai site -----
     async creerGnBeta(nom, slug) {
       return check(await sb.rpc('creer_gn_beta', { nom, slug }));
@@ -1115,7 +1122,7 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     async deverrouillerPerso(joueurId) {
       check(await sb.from('personnages').update({
-        ...(await validation('referent', false)), ...(await validation('mjplus', false)), statut: 'soumis',
+        ...(await validation('referent,mjplus', false)), statut: 'soumis',
       }).eq('gn_id', G()).eq('joueur_id', joueurId));
     },
 

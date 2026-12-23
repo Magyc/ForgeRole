@@ -2,11 +2,11 @@
 // Chargé à la demande par espace.js, à la première ouverture d'une de ces pages.
 import {
   esc, fmtDateCourte, euros, etatAbonnement, tarifsPour, joursAvant, encartActif, toast, action, lireFormulaire, nomComplet, redimensionnerImage,
-  CATEGORIES_PARTENAIRE, GENRES_VITRINE, lienVitrine, texteEnParagraphes, STATUTS_GN, modulesActifs, TYPES_EVENEMENT, datesEvenement,
-} from './ui.js?v=120';
+  CATEGORIES_PARTENAIRE, GENRES_VITRINE, lienVitrine, texteEnParagraphes, STATUTS_GN, modulesActifs, choixFormuleHtml, modulesDeFormule, TYPES_EVENEMENT, datesEvenement,
+} from './ui.js?v=121';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=120';
+export const VERSION = '?v=121';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, ongletsHtml, brancherOnglets, lignesHtml, lireLignes, mod, dessinerMenu;
@@ -313,6 +313,7 @@ async function vueMaVitrine(ouverte) {
         <div class="champ"><label for="ga-nom">Nom du GN</label><input id="ga-nom" name="nom" required maxlength="120"></div>
         <div class="champ"><label for="ga-slug">Adresse de sa page</label><input id="ga-slug" name="slug" required pattern="[a-z0-9\\-]+" placeholder="ex. : brumes-arvel"><small class="aide">gn.html?g=<span id="ga-apercu">…</span></small></div>
         <p class="pleine aide">Le GN est créé en brouillon, avec vous comme ORGA+. Vous le réglez, puis vous le publiez quand il est prêt.</p>
+        ${choixFormuleHtml()}
         <div class="actions pleine"><button class="bouton" type="submit">Créer le GN</button></div>
       </form>` : '<p class="aide">Pour créer vous-même les GN de l\'association sur ForgeRôle, <a href="contact.html?motif=autre" target="_blank">demandez-le à l\'équipe</a> : c\'est un droit accordé au cas par cas.</p>'}
     </section>` : ''}`;
@@ -430,7 +431,7 @@ async function vueMaVitrine(ouverte) {
     formGn.onsubmit = (e) => {
       e.preventDefault();
       action(e.submitter, async () => {
-        await api.creerGnAsso(v.id, formGn.nom.value.trim(), formGn.slug.value.trim());
+        await api.reglerModules(await api.creerGnAsso(v.id, formGn.nom.value.trim(), formGn.slug.value.trim()), modulesDeFormule(formGn.formule.value));
         location.href = `espace.html?gn=${encodeURIComponent(formGn.slug.value.trim())}#evenement`;
       }, 'GN créé : réglez-le, puis publiez-le depuis « Ma vitrine ».');
     };

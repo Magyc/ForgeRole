@@ -3,6 +3,7 @@
 //   node tests/site.mjs demo profil                   seulement le parcours « profil allégé »
 //   node tests/site.mjs demo formulaires              seulement le parcours « formulaires »
 //   node tests/site.mjs demo solidaire                seulement le parcours « PAF solidaire »
+//   node tests/site.mjs demo gestes                   seulement les gestes rapides des orgas
 //   JETON_TESTS=… node tests/site.mjs test            test.forgerole.fr, avec les comptes fictifs
 //   JETON_TESTS=… node tests/site.mjs test admin      test.forgerole.fr, écrans Admin ForgeRôle (compte admin fictif ouvert avant)
 // Les comptes fictifs n'ont pas de mot de passe connu : JETON_TESTS, tiré au sort par le workflow le temps des tests, les ouvre.
@@ -114,7 +115,16 @@ async function visiterOnglets(s, hash) {
 }
 async function visiterMenu(s, contexte) {
   const liens = await s.page.$$eval('#menu-contenu a[href^="#"]', (l) => [...new Set(l.map((a) => a.getAttribute('href').slice(1)))]);
-  for (const l of liens) { await allerA(s, l, contexte); await visiterOnglets(s, l); }
+  // les pages d'une même famille n'ont qu'une entrée au menu : on suit aussi la barre au-dessus de la page
+  for (const l of liens) {
+    await allerA(s, l, contexte);
+    await visiterOnglets(s, l);
+    const barre = await s.page.$$eval('#sous-menu a[href^="#"]', (a) => a.map((x) => x.getAttribute('href').slice(1)));
+    if (barre.length && !barre.includes(l)) echec(s.ou, 'la barre de la famille ne contient pas la page ouverte');
+    const actives = await s.page.$$eval('#menu-contenu a.actif', (a) => a.length);
+    if (actives !== 1) echec(s.ou, `${actives} entrée(s) du menu allumée(s) au lieu d'une`);
+    liens.push(...barre.filter((x) => !liens.includes(x)));
+  }
   return liens;
 }
 
@@ -463,6 +473,106 @@ async function formulaires() {
   await orga.contexte.close();
 }
 
+// ---------- Gestes rapides des orgas : validation groupée ou en un clic, paiements, modules, responsabilités (démo) ----------
+async function gestesRapides() {
+  const s = await ouvrirSession('Gestes rapides, ORGA+');
+  const { page } = s;
+  page.setDefaultTimeout(10000);
+  const okPuis = async (geste) => {
+    await page.evaluate(() => document.querySelectorAll('.toast-ok').forEach((t) => t.remove()));
+    await geste();
+    await page.waitForSelector('.toast-ok');
+    await vuePrete(s);
+  };
+  await connecter(s, 'mjplus@demo.fr', 'demo');
+  await menuPret(page, 'jeux');
+  await entrer(s, 'gn-chrono');
+  verifier('menu : « Fin du GN » absent des mois avant le jeu', !(await page.locator('#menu-contenu a[href="#cloture"]').count()), 'déjà au menu');
+  verifier('tableau de bord : deux listes, relances dans la seconde', await page.locator('#a-vous .a-traiter-lien').count() > 0
+    && !(await page.locator('#a-vous [data-relance]').count()) && await page.locator('#on-attend [data-relance]').count() > 0, 'listes mal rangées');
+
+  await allerA(s, 'joueurs/inscription', 'validation groupée');
+  const aValider = () => page.locator('[data-choisir]').count();
+  const avant = await aValider();
+  await page.locator('[data-choisir]').nth(0).check();
+  await page.locator('[data-choisir]').nth(1).check();
+  await okPuis(() => page.click('#valider-selection'));
+  verifier('validation groupée : deux inscriptions validées', await aValider() === avant - 2 && await page.locator('[data-filtre=inscription][aria-pressed=true]').count() === 1, `${avant} avant, ${await aValider()} après`);
+
+  // une fiche envoyée dont l'ORGA+ est aussi le référent : un seul bouton ; puis validation simple pour les autres
+  const ficheSansValidation = () => page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => localStorage.getItem(k).includes('"bg_fichiers"'))));
+    const mjplus = db.profiles.find((x) => x.email === 'mjplus@demo.fr').id;
+    return db.personnages.find((x) => x.gn_id === 'gn-chrono' && x.statut === 'soumis' && !x.valide_referent_le && !x.valide_mjplus_le
+      && !db.referents.some((r) => r.joueur_id === x.joueur_id && r.mj_id === mjplus))?.joueur_id;
+  });
+  const valider = async (id, nom) => {
+    await allerA(s, `joueur/${id}`, nom);
+    await page.click('#vue [data-onglet=perso]');
+    verifier(`${nom} : un seul bouton`, await page.locator('[data-valider-perso]').count() === 1, 'plusieurs boutons');
+    await okPuis(() => page.click('[data-valider-perso]'));
+    verifier(`${nom} : fiche validée en un clic`, /Fiche PJ validée/.test(await page.locator('.titre-avatar ~ [data-panneau=perso] h2').first().innerText()), 'pas validée');
+  };
+  const mienne = await ficheSansValidation();
+  await allerA(s, `joueur/${mienne}`, 'devenir référent');
+  verifier('ORGA+ pas référent : validation ORGA+ seulement', /ORGA\+/.test(await page.locator('[data-valider-perso]').textContent()), 'autre bouton');
+  await page.locator('#form-referents label', { hasText: 'Théo Brunel' }).locator('input').check();
+  await okPuis(() => page.click('#form-referents [type=submit]'));
+  await valider(mienne, 'ORGA+ et référent');
+  await allerA(s, 'evenement/inscriptions', 'validation simple');
+  await page.selectOption('#e-valid', 'oui');
+  await page.check('[name=option-attente]');
+  await okPuis(() => page.click('#form-ev [type=submit]'));
+  verifier('option liste d\'attente : la page arrive', await page.evaluate(() => { location.hash = 'attente'; }).then(() => page.waitForSelector('#sous-menu a.actif[href="#attente"]')).then(() => true, () => false), 'page absente');
+  await vuePrete(s);
+  await valider(await ficheSansValidation(), 'validation simple');
+
+  await allerA(s, 'paiements', 'paiements');
+  verifier('paiements : page en lecture', !(await page.locator('.tableau-paiements input').count()), 'champs déjà ouverts');
+  const lignes = () => page.locator('.tableau-paiements tbody tr[data-id]').count();
+  const reste = await lignes();
+  await okPuis(() => page.locator('[data-solder]').first().click());
+  verifier('paiements : « Tout payé » retire la ligne de « À payer »', await lignes() === reste - 1, `${reste} puis ${await lignes()}`);
+  const premiere = page.locator('.tableau-paiements tbody tr[data-id]').first();
+  const id = await premiere.getAttribute('data-id');
+  await premiere.locator('[data-modifier-paiement]').click();
+  await page.fill(`tr[data-id="${id}"] [data-k=montant_paye]`, '10');
+  await okPuis(() => page.click('[data-enregistrer-paiement]'));
+  verifier('paiements : montant modifié', /10,00|10\s*€/.test(await page.locator(`tr[data-id="${id}"]`).innerText()) && /Partiel/.test(await page.locator(`tr[data-id="${id}"]`).innerText()), 'montant inchangé');
+
+  // responsabilités : un module éteint n'a pas de colonne, mais ce qui était confié reste
+  await allerA(s, 'equipe', 'responsabilités');
+  const droit = (k) => page.locator(`#form-droits [data-droit=${k}]`).first();
+  await droit('groupes').check();
+  await droit('annonces').check();
+  await okPuis(() => page.click('#form-droits [type=submit]'));
+  await allerA(s, 'evenement/modules', 'formule');
+  await page.click('[data-formule=essentiel]');
+  await okPuis(() => page.click('#form-apparence [type=submit]'));
+  verifier('formule Essentiel : menu réduit, options gardées', !(await page.locator('#menu-contenu a[href="#groupes"], #menu-contenu a[href="#paiements"]').count())
+    && await page.evaluate(() => { location.hash = 'evenement/inscriptions'; }).then(() => vuePrete(s)).then(() => page.locator('[name=option-attente]').isChecked()), 'modules inchangés ou liste d\'attente éteinte');
+  await allerA(s, 'equipe', 'responsabilités');
+  verifier('responsabilités : pas de colonne pour un module éteint', !(await droit('groupes').count()) && await droit('annonces').isChecked(), 'colonne affichée');
+  await droit('annonces').uncheck();
+  await okPuis(() => page.click('#form-droits [type=submit]'));
+  await allerA(s, 'evenement/modules', 'formule');
+  await page.click('[data-formule=complet]');
+  await okPuis(() => page.click('#form-apparence [type=submit]'));
+  await allerA(s, 'equipe', 'responsabilités');
+  verifier('responsabilités : celles d\'un module éteint sont gardées', await droit('groupes').isChecked() && !(await droit('annonces').isChecked()), 'responsabilité perdue');
+
+  // téléphone : rien ne déborde, les boutons du compte s'ouvrent sous la photo
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const h of ['accueil', 'joueurs', 'pnjs', 'paiements', 'equipe', 'evenement/modules']) {
+    await allerA(s, h, 'téléphone');
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('#vue .tableau-cartes, #sous-menu')].some((t) => t.scrollWidth > t.parentElement.clientWidth + 1))) echec(s.ou, 'la page déborde');
+  }
+  verifier('téléphone : boutons du compte repliés', !(await page.locator('#deconnexion').isVisible()), 'déjà ouverts');
+  await page.click('#qui');
+  verifier('téléphone : boutons du compte sous la photo', await page.locator('#deconnexion').isVisible() && await page.locator('#compte-menu .bascule-mode').isVisible(), 'menu fermé');
+  await s.contexte.close();
+}
+
 // ---------- PAF solidaire : demandée à l'inscription, un orga propose, la personne accepte, puis bilan des paiements (démo) ----------
 async function pafSolidaire() {
   const s = await ouvrirSession('PAF solidaire');
@@ -602,6 +712,7 @@ const essayer = async (nom, fn) => {
 if (partie === 'profil') await essayer('Profil allégé', profilAllege);
 else if (partie === 'formulaires') await essayer('Formulaires', formulaires);
 else if (partie === 'solidaire') await essayer('PAF solidaire', pafSolidaire);
+else if (partie === 'gestes') await essayer('Gestes rapides', gestesRapides);
 else if (partie === 'admin') await essayer('Écrans Admin ForgeRôle', parcoursAdmin);
 else {
   await essayer('Pages publiques', pagesPubliques);
@@ -609,7 +720,7 @@ else {
   // quatre comptes à la fois
   const aFaire = [...COMPTES.entries()];
   const file = async () => { for (let c = aFaire.shift(); c; c = aFaire.shift()) await compte(...c); };
-  await Promise.all([file(), file(), file(), file(), DEMO && essayer('Profil allégé', profilAllege), DEMO && essayer('Formulaires', formulaires), DEMO && essayer('PAF solidaire', pafSolidaire)]);
+  await Promise.all([file(), file(), file(), file(), DEMO && essayer('Profil allégé', profilAllege), DEMO && essayer('Formulaires', formulaires), DEMO && essayer('PAF solidaire', pafSolidaire), DEMO && essayer('Gestes rapides', gestesRapides)]);
 }
 async function compte(i, [nom, email]) {
     await essayer(nom, async () => {
