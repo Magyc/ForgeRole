@@ -85,13 +85,18 @@ jobs:
             echo "Données de test déjà en version $voulue : rien à faire."
             exit 0
           fi
-          # des testeurs de la bêta sont inscrits : leurs GN et leurs essais seraient effacés
+          # des testeurs de la bêta sont inscrits : il faut l'accord de l'admin ForgeRôle pour cette version (accord_beta)
+          accord=$(grep -oP "^\\\\set accord_beta '\\K[^']*" supabase/donnees-test.sql || true)
           testeurs=$(docker run --rm -e DB_URL postgres:17 sh -c 'psql "$DB_URL" -At -c "select count(*) from public.beta_testeurs"')
-          if [ "$testeurs" != 0 ]; then
+          if [ "$testeurs" != 0 ] && [ "$accord" != "$voulue" ]; then
             echo "::error::Bêta en cours ($testeurs compte(s) de testeurs) : remise à zéro refusée. Revenez à la version $actuelle dans supabase/donnees-test.sql."
             exit 1
           fi
           echo "::notice::Remise à zéro des données de test : version ${actuelle:-aucune} -> $voulue"
+          # 0. essai à blanc, annulé à la fin : si quelque chose coince, rien n'a été touché (ni la base, ni Discord)
+          docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 \
+            sh -c 'psql "$DB_URL" -v ON_ERROR_STOP=1 -q -c begin -f /s/donnees-test.sql -c rollback' > /dev/null
+          echo "Essai à blanc réussi."
           # 1. ce qu'il y a avant (des nombres seulement)
           docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 sh -c 'psql "$DB_URL" -q -f /s/donnees-test/inventaire.sql' || true
           # 2. ménage Discord : publications et événements du bot de test (sauf les messages d'installation du serveur)

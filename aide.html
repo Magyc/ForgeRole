@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=122">
-  <script src="js/theme.js?v=122"></script>
-  <link rel="modulepreload" href="js/api.js?v=122">
-  <link rel="modulepreload" href="js/config.js?v=122">
-  <link rel="modulepreload" href="js/ui.js?v=122">
-  <link rel="modulepreload" href="js/markdown.js?v=122">
-  <link rel="modulepreload" href="js/saisie.js?v=122">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=122">
-  <link rel="modulepreload" href="js/motdepasse.js?v=122">
-  <link rel="modulepreload" href="js/antirobot.js?v=122">
+  <link rel="stylesheet" href="css/style.css?v=123">
+  <script src="js/theme.js?v=123"></script>
+  <link rel="modulepreload" href="js/api.js?v=123">
+  <link rel="modulepreload" href="js/config.js?v=123">
+  <link rel="modulepreload" href="js/ui.js?v=123">
+  <link rel="modulepreload" href="js/markdown.js?v=123">
+  <link rel="modulepreload" href="js/saisie.js?v=123">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=123">
+  <link rel="modulepreload" href="js/motdepasse.js?v=123">
+  <link rel="modulepreload" href="js/antirobot.js?v=123">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -461,7 +461,7 @@
         </article>
         <article class="aide-page" id="p-cloture">
           <h4>Fin du GN → Clôturer le GN</h4>
-          <p>Trois étapes, une par onglet : <strong>1.</strong> fixer le statut final de chaque perso (vivant ou mort ; un perso vivant pourra être repris dans une suite), <strong>2.</strong> télécharger l'export complet (un ZIP avec la liste des joueurs, les fiches, les BG et les documents ; il contient des infos personnelles, rangez-le en lieu sûr), <strong>3.</strong> clôturer. Le GN passe alors « Terminé » : en lecture seule pour tous sauf les ORGA+. Les infos santé, régime et urgence sont effacées 3 mois après la fin du dernier GN de chaque personne.</p>
+          <p>Trois étapes, une par onglet : <strong>1.</strong> fixer le statut final de chaque perso (vivant ou mort ; un perso vivant pourra être repris dans une suite), <strong>2.</strong> télécharger l'export complet (un ZIP avec la liste des joueurs, les fiches, les BG et les documents ; il contient des infos personnelles, rangez-le en lieu sûr), <strong>3.</strong> clôturer. Le GN passe alors « Terminé » : en lecture seule pour tous sauf les ORGA+. <strong>3 mois après la fin du jeu, les orgas n'ont plus accès aux coordonnées, contacts d'urgence et infos de santé des inscrits</strong>, et les dates du GN ne changent plus : faites votre export avant si vous avez encore besoin de ces infos. Les fiches, les BG et l'historique restent. Les infos santé, régime et urgence sont effacées 3 mois après la fin du dernier GN de chaque personne.</p>
         </article>
         <article class="aide-page" id="p-retours">
           <h4>Fin du GN → Retours des joueurs</h4>
@@ -575,7 +575,7 @@
       <details class="aide-faq"><summary>Comment supprimer mon compte ?</summary>
         <p>Dans <em>Mon profil → Compte et sécurité</em>, en bas : « Supprimer mon compte », avec confirmation. C'est impossible si vous êtes le seul ORGA+ d'un GN en cours : demandez d'abord à l'admin ForgeRôle de nommer un autre ORGA+.</p></details>
       <details class="aide-faq"><summary>Combien de temps mes données sont-elles gardées ?</summary>
-        <p>Les infos santé, régime alimentaire et contacts d'urgence sont effacées 3 mois après la fin de votre dernier GN. Un compte sans connexion depuis 2 ans est supprimé, après deux e-mails de rappel (30 jours et 7 jours avant). Le détail est dans <em>Mon profil → Compte et sécurité</em> et dans la <a href="confidentialite.html">politique de confidentialité</a>.</p></details>
+        <p>Les orgas d'un GN n'ont plus accès à vos coordonnées ni à vos infos de santé 3 mois après sa fin. Les infos santé, régime alimentaire et contacts d'urgence sont effacées 3 mois après la fin de votre dernier GN. Un compte sans connexion depuis 2 ans est supprimé, après deux e-mails de rappel (30 jours et 7 jours avant). Le détail est dans <em>Mon profil → Compte et sécurité</em> et dans la <a href="confidentialite.html">politique de confidentialité</a>.</p></details>
       <details class="aide-faq" id="faq-pseudo"><summary>Puis-je afficher un pseudo à la place de mon nom ?</summary>
         <p>Oui. Dans <em>Mon profil</em>, remplissez « Pseudo » et cochez « Afficher mon pseudo à la place de mon nom et de mon prénom » (c'est aussi possible en créant votre compte). Les autres participants voient alors votre pseudo partout : trombinoscope, groupes, groupes d'amis, covoiturage, liens entre persos. Si vous êtes orga ou référent bien-être, les joueurs voient aussi votre pseudo (sur la page publique « L'équipe orga », c'est le nom écrit par l'ORGA+). Les orgas de vos GN et l'admin ForgeRôle voient toujours votre vrai nom, tout comme les référents bien-être quand vous leur écrivez sans rester anonyme.</p></details>
       <details class="aide-faq" id="faq-mode"><summary>Comment passer en mode clair ou changer les couleurs ?</summary>
@@ -690,6 +690,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=122"></script>
+  <script type="module" src="js/aide.js?v=123"></script>
 </body>
 </html>

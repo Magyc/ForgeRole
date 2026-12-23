@@ -310,6 +310,16 @@ as $$
         when 'mjplus' then public.is_mjplus(p.gn_id) else public.a_droit(p.gn_id, niveau) end) end, '{}');
 $$;
 
+-- Les coordonnées et la santé des inscrits ne servent qu'à organiser le jeu : 3 mois après la fin du GN, il ne les ouvre plus
+-- à ses orgas (ils gardent les noms, les fiches et l'historique). Un GN sans date n'est pas terminé.
+create or replace function public.coordonnees_ouvertes(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.gns where id = g
+    and coalesce(date_fin, date_debut, 'infinity'::date) >= current_date - interval '3 months');
+$$;
+
 -- Les personnes dont je peux lire le profil (comme voit_profil) ou les coordonnées (comme voit_coordonnees), en une fois
 create or replace function public.profils_visibles(coordonnees boolean)
 returns setof uuid
@@ -319,6 +329,9 @@ declare
   orga uuid[] := public.mes_gns('staff');
   toutes uuid[] := public.mes_gns(case when coordonnees then 'inscriptions' else 'mjplus' end);
 begin
+  if coordonnees then
+    toutes := coalesce((select array_agg(x) from unnest(toutes) x where public.coordonnees_ouvertes(x)), '{}');
+  end if;
   return query select p.user_id from public.participations p where p.gn_id = any(toutes)
     or (not coordonnees and p.gn_id = any(orga) and (p.role in ('mj', 'mjplus') or public.peut_gerer(p.gn_id, p.user_id)));
 end;
@@ -338,12 +351,13 @@ revoke execute on function public.organisateurs_gn(uuid) from public, anon;
 grant execute on function public.organisateurs_gn(uuid) to authenticated;
 
 -- Infos personnelles : la personne, le super admin, les ORGA+ d'un GN où elle est inscrite et les ORGA chargés des inscriptions
+-- (jusqu'à 3 mois après la fin de ce GN)
 create or replace function public.voit_coordonnees(cible uuid)
 returns boolean
 language sql stable security definer set search_path = public
 as $$
   select cible = auth.uid() or public.is_super_admin() or exists (
-    select 1 from public.participations p where p.user_id = cible and public.a_droit(p.gn_id, 'inscriptions')
+    select 1 from public.participations p where p.user_id = cible and public.a_droit(p.gn_id, 'inscriptions') and public.coordonnees_ouvertes(p.gn_id)
   );
 $$;
 
@@ -620,6 +634,13 @@ begin
      and coalesce(current_setting('forge.desactivation', true), '') <> 'ok'
      and (new.desactive_le, new.desactive_par) is distinct from (old.desactive_le, old.desactive_par) then
     raise exception 'Pour désactiver un GN, utilisez le bouton prévu ; seul l’admin ForgeRôle le réactive';
+  end if;
+  -- les dates d'un GN passé fixent la fin de l'accès aux coordonnées des inscrits : on ne le rallonge pas après coup
+  if auth.uid() is not null and not public.is_super_admin()
+     and (new.date_debut, new.date_fin) is distinct from (old.date_debut, old.date_fin)
+     and coalesce(old.date_fin, old.date_debut) < current_date
+     and (coalesce(new.date_fin, new.date_debut) is null or not public.coordonnees_ouvertes(old.id)) then
+    raise exception 'Les dates de ce GN passé ne changent plus : écrivez à l’admin ForgeRôle si elles sont fausses';
   end if;
   -- colonnes tenues par le bot Discord et par la base (écrites par la fonction serveur ou un autre déclencheur)
   if auth.uid() is not null and pg_trigger_depth() = 1 then
@@ -3171,7 +3192,8 @@ returns table (user_id uuid, prenom text, nom text, email text, role text, liste
                solidaire_statut text, solidaire_prix numeric)
 language sql stable security definer set search_path = public
 as $$
-  select pa.user_id, pr.prenom, pr.nom, coalesce(c.email, u.email), pa.role, pa.liste_attente,
+  select pa.user_id, pr.prenom, pr.nom, case when public.is_super_admin() or public.coordonnees_ouvertes(g) then coalesce(c.email, u.email) end,
+         pa.role, pa.liste_attente,
          p.montant_du, coalesce(p.montant_paye, 0), p.moyen, p.reference, p.note, p.maj_le,
          p.solidaire_statut, p.solidaire_prix
   from public.participations pa
@@ -3516,14 +3538,15 @@ language sql stable security definer set search_path = public
 as $$
   select pa.user_id, pr.prenom, pr.nom, pa.role, pa.liste_attente, l.arrivee, l.depart, coalesce(l.repas, '{}'), l.couchage,
          l.covoit, l.covoit_ville, l.covoit_places, l.covoit_contact, l.remarques,
-         case when public.a_droit(g, 'inscriptions') then c.regime end, l.rempli_le is not null,
+         case when acces.ok then c.regime end, l.rempli_le is not null,
          l.arrivee_jour, l.arrivee_heure, l.depart_jour, l.depart_heure, coalesce(l.aide_avant, false), coalesce(l.aide_apres, false),
          l.aide_note, l.place, l.arrive_le,
-         case when public.a_droit(g, 'inscriptions') then c.telephone end
+         case when acces.ok then c.telephone end
   from public.participations pa
   join public.profiles pr on pr.id = pa.user_id
   left join public.logistique l on l.gn_id = pa.gn_id and l.user_id = pa.user_id
   left join public.coordonnees c on c.id = pa.user_id
+  cross join (select public.is_super_admin() or (public.a_droit(g, 'inscriptions') and public.coordonnees_ouvertes(g)) as ok) acces
   where pa.gn_id = g and public.is_staff(g)
   order by pr.nom, pr.prenom;
 $$;

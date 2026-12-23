@@ -1,7 +1,7 @@
 // Pages légales : complète les infos de l'éditeur à partir des réglages du super admin.
 // Tant qu'aucun n° RNA ou SIREN n'est renseigné, l'éditeur est un particulier non professionnel.
-import { getApi } from './api.js?v=122';
-import { bandeauDemo, completerPied } from './ui.js?v=122';
+import { getApi } from './api.js?v=123';
+import { bandeauDemo, completerPied } from './ui.js?v=123';
 
 const api = await getApi();
 bandeauDemo(api);

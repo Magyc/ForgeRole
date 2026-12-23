@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=122';
-import { debutEnregistrement } from './saisie.js?v=122';
+import { markdownHtml } from './markdown.js?v=123';
+import { debutEnregistrement } from './saisie.js?v=123';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -924,6 +924,17 @@ export const CHAMPS_RETOUR_DEFAUT = [
 export const champsRetour = (g) => (Array.isArray(g?.champs_retour) ? g.champs_retour : CHAMPS_RETOUR_DEFAUT);
 // Le jeu est-il passé (dernier jour dépassé, ou GN clôturé) ?
 export const gnTermine = (g) => g?.statut === 'archive' || (!!(g?.date_fin || g?.date_debut) && (g.date_fin || g.date_debut) < new Date().toISOString().slice(0, 10));
+// Terminé depuis plus de 3 mois : le GN n'ouvre plus les coordonnées ni la santé de ses inscrits aux orgas (règle tenue par la base)
+export function coordonneesFermees(g) {
+  const fin = g?.date_fin || g?.date_debut;
+  if (!fin) return false;
+  const limite = new Date();
+  const jour = limite.getDate();
+  limite.setMonth(limite.getMonth() - 3);
+  if (limite.getDate() !== jour) limite.setDate(0); // 31 mai moins 3 mois = 28 février, comme dans la base
+  return fin < limite.toLocaleDateString('sv-SE');
+}
+export const NOTE_COORDONNEES_FERMEES = 'Le jeu est fini depuis plus de 3 mois : les coordonnées, les contacts d\'urgence et les infos de santé des inscrits ne sont plus accessibles aux orgas.';
 // Types de liens entre personnages, avec leur couleur sur la carte
 export const TYPES_LIEN = {
   allie: { nom: 'Allié', couleur: '#4caf7a' },

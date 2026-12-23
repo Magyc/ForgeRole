@@ -738,6 +738,21 @@ async function corrigesRevue() {
     .gns.find((g) => g.id === 'gn-chrono').champs_fiche.map((c) => c.cle));
   verifier('modèle de fiche : chaque champ garde sa clé', new Set(cles).size === cles.length && cles[0] === 'concept_2' && cles[1] === 'concept', cles.join(', '));
   await s.contexte.close();
+
+  // GN fini depuis plus de 3 mois (La Veille) : les orgas gardent les fiches, plus les coordonnées ni la santé
+  const v2 = await ouvrirSession('Revue, ancien GN');
+  await connecter(v2, 'mj@demo.fr', 'demo');
+  await menuPret(v2.page, 'jeux');
+  await entrer(v2, 'gn-veille');
+  await allerA(v2, 'joueurs', 'ancien GN');
+  const liste = await v2.page.locator('#vue').innerText();
+  verifier('ancien GN : la liste dit que les coordonnées sont fermées', /ne sont plus accessibles/.test(liste) && !/Incomplète/.test(liste), 'absente');
+  verifier('ancien GN : pas de filtre des mineurs', await v2.page.locator('#filtre option[value=mineurs]').count() === 0, 'présent');
+  await v2.page.locator('#lignes a.nom-avatar').first().click();
+  await v2.page.waitForSelector('#vue .titre-avatar');
+  const fiche = await v2.page.locator('#vue').innerHTML();
+  verifier('ancien GN : fiche sans e-mail ni infos personnelles', !/mailto:|name="sante"|name="telephone"|undefined/.test(fiche) && /ne sont plus accessibles/.test(fiche), 'encore là');
+  await v2.contexte.close();
 }
 
 // ---------- Déroulé ----------

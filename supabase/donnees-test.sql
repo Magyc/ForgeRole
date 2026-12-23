@@ -6,10 +6,13 @@
 --  À chaque nouvelle version, le workflow efface d'abord les publications du bot sur les serveurs
 --  Discord de test (donnees-test/discord.py), dépose les images (donnees-test/images.tsv) sur R2
 --  sous test/, puis ce script efface l'ancien jeu (purge.sql) et installe le nouveau (jeu.sql).
---  Pendant la bêta (des testeurs inscrits), le workflow refuse la remise à zéro.
+--  Pendant la bêta (des testeurs inscrits), le workflow refuse la remise à zéro, sauf si accord_beta porte la même version.
+--  Les vrais comptes, leurs GN et leurs vitrines sont toujours gardés (purge.sql).
 --  Comptes : adresses en @forgerole-test.invalid (aucun e-mail envoyé), sans mot de passe connu.
 -- =====================================================================
-\set version '2'
+\set version '3'
+-- accord de l'admin ForgeRôle pour remettre à zéro CETTE version alors que des testeurs sont inscrits (sinon refusé)
+\set accord_beta '3'
 select coalesce((select valeur from public.forge_secrets where cle = 'donnees_test_version'), '') = :'version' as a_jour \gset
 \if :a_jour
   \echo 'Données de test déjà installées (version ' :version ') : rien à faire.'

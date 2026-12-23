@@ -1,7 +1,8 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=122';
+import { erreurMotDePasse } from './motdepasse.js?v=123';
+import { coordonneesFermees } from './ui.js?v=123';
 
 const CLE_DB = 'forge-demo-db-v16';
 const CLE_GN = 'forge-gn';
@@ -957,10 +958,11 @@ export function create() {
   const bgVisible = (b) => duGn(b) && (peutGerer(b.joueur_id) || (b.joueur_id === moi()?.id && b.valide_referent_le && b.valide_mjplus_le));
   const PERSONNEL = ['email', 'date_naissance', 'telephone', 'discord', 'urgence_nom', 'urgence_telephone', 'regime', 'sante', 'remarques'];
   const nbJoueurs = (db, g, role = 'joueur') => db.participations.filter((x) => x.gn_id === g && x.role === role && !x.liste_attente).length;
-  // Comme dans la vraie base : seuls la personne et les ORGA+ du GN voient les infos personnelles
+  // Comme dans la vraie base : seuls la personne et les ORGA+ du GN voient les infos personnelles, jusqu'à 3 mois après le jeu
+  const voitInfos = () => aDroit('inscriptions') && (!!moiBrut()?.super_admin || !coordonneesFermees(lireDb().gns.find((g) => g.id === gn)));
   const filtrer = (p) => {
     if (!p) return p;
-    const visible = p.id === moi()?.id || aDroit('inscriptions');
+    const visible = p.id === moi()?.id || voitInfos();
     const r = { ...p, infos_visibles: visible };
     delete r.super_admin;
     if (!visible) PERSONNEL.forEach((k) => delete r[k]);
@@ -1528,6 +1530,11 @@ export function create() {
       if ((('suite_de' in champs) && (champs.suite_de || null) !== (g.suite_de || null))
         || (('annees_ecoulees' in champs) && Number(champs.annees_ecoulees || 0) !== Number(g.annees_ecoulees || 0))) {
         if (!moiBrut()?.super_admin) throw new Error('Seul l’admin ForgeRôle indique de quel GN celui-ci est la suite.');
+      }
+      const futur = { ...g, ...champs };
+      if (!moiBrut()?.super_admin && ((futur.date_debut || null) !== (g.date_debut || null) || (futur.date_fin || null) !== (g.date_fin || null))
+        && (g.date_fin || g.date_debut || '9999') < maintenant().slice(0, 10) && (!(futur.date_fin || futur.date_debut) || coordonneesFermees(g))) {
+        throw new Error('Les dates de ce GN passé ne changent plus : écrivez à l’admin ForgeRôle si elles sont fausses.');
       }
       if (champs.souvenir) {
         const liens = champs.souvenir.liens || [];
@@ -2973,10 +2980,11 @@ export function create() {
     async listPaiements() {
       exigerDroit('paiements');
       const db = lireDb();
+      const ouvertes = !!moiBrut()?.super_admin || !coordonneesFermees(db.gns.find((g) => g.id === gn));
       return db.participations.filter((x) => duGn(x) && ['joueur', 'pnj'].includes(x.role)).map((x) => {
         const pr = db.profiles.find((y) => y.id === x.user_id) || {};
         const pa = (db.paiements || []).find((y) => duGn(y) && y.user_id === x.user_id) || {};
-        return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, email: pr.email, role: x.role, liste_attente: !!x.liste_attente,
+        return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, email: ouvertes ? pr.email : null, role: x.role, liste_attente: !!x.liste_attente,
           montant_du: pa.montant_du ?? null, montant_paye: pa.montant_paye ?? 0, moyen: pa.moyen || null, reference: pa.reference || null, note: pa.note || null, maj_le: pa.maj_le || null,
           solidaire_statut: pa.solidaire_statut || null, solidaire_prix: pa.solidaire_prix ?? null };
       }).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
@@ -3314,7 +3322,7 @@ export function create() {
         const l = (db.logistique || []).find((y) => duGn(y) && y.user_id === x.user_id);
         return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, role: x.role, liste_attente: !!x.liste_attente, ...(l || {}), repas: l?.repas || [],
           aide_avant: !!l?.aide_avant, aide_apres: !!l?.aide_apres,
-          regime: aDroit('inscriptions') ? pr.regime || null : null, telephone: aDroit('inscriptions') ? pr.telephone || null : null,
+          regime: voitInfos() ? pr.regime || null : null, telephone: voitInfos() ? pr.telephone || null : null,
           rempli: !!(l && (l.rempli_le || l.updated_at)) };
       }).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
     },

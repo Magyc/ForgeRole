@@ -338,6 +338,18 @@ insert into resultats select 'Photo retirée : plus sur la page souvenir', count
   from photo_signalee s join gns g on g.id = s.gn_id, jsonb_array_elements(g.souvenir -> 'photos') p where p ->> 'chemin' = s.cible;
 insert into resultats select 'Photo retirée : fichier à effacer du stockage', count(*) = 1, count(*)::text
   from photo_signalee s join fichiers_a_supprimer f on f.bucket = 'documents' and f.chemin = s.cible;
+-- 3 mois après la fin d'un GN (La Nuit des Automates, 14 Raphaël en est l'ORGA+), il n'ouvre plus les coordonnées de ses inscrits
+select pg_temp.voit('GN fini depuis 3 mois : ses orgas ne voient plus les coordonnées', 14, format('select count(*) from coordonnees where id = %L', pg_temp.u(35)), 0);
+select pg_temp.voit('GN fini depuis 3 mois : ses orgas gardent les noms', 14, format('select count(*) from profiles where id = %L', pg_temp.u(35)), 1);
+select pg_temp.voit('Un autre GN à venir ouvre les coordonnées', 14, format('select count(*) from coordonnees where id = %L', pg_temp.u(33)), 1);
+select pg_temp.voit('GN fini depuis 3 mois : paiements sans e-mail', 14, format('select count(email) from paiements_gn(%L)', pg_temp.g(4)), 0);
+select pg_temp.voit('GN fini depuis 3 mois : logistique sans régime ni téléphone', 14, format('select count(regime) + count(telephone) from logistique_gn(%L)', pg_temp.g(4)), 0);
+select pg_temp.voit('GN à venir : logistique avec téléphones', 1, format('select (count(telephone) > 0)::int from logistique_gn(%L)', pg_temp.g(1)), 1);
+select pg_temp.voit('GN fini depuis 3 mois : chacun garde ses propres coordonnées', 35, 'select count(*) from coordonnees', 1);
+select pg_temp.refuse('GN fini depuis 3 mois : l''ORGA+ ne change plus les dates', 14, format('update gns set date_fin = current_date where id = %L', pg_temp.g(4)));
+select pg_temp.refuse('GN fini depuis 3 mois : l''ORGA+ n''efface pas les dates', 14, format('update gns set date_debut = null, date_fin = null where id = %L', pg_temp.g(4)));
+select pg_temp.accepte('GN fini depuis 3 mois : l''ORGA+ modifie le reste', 14, format('update gns set sous_titre = ''x'' where id = %L', pg_temp.g(4)));
+select pg_temp.accepte('GN à venir : l''ORGA+ change les dates', 1, format('update gns set date_fin = date_fin + 1 where id = %L', pg_temp.g(1)));
 -- Lectures groupées : mes_gns et profils_visibles répondent comme les fonctions ligne par ligne, pour chaque compte fictif
 do $$
 declare

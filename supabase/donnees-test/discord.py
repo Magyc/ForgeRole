@@ -5,16 +5,26 @@
 #   python3 discord.py nettoyer garder.json     -> efface
 # garder.json : {"garder": ["id", ...], "salons": ["id", ...], "roles": ["id", ...]}
 #   garder = messages et fils d'installation du serveur (bienvenue, liens, « À lire » des forums) : jamais effacés
+#   evenements, liens, serveurs = ce qui concerne les GN et vitrines des vrais comptes : jamais effacé
 #   salons / roles = salons et rôles créés pour les GN fictifs (effacés en mode nettoyer)
 # Ne touche à rien qui n'a pas été publié par le bot lui-même.
-import json, os, sys, time, urllib.request, urllib.error
+import json, os, re, sys, time, urllib.request, urllib.error
 
 API = 'https://discord.com/api/v10'
 JETON = os.environ.get('DISCORD_BOT_TOKEN', '')
 MODE = sys.argv[1] if len(sys.argv) > 1 else 'inventaire'
 CONF = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else {}
 GARDER = set(CONF.get('garder') or [])
+EVENEMENTS = set(CONF.get('evenements') or [])
+SERVEURS = set(CONF.get('serveurs') or [])
+LIENS = [re.compile(re.escape(x) + r'(?![\w-])') for x in CONF.get('liens') or []]
 EFFACER = MODE == 'nettoyer'
+
+
+# Ce message renvoie-t-il vers un GN ou une vitrine à garder ?
+def a_garder(m):
+    texte = json.dumps(m)
+    return any(x.search(texte) for x in LIENS)
 
 
 def appel(methode, chemin, corps=None):
@@ -55,11 +65,14 @@ total = {'messages': 0, 'fils': 0, 'evenements': 0, 'salons': 0, 'roles': 0}
 
 for g in appel('GET', '/users/@me/guilds') or []:
     gid = g['id']
+    if gid in SERVEURS:
+        print('Un serveur relié au GN d\'un vrai compte : laissé tel quel.')
+        continue
     print(f"Serveur « {g['name']} »")
     salons = appel('GET', f'/guilds/{gid}/channels') or []
     # 1. événements créés par le bot
     for ev in appel('GET', f'/guilds/{gid}/scheduled-events') or []:
-        if ev.get('creator_id') == bot:
+        if ev.get('creator_id') == bot and ev['id'] not in EVENEMENTS and not a_garder(ev):
             total['evenements'] += 1
             print(f"  événement : {ev.get('name')}")
             if EFFACER:
@@ -75,6 +88,9 @@ for g in appel('GET', '/users/@me/guilds') or []:
             continue
         vus.add(f['id'])
         if f.get('owner_id') == bot and f['id'] not in GARDER:
+            if LIENS and any(a_garder(m) for m in appel('GET', f"/channels/{f['id']}/messages?limit=100") or []):
+                GARDER.add(f['id'])
+                continue
             total['fils'] += 1
             print(f"  fil : {f.get('name')}")
             if EFFACER:
@@ -89,7 +105,7 @@ for g in appel('GET', '/users/@me/guilds') or []:
             if not page:
                 break
             for m in page:
-                if m['author']['id'] == bot and m['id'] not in GARDER and m.get('type') in (0, 19, 20, 21):
+                if m['author']['id'] == bot and m['id'] not in GARDER and m.get('type') in (0, 19, 20, 21) and not a_garder(m):
                     a_effacer.append(m['id'])
             avant = page[-1]['id']
             if len(page) < 100:
