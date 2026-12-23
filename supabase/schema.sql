@@ -3113,7 +3113,7 @@ create policy "logistique: suppression" on public.logistique for delete using (u
 -- =====================================================================
 -- Réglages de la page « Venir au GN » (ORGA+), lisibles des seuls inscrits (pas publics comme gns) :
 --   questions   : { arrivee, repas, couchage, covoit, aide } (absent = question posée)
---   adresse, acces, accueil (horaires), a_apporter : infos pratiques montrées aux inscrits
+--   adresse, acces, accueil (horaires), a_apporter : infos pratiques montrées aux inscrits (page « Infos pratiques », sans module)
 --   date_limite : AAAA-MM-JJ ; verrou : true = plus de modification par les inscrits après cette date
 --   capacites   : { "<couchage>": nombre de places }
 --   montage, rangement : quand et quoi, montré à ceux qui proposent leur aide
@@ -6911,7 +6911,7 @@ $$;
 revoke execute on function public.logistique_partenaire(uuid, uuid, jsonb, text) from public, anon;
 grant execute on function public.logistique_partenaire(uuid, uuid, jsonb, text) to authenticated;
 
--- Partenaires présents sur un GN, pour sa page publique et « Venir au GN » (sans le mot privé ni les infos pratiques)
+-- Partenaires présents sur un GN, pour sa page publique et « Infos pratiques » (sans le mot privé ni les infos pratiques)
 drop function if exists public.partenaires_du_gn(uuid);
 create or replace function public.partenaires_du_gn(g uuid)
 returns table (id uuid, slug text, nom text, genre text, categorie text, accroche text, ville text, logo_chemin text, accent text, presence text, emplacement text)

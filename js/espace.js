@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=115';
+import { getApi } from './api.js?v=116';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, lienDiscord, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
@@ -7,12 +7,12 @@ import {
   modulesActifs, appliquerApparence, marqueHtml, demanderInscription, completerProfil, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
-  choixDroitImageHtml, badgeDroitImage,
-} from './ui.js?v=115';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=115';
-import { confirmerPerte } from './saisie.js?v=115';
-import { creerGroupes, cibleHtml } from './groupes.js?v=115';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=115';
+  choixDroitImageHtml, badgeDroitImage, lienVitrine, CATEGORIES_PARTENAIRE,
+} from './ui.js?v=116';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=116';
+import { confirmerPerte } from './saisie.js?v=116';
+import { creerGroupes, cibleHtml } from './groupes.js?v=116';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=116';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=115'; // la même que dans les fichiers à la demande
+const VERSION = '?v=116'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -75,26 +75,26 @@ const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=115'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=116'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=115')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=115')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=115')),
-  stats: async () => avecPartage(await import('./pages-stats.js?v=115')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=115')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=116')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=116')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=116')),
+  stats: async () => avecPartage(await import('./pages-stats.js?v=116')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=116')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=115')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=116')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=115')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=116')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=115')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=116')).creerInscriptions(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=115')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=116')),
 };
 const charges = {};
 function charger(nom) {
@@ -114,7 +114,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=115`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=116`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -148,7 +148,7 @@ const groupesDuGn = () => (mod('groupes') ? api.listGroupes().catch(() => []) : 
 // ---------------------------------------------------------------------
 // Menu joueur et PNJ : Accueil et Mon inscription en haut, le reste en blocs repliables comme le menu orga
 // (un PNJ a « Ma fiche PNJ » à la place de la fiche perso et du BG).
-const MENU_JOUEUR_HAUT = [['accueil', 'Accueil'], ['inscription', 'Mon inscription']];
+const MENU_JOUEUR_HAUT = [['accueil', 'Accueil'], ['inscription', 'Mon inscription'], ['infos', 'Infos pratiques']];
 const MENU_JOUEUR = [
   ['Mon personnage', [
     ['personnage', 'Ma fiche de perso'],
@@ -203,6 +203,7 @@ const MENU_MJ = [
     ['fichiers-mj', 'Documents internes', 1],
   ]],
   ['Pratique', [
+    ['infos', 'Infos pratiques', 1],
     ['logistique', 'Logistique', 1],
     ['partenaires-gn', 'Partenaires présents', 2],
     ['paiements', 'Paiements', 2],
@@ -232,6 +233,7 @@ const vueConfigFiche = page('gestion', 'vueConfigFiche');
 const VUES = {
   accueil: () => (estMj() ? vueTableauDeBord() : vueAccueilJoueur()),
   inscription: vueInscription,
+  infos: vueInfosPratiques,
   personnage: vuePersonnage,
   bg: vueBg,
   envois: envoisUi.vueEnvois,
@@ -1460,6 +1462,42 @@ async function vueMaFichePnj() {
 }
 
 // ---------------------------------------------------------------------
+//  Infos pratiques : indispensables, donc toujours là (hors module), pour les inscrits comme pour les orgas.
+//  Réglées par l'ORGA+ dans Infos du GN > Infos pratiques (rangées dans logistique_reglages, que seuls les inscrits lisent).
+// ---------------------------------------------------------------------
+async function vueInfosPratiques() {
+  const [ev, R, surPlace] = await Promise.all([
+    api.getEvent(), api.getLogistiqueReglages(),
+    mod('partenaires') ? api.partenairesDuGn(gnCourant.id).catch(() => []) : [],
+  ]);
+  const aApporter = String(R.a_apporter || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const infos = [
+    ev.date_debut && ['Dates', esc(datesEvenement(ev))],
+    ev.lieu && ['Lieu', esc(ev.lieu)],
+    R.adresse && ['Adresse', `${esc(R.adresse)} · <a href="https://www.openstreetmap.org/search?query=${encodeURIComponent(R.adresse)}" target="_blank" rel="noopener">Voir sur la carte ↗</a>`],
+    R.accueil && ['Accueil', esc(R.accueil)],
+    R.acces && ['Accès', esc(R.acces)],
+  ].filter(Boolean);
+  const texte = texteEnParagraphes(ev.infos_pratiques);
+  const manque = !R.adresse && !R.accueil && !R.acces && !aApporter.length && !texte;
+  vue.innerHTML = `
+    <h1>Infos pratiques</h1>
+    ${estMjPlus() ? '<p><a href="#evenement/infos">Modifier les infos pratiques</a></p>' : ''}
+    ${manque ? `<div class="encart encart-discret">${infos.length ? 'L\'adresse, l\'accueil et l\'accès' : 'Les infos pratiques'} arrivent bientôt.</div>` : ''}
+    ${infos.length ? `<section class="carte"><h2>Venir sur place</h2>
+      <ul class="liste-infos">${infos.map(([k, v]) => `<li><strong>${k}</strong> ${v}</li>`).join('')}</ul></section>` : ''}
+    ${aApporter.length ? `<section class="carte"><h2>À apporter</h2><ul>${aApporter.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+    ${texte ? `<section class="carte"><h2>Bon à savoir</h2><div class="texte">${texte}</div></section>` : ''}
+    ${surPlace.length ? `<section class="carte"><h2>Sur place : artisans et boutiques</h2>
+      <p class="aide">Les partenaires présents sur le GN : pensez-y pour une réparation, un costume ou un accessoire.</p>
+      <ul class="liste-infos">${surPlace.map((p) => `<li><strong><a href="${esc(lienVitrine(p))}" target="_blank">${esc(p.nom)}</a></strong>
+        <small class="aide">${esc(p.genre === 'association' ? 'Association' : CATEGORIES_PARTENAIRE[p.categorie] || 'Partenaire')}</small>
+        ${p.presence ? `<br>${esc(p.presence)}` : ''}${p.emplacement ? `<br><small>Où : ${esc(p.emplacement)}</small>` : ''}</li>`).join('')}</ul>
+    </section>` : ''}
+    ${mod('logistique') && !estMj() ? '<p class="aide">Pour indiquer votre arrivée, vos repas ou votre couchage : <a href="#logistique">Venir au GN</a>.</p>' : ''}`;
+}
+
+// ---------------------------------------------------------------------
 //  Mon inscription (le « profil » du joueur propre à ce GN)
 // ---------------------------------------------------------------------
 async function vueInscription() {
@@ -1481,6 +1519,7 @@ async function vueInscription() {
       ${tarifsHtml(gnCourant)}
       <p>Vos ORGA référents : ${nomsReferents(refs)}</p>
       <p class="aide">Vos infos personnelles (contacts, urgence, santé…) sont dans votre <a href="#profil">profil global</a> (ForgeRôle), commun à tous vos GN.</p>
+      <p>Adresse, accueil, accès, quoi apporter : tout est dans les <a href="#infos">infos pratiques</a>.</p>
       ${mod('logistique') ? '<p>Repas, couchage, covoiturage : remplissez la page <a href="#logistique">Venir au GN</a>.</p>' : ''}
     </section>
     ${mod('paiements') ? await charger('outils').then((o) => o.monPaiementHtml()) : ''}

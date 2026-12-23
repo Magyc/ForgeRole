@@ -250,7 +250,7 @@ async function alerteSaisie(s) {
   verifier('lien accepté : on change de page', s.dialogues.length === 4 && await hash() === '#accueil', 'la page n\'a pas changé');
 
   // un texte effacé ou remis comme avant ne compte plus ; un formulaire enregistré non plus
-  await allerA(s, 'evenement', 'enregistrement');
+  await allerA(s, 'evenement/infos', 'enregistrement');
   const avant = await page.inputValue('#e-infos');
   s.dialogues = [];
   await page.fill('#e-infos', `${avant} essai`);
@@ -261,14 +261,28 @@ async function alerteSaisie(s) {
   await allerA(s, 'evenement/discord', 'adresse d\'un onglet');
   verifier('adresse d\'un onglet : il s\'ouvre', await page.locator('#form-discord').isVisible() && !(await page.locator('#form-ev').isVisible()), 'autre onglet affiché');
   if (DEMO) { // écrit dans la base : seulement en démo
-    await allerA(s, 'evenement', 'enregistrement');
+    await allerA(s, 'evenement/infos', 'enregistrement');
     await page.fill('#e-infos', `${avant} essai`);
-    await page.click('#form-ev [type=submit]');
+    await page.click('#form-infos [type=submit]');
     await page.waitForSelector('.toast-ok');
     await vuePrete(s);
     await lien('accueil');
     await vuePrete(s);
     verifier('texte enregistré : aucune question', !s.dialogues.length && await hash() === '#accueil', `question posée après l'enregistrement`);
+
+    // les infos pratiques ne dépendent d'aucun module : « Venir au GN » éteint, l'adresse reste réglable et visible
+    await allerA(s, 'evenement/modules', 'infos pratiques sans module');
+    await page.uncheck('[name=mod-logistique]');
+    await page.click('#form-apparence [type=submit]');
+    await page.waitForFunction(() => !document.querySelector('#menu-contenu a[href="#logistique"]'));
+    await vuePrete(s);
+    await allerA(s, 'evenement/infos', 'infos pratiques sans module');
+    await page.fill('#e-adresse', 'Le Moulin, 35000 Rennes (essai)');
+    await page.click('#form-infos [type=submit]');
+    await page.waitForSelector('.toast-ok');
+    await allerA(s, 'infos', 'infos pratiques sans module');
+    verifier('infos pratiques : toujours là sans le module « Venir au GN »', await page.locator('#menu-contenu a[href="#infos"]').count() === 1
+      && /Le Moulin/.test(await page.locator('#vue').innerText()) && /À apporter/i.test(await page.locator('#vue').innerText()), 'page absente ou incomplète');
 
     await allerA(s, 'competences', 'deux formulaires');
     await page.fill('#c-desc', 'Description en cours');

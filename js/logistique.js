@@ -1,8 +1,8 @@
-// « Venir au GN » (lot T) : la page des inscrits (infos pratiques, arrivée, repas, couchage,
+// « Venir au GN » (lot T) : la page des inscrits (arrivée, repas, couchage,
 // covoiturage, aide au montage et au rangement) et les vues des orgas, prêtes à imprimer :
 // liste d'accueil avec pointage, fiche cuisine, plan de couchage, covoiturage par ville, bénévoles.
 // Chaque question est facultative : l'ORGA+ choisit ce qu'il demande dans les réglages.
-import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, datesEvenement, lienVitrine, CATEGORIES_PARTENAIRE } from './ui.js?v=115';
+import { esc, toast, action, fmtDateCourte, badgeRole, ROLES_GN, lienVitrine } from './ui.js?v=116';
 
 // ctx : le même que pour les outils des orgas ; aides : fonctions partagées de outils.js
 export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates }) {
@@ -48,11 +48,10 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
   // ===================================================================
   async function vueVenir(param) {
     const R = await api.getLogistiqueReglages().catch(() => ({}));
-    const [l, covoits, comptes, surPlace] = await Promise.all([
+    const [l, covoits, comptes] = await Promise.all([
       api.getMaLogistique(),
       pose(R, 'covoit') ? api.listCovoiturages().catch(() => []) : [],
       pose(R, 'couchage') ? api.comptesCouchages().catch(() => []) : [],
-      mod('partenaires') ? api.partenairesDuGn(gn().id).catch(() => []) : [],
     ]);
     const ev = gn();
     const repas = repasDu(ev);
@@ -70,15 +69,6 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
         .map((j) => `<option value="${j}"${j === valeur ? ' selected' : ''}>${esc(fmtJour(j))}</option>`).join('')}</select>`
       : `<input id="${id}" name="${nom}" type="date" value="${esc(valeur || '')}">`);
     const ancien = (k) => (l?.[k] && !l?.[`${k}_jour`] ? `<small>Vous aviez écrit : « ${esc(l[k])} »</small>` : '');
-    const aApporter = String(R.a_apporter || '').split('\n').map((x) => x.trim()).filter(Boolean);
-    const carte = R.adresse ? `https://www.openstreetmap.org/search?query=${encodeURIComponent(R.adresse)}` : null;
-    const infos = [
-      ev.date_debut && ['Dates', esc(datesEvenement(ev))],
-      ev.lieu && ['Lieu', esc(ev.lieu)],
-      R.adresse && ['Adresse', `${esc(R.adresse)} · <a href="${carte}" target="_blank" rel="noopener">Voir sur la carte ↗</a>`],
-      R.accueil && ['Accueil', esc(R.accueil)],
-      R.acces && ['Accès', esc(R.acces)],
-    ].filter(Boolean);
     const libreCouchage = (c) => (cap[c] ? Math.max(0, cap[c] - (pris.get(c) || 0) + (l?.couchage === c ? 1 : 0)) : null);
 
     vue.innerHTML = `
@@ -87,13 +77,12 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
       ${l?.place || (l?.arrive_le) ? `<div class="encart encart-ok">${l.place ? `Votre place : <strong>${esc(texteCouchage(l))}</strong>. ` : ''}${l.arrive_le ? `Arrivée enregistrée le ${esc(fmtDateCourte(l.arrive_le))}. Bon jeu !` : ''}</div>` : ''}
       ${ongletsHtml(estMj() ? 'venir' : 'logistique', [
     ['reponses', 'Ma venue'],
-    ...(infos.length || aApporter.length || surPlace.length ? [['infos', 'Infos pratiques']] : []),
     ...(pose(R, 'covoit') ? [['covoit', `Covoiturages${autres.length ? ` (${autres.length})` : ''}`]] : []),
   ])}
       ${limite ? `<div data-panneau="reponses" class="encart ${passee ? 'encart-attention' : 'encart-discret'}">${passee
     ? (verrouille ? `La date limite (${esc(fmtJour(limite))}) est passée : vos réponses ne sont plus modifiables. Pour un changement, écrivez à l'orga.` : `La date limite (${esc(fmtJour(limite))}) est passée : prévenez l'orga si vous changez quelque chose.`)
     : `À remplir avant le <strong>${esc(fmtJour(limite))}</strong>. Vous pourrez modifier vos réponses jusque-là.`}</div>` : ''}
-      <p class="aide" data-panneau="reponses">Ces infos aident l'orga à prévoir l'accueil, les repas, les couchages et les trajets.${pose(R, 'repas') ? ' Votre régime alimentaire se règle dans votre <a href="#profil/sante">profil</a>.' : ''}</p>
+      <p class="aide" data-panneau="reponses">Ces infos aident l'orga à prévoir l'accueil, les repas, les couchages et les trajets.${pose(R, 'repas') ? ' Votre régime alimentaire se règle dans votre <a href="#profil/sante">profil</a>.' : ''} Adresse, accueil, accès, quoi apporter : voir les <a href="#infos">infos pratiques</a>.</p>
       <form id="form-logistique" class="formulaire carte" data-panneau="reponses"><fieldset class="sans-cadre"${verrouille ? ' disabled' : ''}>
         ${pose(R, 'arrivee') ? `<h2>Arrivée et départ</h2>
         <div class="formulaire grille">
@@ -132,16 +121,6 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
           <strong>${esc(c.prenom || '')} ${esc(c.nom || '')}</strong> · ${esc(c.covoit_ville || 'ville non précisée')}${maVille && sansAccent(c.covoit_ville) === maVille ? ' <span class="badge">même ville</span>' : ''}
           ${quand(c, 'arrivee') ? `<br><small>Arrivée ${esc(quand(c, 'arrivee'))}${quand(c, 'depart') ? ` · départ ${esc(quand(c, 'depart'))}` : ''}</small>` : ''}${c.covoit_contact ? `<br><small>Contact : ${esc(c.covoit_contact)}</small>` : ''}</li>`).join('')}</ul>`
     : '<p class="vide">Aucune annonce visible pour l\'instant.</p>'}
-      </section>` : ''}
-      ${infos.length || aApporter.length ? `<section class="carte infos-pratiques" data-panneau="infos"><h2>Infos pratiques</h2>
-        ${infos.length ? `<ul class="liste-infos">${infos.map(([k, v]) => `<li><strong>${k}</strong> ${v}</li>`).join('')}</ul>` : ''}
-        ${aApporter.length ? `<h3>À apporter</h3><ul>${aApporter.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      </section>` : ''}
-      ${surPlace.length ? `<section class="carte" data-panneau="infos"><h2>Sur place : artisans et boutiques</h2>
-        <p class="aide">Les partenaires présents sur le GN : pensez-y pour une réparation, un costume ou un accessoire.</p>
-        <ul class="liste-infos">${surPlace.map((p) => `<li><strong><a href="${esc(lienVitrine(p))}" target="_blank">${esc(p.nom)}</a></strong>
-          <small class="aide">${esc(p.genre === 'association' ? 'Association' : CATEGORIES_PARTENAIRE[p.categorie] || 'Partenaire')}</small>
-          ${p.presence ? `<br>${esc(p.presence)}` : ''}${p.emplacement ? `<br><small>Où : ${esc(p.emplacement)}</small>` : ''}</li>`).join('')}</ul>
       </section>` : ''}`;
 
     brancherOnglets();
@@ -553,13 +532,7 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
         <div class="cases cases-colonne">${QUESTIONS.map(([k, t]) => `<label class="case"><input type="checkbox" name="q-${k}"${pose(R, k) ? ' checked' : ''}> ${esc(t)}</label>`).join('')}</div>
         <p class="aide">Les remarques libres sont toujours proposées. Une question décochée disparaît de la page des inscrits et des vues des orgas (les réponses déjà données sont gardées).</p>
       </section>
-      <section class="carte"><h2>Infos pratiques</h2>
-        <p class="aide">Montrées aux seuls inscrits du GN, en haut de leur page « Venir au GN ».</p>
-        <div class="champ"><label for="lr-adresse">Adresse exacte</label><input id="lr-adresse" name="adresse" value="${esc(R.adresse || '')}" placeholder="Lieu-dit, rue, code postal, ville"><small>Un lien « Voir sur la carte » est ajouté.</small></div>
-        <div class="champ"><label for="lr-accueil">Horaires d'accueil</label><input id="lr-accueil" name="accueil" value="${esc(R.accueil || '')}" placeholder="Vendredi de 17 h à 21 h, samedi de 8 h 30 à 9 h 30"></div>
-        <div class="champ"><label for="lr-acces">Accès</label><textarea id="lr-acces" name="acces" rows="3" placeholder="Parking, gare la plus proche, navette…">${esc(R.acces || '')}</textarea></div>
-        <div class="champ"><label for="lr-apporter">À apporter</label><textarea id="lr-apporter" name="a_apporter" rows="4" placeholder="Duvet&#10;Lampe frontale&#10;Gourde">${esc(R.a_apporter || '')}</textarea><small>Un élément par ligne.</small></div>
-      </section>
+      <p class="encart encart-discret">L'adresse, les horaires d'accueil, l'accès et ce qu'il faut apporter se règlent dans <a href="#evenement/infos">Infos du GN, onglet Infos pratiques</a>.</p>
       <section class="carte"><h2>Date limite</h2>
         <div class="formulaire grille">
           <div class="champ"><label for="lr-limite">Répondre avant le</label><input id="lr-limite" name="date_limite" type="date" value="${esc(R.date_limite || '')}"></div>
@@ -592,16 +565,15 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
       }).filter(Boolean))];
       const t = (n) => f.elements[n].value.trim() || null;
       const reglages = {
-        ...R,
         questions: Object.fromEntries(QUESTIONS.map(([k]) => [k, f.elements[`q-${k}`].checked])),
-        adresse: t('adresse'), accueil: t('accueil'), acces: t('acces'), a_apporter: t('a_apporter'),
         date_limite: t('date_limite'), verrou: f.verrou.checked, capacites, montage: t('montage'), rangement: t('rangement'),
       };
       action(e.submitter, async () => {
         const d = { repas: lignes(f.repas.value), couchages };
         await api.saveEvent(d);
         ctx.majGn(d);
-        await api.saveLogistiqueReglages(reglages);
+        // relus juste avant : les infos pratiques (Infos du GN) sont rangées au même endroit
+        await api.saveLogistiqueReglages({ ...await api.getLogistiqueReglages(), ...reglages });
         await vueLogistiqueOrga('reglages');
       }, 'Réglages enregistrés.');
     };

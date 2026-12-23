@@ -5,13 +5,13 @@ import {
   recrutePnj, DROITS_IMAGE, gnTermine, badgeStatut, badgeRole, avatarHtml, estOrgaRole, telechargerCsv, champsFiche, SEXES, libelleDroitImage,
   lireFormulaire, champsProfilHtml, boutonsFichierHtml, brancherBoutonsFichier, champsPersoHtml, donneesPerso, champsFichePnj, champsHtml,
   lireChamps, joursAvant, enCsv,
-} from './ui.js?v=115';
-import { documentsManquants } from './envois.js?v=115';
-import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=115';
-import { creerZip } from './zip.js?v=115';
+} from './ui.js?v=116';
+import { documentsManquants } from './envois.js?v=116';
+import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=116';
+import { creerZip } from './zip.js?v=116';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=115';
+export const VERSION = '?v=116';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -34,12 +34,13 @@ async function carteGnPretHtml(ev, suivi) {
     mod('competences') ? api.listCompetences().catch(() => []) : [],
     mod('equipe') ? api.listEquipe().catch(() => []) : [],
     mod('faq') ? api.listFaq().catch(() => []) : [],
-    mod('logistique') ? api.getLogistiqueReglages().catch(() => ({})) : {},
+    api.getLogistiqueReglages().catch(() => ({})),
   ]);
   // [libellé, fait ?, lien]
   const points = [
     ['Dates du jeu', !!ev.date_debut, '#evenement'],
     ['Lieu', !!ev.lieu, '#evenement'],
+    ['Infos pratiques (adresse, accueil)', !!(logReglages.adresse && logReglages.accueil), '#evenement/infos'],
     ['Présentation du jeu', !!(ev.presentation || '').trim(), '#evenement'],
     ['Nombre de places', ev.places_max != null, '#evenement/inscriptions'],
     ['Prix ou lien de billetterie', !!(ev.prix_joueur || ev.billetterie_url), '#evenement/inscriptions'],
@@ -50,7 +51,7 @@ async function carteGnPretHtml(ev, suivi) {
     mod('securite') && ['Charte publiée', !!suivi.charte, '#charte'],
     mod('faq') && ['FAQ remplie', faq.length > 0, '#faq'],
     mod('taches') && ['Tâches des joueurs', taches.length > 0, '#taches'],
-    mod('logistique') && ['« Venir au GN » réglé (adresse, accueil)', !!(logReglages.adresse || logReglages.accueil), '#logistique/reglages'],
+    mod('logistique') && ['« Venir au GN » réglé (questions, repas, date limite)', !!logReglages.questions, '#logistique/reglages'],
   ].filter(Boolean);
   const restent = points.filter(([, ok]) => !ok);
   const publie = etat.gnCourant?.statut === 'publie';

@@ -1031,7 +1031,6 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .liste-infos li { padding: .35rem 0; border-bottom: 1px solid var(--bordure); }
 .liste-infos li:last-child { border-bottom: 0; }
 .liste-infos strong { display: inline-block; min-width: 6.5rem; color: var(--texte-doux); font-weight: 600; }
-.infos-pratiques h3 { margin: .8rem 0 .3rem; font-size: 1rem; }
 #lg-contenu .jauge-barre { margin: .2rem 0 .8rem; }
 #lg-contenu input[data-place] { min-width: 8rem; padding: .3rem .5rem; }
 #form-logistique .grille { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }

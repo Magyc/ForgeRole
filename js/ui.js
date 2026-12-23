@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=115';
-import { debutEnregistrement } from './saisie.js?v=115';
+import { markdownHtml } from './markdown.js?v=116';
+import { debutEnregistrement } from './saisie.js?v=116';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -608,7 +608,7 @@ export const MODULES = [
   // outils des orgas (lot J) : désactivés tant que l'ORGA+ ne les coche pas
   ['liens', 'Liens entre persos', 'Alliés, rivaux, familles… et carte des relations. Chaque joueur voit les liens connus sur sa fiche.', false],
   ['paiements', 'Suivi des paiements', 'Qui a payé quoi, à la main ou en important l\'export de la billetterie. Chacun voit son statut.', false],
-  ['logistique', 'Venir au GN (logistique)', 'Infos pratiques, arrivée, repas, couchage, covoiturage, aide au montage et au rangement : chacun remplit, les orgas ont la liste d\'accueil, la fiche cuisine, le plan de couchage et les exports.', false],
+  ['logistique', 'Venir au GN (logistique)', 'Arrivée, repas, couchage, covoiturage, aide au montage et au rangement : chacun remplit, les orgas ont la liste d\'accueil, la fiche cuisine, le plan de couchage et les exports.', false],
   ['trombi', 'Trombinoscope', 'Photos et noms de persos des inscrits qui l\'acceptent, visibles des membres du GN.', false],
   ['retours', 'Retours après le jeu', 'Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).', false],
   ['envois', 'Documents à envoyer', 'Les orgas demandent des documents (autorisation parentale, certificat, photo…) ; chaque inscrit dépose le sien depuis son espace, l\'orga le valide ou le refuse avec un motif. Effacés 3 mois après le jeu.', false],

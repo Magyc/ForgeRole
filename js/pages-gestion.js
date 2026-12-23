@@ -4,11 +4,11 @@ import {
   esc, fmtDateCourte, toast, action, lireFormulaire, fmtDateHeure, nomComplet, boutonsFichierHtml, brancherBoutonsFichier, modulesActifs,
   redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
   champsRetour, badgeRole, carteMembreHtml, estOrgaRole,
-} from './ui.js?v=115';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=115';
+} from './ui.js?v=116';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=116';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=115';
+export const VERSION = '?v=116';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -288,11 +288,11 @@ async function dessinerBotDiscord(discord, ev) {
 const accentDuTheme = (t) => (AMBIANCES[t] || AMBIANCES.sombre).accent;
 
 async function vueEvenement() {
-  const [ev, code, discord] = await Promise.all([api.getEvent(), api.getCodeInvitation().catch(() => ''), api.getDiscord().catch(() => null)]);
+  const [ev, R, code, discord] = await Promise.all([api.getEvent(), api.getLogistiqueReglages(), api.getCodeInvitation().catch(() => ''), api.getDiscord().catch(() => null)]);
   vue.innerHTML = `
     <h1>Infos du GN</h1>
     <p class="aide">Ces informations s'affichent sur la page publique du GN et dans l'espace des joueurs.</p>
-    ${ongletsHtml('evenement', [['presentation', 'Présentation et dates'], ['inscriptions', 'Inscriptions et tarifs'], ['apparence', 'Apparence'], ['modules', 'Modules'], ['discord', 'Discord']])}
+    ${ongletsHtml('evenement', [['presentation', 'Présentation et dates'], ['infos', 'Infos pratiques'], ['inscriptions', 'Inscriptions et tarifs'], ['apparence', 'Apparence'], ['modules', 'Modules'], ['discord', 'Discord']])}
     <form id="form-ev" class="formulaire grille carte" data-panneau="presentation inscriptions">
       <div class="panneau" data-panneau="presentation">
       <div class="champ"><label for="e-nom">Nom du GN</label><input id="e-nom" name="nom" value="${esc(ev.nom)}" required></div>
@@ -307,7 +307,6 @@ async function vueEvenement() {
       <div class="champ"><label for="e-annees">Années écoulées en jeu depuis</label><input id="e-annees" name="annees_ecoulees" type="number" min="0" value="${esc(ev.annees_ecoulees ?? 0)}"><small>L'âge des persos repris avance d'autant.</small></div>
       ` : ''}
       <div class="champ pleine"><label for="e-pres">Présentation du jeu (page d'accueil)</label><textarea data-md id="e-pres" name="presentation" rows="8">${esc(ev.presentation)}</textarea><small>Laissez une ligne vide entre deux paragraphes. Les boutons au-dessus mettent en forme le texte (gras, listes, liens…).</small></div>
-      <div class="champ pleine"><label for="e-infos">Infos pratiques</label><textarea data-md id="e-infos" name="infos_pratiques" rows="6">${esc(ev.infos_pratiques)}</textarea></div>
       </div>
       <div class="panneau" data-panneau="inscriptions">
       <div class="champ"><label for="e-places">Nombre de places joueurs</label><input id="e-places" name="places_max" type="number" min="1" value="${esc(ev.places_max ?? '')}" placeholder="Illimité"><small>Au-delà, les inscriptions passent en liste d'attente.</small></div>
@@ -326,6 +325,21 @@ async function vueEvenement() {
         <small>Tant qu'il reste des places, votre GN paraît chaque lundi dans #recherche-joueurs-pnj, sur le Discord de ForgeRôle. Jamais pour un GN sur invitation.</small></div>
       </div>
       <div class="actions pleine"><a class="bouton bouton-secondaire" href="gn.html?g=${encodeURIComponent(etat.gnCourant.slug)}" target="_blank">Voir la page du GN</a><button class="bouton" type="submit">Enregistrer</button></div>
+    </form>
+
+    <form id="form-infos" class="formulaire" data-panneau="infos">
+      <section class="carte"><h2>Pour tout le monde</h2>
+        <p class="aide">Sur la page publique du GN, et dans l'espace des inscrits.</p>
+        <div class="champ"><label for="e-infos">Infos pratiques générales</label><textarea data-md id="e-infos" name="infos_pratiques" rows="6">${esc(ev.infos_pratiques)}</textarea></div>
+      </section>
+      <section class="carte"><h2>Pour les inscrits seulement</h2>
+        <p class="aide">Sur leur page « <a href="#infos">Infos pratiques</a> », jamais sur la page publique.</p>
+        <div class="champ"><label for="e-adresse">Adresse exacte</label><input id="e-adresse" name="adresse" value="${esc(R.adresse || '')}" placeholder="Lieu-dit, rue, code postal, ville"><small>Un lien « Voir sur la carte » est ajouté.</small></div>
+        <div class="champ"><label for="e-accueil">Horaires d'accueil</label><input id="e-accueil" name="accueil" value="${esc(R.accueil || '')}" placeholder="Vendredi de 17 h à 21 h, samedi de 8 h 30 à 9 h 30"></div>
+        <div class="champ"><label for="e-acces">Accès</label><textarea id="e-acces" name="acces" rows="3" placeholder="Parking, gare la plus proche, navette…">${esc(R.acces || '')}</textarea></div>
+        <div class="champ"><label for="e-apporter">À apporter</label><textarea id="e-apporter" name="a_apporter" rows="4" placeholder="Duvet&#10;Lampe frontale&#10;Gourde">${esc(R.a_apporter || '')}</textarea><small>Un élément par ligne.</small></div>
+      </section>
+      <div class="actions"><button class="bouton" type="submit">Enregistrer</button></div>
     </form>
 
     <form id="form-discord" class="formulaire grille carte" data-panneau="discord">
@@ -369,6 +383,17 @@ async function vueEvenement() {
     </details>`;
   brancherOnglets();
   dessinerBotDiscord(discord, ev);
+  const fi = document.getElementById('form-infos');
+  fi.onsubmit = (e) => {
+    e.preventDefault();
+    const { infos_pratiques, ...reserves } = lireFormulaire(fi);
+    action(e.submitter, async () => {
+      await api.saveEvent({ infos_pratiques });
+      etat.gnCourant = { ...etat.gnCourant, infos_pratiques };
+      // relus juste avant : les réglages de « Venir au GN » sont rangés au même endroit
+      await api.saveLogistiqueReglages({ ...await api.getLogistiqueReglages(), ...reserves });
+    }, 'Infos pratiques enregistrées.');
+  };
   const fd = document.getElementById('form-discord');
   fd.onsubmit = (e) => {
     e.preventDefault();
