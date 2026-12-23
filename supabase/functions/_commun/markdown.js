@@ -36,7 +36,8 @@ function enLigne(texte) {
   return t.replace(/\u0000(\d+)\u0001/g, (_, i) => cote[+i]);
 }
 
-export function markdownHtml(source) {
+// profondeur : citations dans des citations, 5 au plus (au-delà, le texte est gardé tel quel)
+export function markdownHtml(source, profondeur = 0) {
   const lignes = String(source ?? '').replace(/[\u0000\u0001]/g, '').replace(/\r\n?/g, '\n').split('\n');
   const html = [];
   let para = [];
@@ -49,7 +50,7 @@ export function markdownHtml(source) {
     html.push(`<${liste.type}${debut}>${liste.items.map((x) => `<li>${enLigne(x)}</li>`).join('')}</${liste.type}>`);
     liste = null;
   };
-  const fermerCitation = () => { if (citation.length) html.push(`<blockquote>${markdownHtml(citation.join('\n'))}</blockquote>`); citation = []; };
+  const fermerCitation = () => { if (citation.length) html.push(`<blockquote>${markdownHtml(citation.join('\n'), profondeur + 1)}</blockquote>`); citation = []; };
   const toutFermer = () => { fermerPara(); fermerListe(); fermerCitation(); };
 
   for (let i = 0; i < lignes.length; i++) {
@@ -62,13 +63,13 @@ export function markdownHtml(source) {
       html.push(`<pre><code>${escMd(code.join('\n'))}</code></pre>`);
       continue;
     }
-    if (/^>>> ?/.test(l)) { // >>> : tout le reste est cité
+    if (profondeur < 5 && /^>>> ?/.test(l)) { // >>> : tout le reste est cité
       toutFermer();
       citation = [l.replace(/^>>> ?/, ''), ...lignes.slice(i + 1)];
       fermerCitation();
       break;
     }
-    if ((m = l.match(/^> ?(.*)$/))) { fermerPara(); fermerListe(); citation.push(m[1]); continue; }
+    if (profondeur < 5 && (m = l.match(/^> ?(.*)$/))) { fermerPara(); fermerListe(); citation.push(m[1]); continue; }
     fermerCitation();
     if (!l.trim()) { fermerPara(); fermerListe(); continue; }
     if ((m = l.match(/^(#{1,3}) +(\S.*)$/))) {

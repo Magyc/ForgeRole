@@ -1,6 +1,6 @@
 // Page d'accueil de ForgeRôle : présentation de l'outil et liste des GN.
 import { getApi } from './api.js?v=121';
-import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, jaugeDonsHtml, completerPied, afficherEncarts } from './ui.js?v=121';
+import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, jaugeDonsHtml, completerPied, afficherEncarts, avecListeAttente } from './ui.js?v=121';
 import { markdownEnTexte } from './markdown.js?v=121';
 
 const api = await getApi();
@@ -16,7 +16,7 @@ function etiquettes(g, nb) {
   const e = [];
   if (g.places_max) {
     const reste = g.places_max - nb.joueurs;
-    e.push(reste > 0 ? [`${reste} place${reste > 1 ? 's' : ''} joueur`, ''] : ['Complet · liste d\'attente', 'attention']);
+    e.push(reste > 0 ? [`${reste} place${reste > 1 ? 's' : ''} joueur`, ''] : [avecListeAttente(g) ? 'Complet · liste d\'attente' : 'Complet', 'attention']);
   }
   if (recrutePnj(g) && nb.pnj < g.places_pnj) e.push(['PNJ recherchés', 'ok']);
   if (g.inscription_mode === 'invitation') e.push(['Sur invitation', '']);

@@ -847,11 +847,15 @@ async function vueConfigFiche(type = 'perso') {
       e.preventDefault();
       lire();
       // clé stable : gardée pour un champ existant, tirée de l'intitulé pour un nouveau
-      const prises = new Set();
+      // (les clés existantes sont prises d'avance : un nouveau champ du même nom, placé plus haut, ne doit pas récupérer leurs réponses)
+      const prises = new Set(['nom', 'age', ...champs.map((c) => c.cle).filter(Boolean)]);
       const final = champs.map((c) => {
-        let cle = c.cle || versCle(c.libelle);
-        while (prises.has(cle) || ['nom', 'age'].includes(cle)) cle += '_2';
-        prises.add(cle);
+        let { cle } = c;
+        if (!cle) {
+          cle = versCle(c.libelle);
+          while (prises.has(cle)) cle += '_2';
+          prises.add(cle);
+        }
         const r = { cle, libelle: c.libelle, type: c.type || 'texte' };
         if (r.type === 'choix') r.options = c.options || '';
         if (c.aide) r.aide = c.aide;

@@ -629,22 +629,23 @@ insert into public.signalements_photos (gn_id, auteur, type, cible, motif, statu
 -- ---------------------------------------------------------------------
 --  14. Demandes à l'admin ForgeRôle et questions aux orgas
 -- ---------------------------------------------------------------------
-insert into public.demandes (id, motif, nom, email, sujet, message, details, user_id, statut, notes_internes, gn_id, created_at) values
+insert into public.demandes (id, motif, nom, email, sujet, message, details, user_id, statut, gn_id, created_at) values
   (pg_temp.c(401), 'creer_gn', 'Association Les Rôlistes du Lac', 'roliste-du-lac@forgerole-test.invalid', 'Héberger notre GN',
-   'Bonjour, nous organisons un GN de 60 joueurs au printemps près d''Annecy. Pouvons-nous utiliser ForgeRôle ?', '{}', null, 'nouvelle', null, null, now() - interval '1 day'),
+   'Bonjour, nous organisons un GN de 60 joueurs au printemps près d''Annecy. Pouvons-nous utiliser ForgeRôle ?', '{}', null, 'nouvelle', null, now() - interval '1 day'),
   (pg_temp.c(402), 'partenariat', 'Boutique Le Dé Pipé', 'de-pipe@forgerole-test.invalid', 'Encart sur le site',
-   'Bonjour, nous vendons des jeux et du matériel de GN à Grenoble. Comment apparaître dans l''annuaire ?', '{}', null, 'en_cours',
-   'Leur proposer de créer une vitrine. Relancer s''ils ne répondent pas sous 15 jours.', null, now() - interval '6 days'),
+   'Bonjour, nous vendons des jeux et du matériel de GN à Grenoble. Comment apparaître dans l''annuaire ?', '{}', null, 'en_cours', null, now() - interval '6 days'),
   (pg_temp.c(403), 'technique', 'Paul Nouveau', 'paul.nouveau@forgerole-test.invalid', 'Je ne reçois pas l''e-mail de confirmation',
-   'J''ai créé mon compte mais je ne vois pas l''e-mail.', '{}', pg_temp.u(19), 'traitee', null, null, now() - interval '1 day'),
+   'J''ai créé mon compte mais je ne vois pas l''e-mail.', '{}', pg_temp.u(19), 'traitee', null, now() - interval '1 day'),
   (pg_temp.c(404), 'suggestion', 'Inès Bernard', 'ines.bernard@forgerole-test.invalid', 'Mode clair',
-   'Ce serait bien d''avoir un thème clair pour lire les BG en plein jour.', '{"genre": "idee", "page": "bg", "role": "joueur"}', pg_temp.u(4), 'nouvelle', null, null, now() - interval '3 hours'),
+   'Ce serait bien d''avoir un thème clair pour lire les BG en plein jour.', '{"genre": "idee", "page": "bg", "role": "joueur"}', pg_temp.u(4), 'nouvelle', null, now() - interval '3 hours'),
   (pg_temp.c(405), 'question', 'Hugo Petit', 'hugo.petit@forgerole-test.invalid', 'Arrivée le samedi',
-   'Bonjour, je ne pourrai arriver que le samedi matin. Est-ce que je rate quelque chose d''important ?', '{}', pg_temp.u(5), 'en_cours', null, pg_temp.g(1), now() - interval '2 days'),
+   'Bonjour, je ne pourrai arriver que le samedi matin. Est-ce que je rate quelque chose d''important ?', '{}', pg_temp.u(5), 'en_cours', pg_temp.g(1), now() - interval '2 days'),
   (pg_temp.c(406), 'question', 'Manon Laurent', 'manon.laurent@forgerole-test.invalid', 'Une place va se libérer ?',
-   'Bonjour, je suis en liste d''attente : avez-vous des désistements ?', '{}', pg_temp.u(9), 'nouvelle', null, pg_temp.g(2), now() - interval '5 hours'),
+   'Bonjour, je suis en liste d''attente : avez-vous des désistements ?', '{}', pg_temp.u(9), 'nouvelle', pg_temp.g(2), now() - interval '5 hours'),
   (pg_temp.c(407), 'autre', 'Visiteur', 'visiteur@forgerole-test.invalid', 'Merci',
-   'Juste un mot pour dire que le site est super.', '{}', null, 'archivee', null, null, now() - interval '20 days');
+   'Juste un mot pour dire que le site est super.', '{}', null, 'archivee', null, now() - interval '20 days');
+insert into public.demandes_notes (demande_id, notes) values
+  (pg_temp.c(402), 'Leur proposer de créer une vitrine. Relancer s''ils ne répondent pas sous 15 jours.');
 insert into public.demande_messages (demande_id, auteur, de_la_forge, texte, envoye_le, created_at) values
   (pg_temp.c(402), null, true, 'Bonjour ! Le plus simple est de créer un compte puis une vitrine depuis la page Partenaires. Nous la validons ensuite.', now() - interval '5 days', now() - interval '5 days'),
   (pg_temp.c(402), null, false, 'Merci, nous allons regarder ça cette semaine.', null, now() - interval '4 days'),

@@ -56,7 +56,7 @@ function dessinerDetails() {
 form.querySelectorAll('[name=motif]').forEach((r) => { r.onchange = dessinerDetails; });
 
 const demande = new URLSearchParams(location.search).get('motif');
-const choix = form.querySelector(`[name=motif][value="${demande}"]`) || form.querySelector('[name=motif][value=question]');
+const choix = form.querySelector(`[name=motif][value="${CSS.escape(demande || '')}"]`) || form.querySelector('[name=motif][value=question]');
 choix.checked = true;
 dessinerDetails();
 

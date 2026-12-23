@@ -21,6 +21,8 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
   const repasDu = (ev) => (Array.isArray(ev?.repas) ? ev.repas : []);
   const couchagesDu = (ev) => (Array.isArray(ev?.couchages) && ev.couchages.length ? ev.couchages : COUCHAGES_DEFAUT);
   const pose = (R, q) => R?.questions?.[q] !== false;
+  // places par couchage : des nombres, quoi que contienne la base
+  const capacitesDe = (R) => Object.fromEntries(Object.entries(R?.capacites || {}).map(([nom, nb]) => [nom, Number(nb) || 0]));
   const sansAccent = (t) => String(t ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
   // ----- Dates et heures -----
@@ -60,7 +62,7 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
     const passee = !!limite && aujourdhui() > limite;
     const verrouille = passee && !!R.verrou && !estMj();
     const pris = new Map(comptes.map((c) => [c.couchage, c.nb]));
-    const cap = R.capacites || {};
+    const cap = capacitesDe(R);
     const maVille = sansAccent(l?.covoit_ville);
     const autres = covoits.filter((c) => c.user_id !== moi().id)
       .sort((a, b) => (maVille ? (sansAccent(b.covoit_ville) === maVille) - (sansAccent(a.covoit_ville) === maVille) : 0) || (a.covoit_ville || '').localeCompare(b.covoit_ville || ''));
@@ -232,7 +234,7 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
     </article>`;
   }
   function impCouchage(D) {
-    const cap = D.R.capacites || {};
+    const cap = capacitesDe(D.R);
     return `<article class="fiche"><h1>Plan de couchage</h1><p class="sous">${esc(D.ev.nom || '')}</p>
       ${couchagesDu(D.ev).map((c) => {
     const gens = D.remplis.filter((x) => x.couchage === c).sort((a, b) => (a.place || '~').localeCompare(b.place || '~') || nomDe(a).localeCompare(nomDe(b)));
@@ -347,7 +349,7 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
 
   async function ongletSynthese(zone, D) {
     const { R, remplis, liste, repas, jours } = D;
-    const cap = R.capacites || {};
+    const cap = capacitesDe(R);
     const manquent = liste.filter((x) => !x.rempli);
     const avecJour = remplis.filter((x) => x.arrivee_jour);
     const presence = jours.map((j) => [j,
@@ -445,7 +447,7 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
 
   // ----- Couchage : remplissage et places attribuées -----
   async function ongletCouchage(zone, D) {
-    const cap = D.R.capacites || {};
+    const cap = capacitesDe(D.R);
     const options = [...couchagesDu(D.ev), ...new Set(D.remplis.map((x) => x.couchage).filter((c) => c && !couchagesDu(D.ev).includes(c)))];
     const sans = D.liste.filter((x) => !x.couchage);
     zone.innerHTML = `
@@ -525,7 +527,7 @@ export function creerLogistique(ctx, { telechargerCsv, imprimer, nomDe, dates })
   // ----- Réglages (ORGA+) -----
   async function ongletReglages(zone, D) {
     const { R, ev, repas } = D;
-    const cap = R.capacites || {};
+    const cap = capacitesDe(R);
     const lignesCouchage = couchagesDu(ev).map((c) => (cap[c] ? `${c} | ${cap[c]}` : c)).join('\n');
     zone.innerHTML = `<form id="form-reglages-logistique" class="formulaire">
       <section class="carte"><h2>Questions posées aux inscrits</h2>

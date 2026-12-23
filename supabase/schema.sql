@@ -513,6 +513,8 @@ begin
   if new.gn_id <> old.gn_id or new.user_id <> old.user_id then
     raise exception 'Modification interdite';
   end if;
+  -- l'ordre d'arrivée (liste d'attente) est tenu par la base
+  new.created_at := old.created_at;
   return new;
 end;
 $$;
@@ -591,6 +593,12 @@ begin
      and coalesce(current_setting('forge.desactivation', true), '') <> 'ok'
      and (new.desactive_le, new.desactive_par) is distinct from (old.desactive_le, old.desactive_par) then
     raise exception 'Pour désactiver un GN, utilisez le bouton prévu ; seul l’admin ForgeRôle le réactive';
+  end if;
+  -- colonnes tenues par le bot Discord et par la base (écrites par la fonction serveur ou un autre déclencheur)
+  if auth.uid() is not null and pg_trigger_depth() = 1 then
+    new.discord_evenement_id := old.discord_evenement_id;
+    new.discord_calendrier_le := old.discord_calendrier_le;
+    new.created_at := old.created_at;
   end if;
   new.updated_at := now();
   return new;
@@ -1223,6 +1231,7 @@ begin
   end if;
   if exists (select 1 from public.gns where id = g and inscription_mode = 'invitation') and inv_id is null then
     if not exists (select 1 from public.gn_codes c where c.gn_id = g and lower(trim(c.code)) = lower(trim(coalesce(code_saisi, '')))) then
+      perform pg_sleep(0.5);
       raise exception 'Code d''invitation incorrect';
     end if;
     perform set_config('forge.code_ok', g::text, true);
@@ -1629,7 +1638,7 @@ begin
   loop
     quand := greatest((r.activite + interval '2 years')::date, current_date + 30);
     insert into public.relances_inactivite (user_id, relance1_le, suppression_prevue) values (r.id, now(), quand);
-    insert into public.courriels (user_id, destinataire, sujet, corps, motif, lien, bouton) values (r.id, r.email,
+    perform public.ajouter_courriel(r.id, r.email,
       'Votre compte ForgeRôle sera supprimé le ' || to_char(quand, 'DD/MM/YYYY'),
       'Bonjour,' || chr(10) || chr(10) || 'Vous ne vous êtes pas connecté(e) à ForgeRôle depuis près de 2 ans. Pour protéger vos données, votre compte et les informations qui y sont liées seront supprimés le '
       || to_char(quand, 'DD/MM/YYYY') || '.' || chr(10) || chr(10) || 'Pour garder votre compte, il suffit de vous connecter une fois avant cette date.' || chr(10) || chr(10) || 'L''équipe de ForgeRôle',
@@ -1643,7 +1652,7 @@ begin
     where ri.relance2_le is null and ri.suppression_prevue <= current_date + 7
   loop
     update public.relances_inactivite set relance2_le = now() where user_id = r.user_id;
-    insert into public.courriels (user_id, destinataire, sujet, corps, motif, lien, bouton) values (r.user_id, r.email,
+    perform public.ajouter_courriel(r.user_id, r.email,
       'Dernier rappel : votre compte ForgeRôle sera supprimé le ' || to_char(r.suppression_prevue, 'DD/MM/YYYY'),
       'Bonjour,' || chr(10) || chr(10) || 'Sans connexion de votre part, votre compte ForgeRôle sera supprimé le ' || to_char(r.suppression_prevue, 'DD/MM/YYYY')
       || '. Connectez-vous une fois pour le garder.' || chr(10) || chr(10) || 'L''équipe de ForgeRôle',
@@ -1871,8 +1880,8 @@ begin
     join public.archetypes o on o.id = ancien.archetype_id and lower(o.nom) = lower(a.nom)
     where a.gn_id = g;
   perform set_config('forge.import', auth.uid()::text, true);
-  insert into public.personnages (gn_id, joueur_id, nom, champs, age, archetype_id, importe_de, statut, competences)
-    values (g, auth.uid(), ancien.nom, ancien.champs,
+  insert into public.personnages (gn_id, joueur_id, nom, champs, sexe, age, archetype_id, importe_de, statut, competences)
+    values (g, auth.uid(), ancien.nom, ancien.champs, ancien.sexe,
             case when ancien.age is null then null else ancien.age + suite.annees_ecoulees end,
             arch, ancien.id, 'brouillon', '[]'::jsonb)
     returning id into nouvel;
@@ -1956,7 +1965,6 @@ create table if not exists public.demandes (
   details jsonb not null default '{}'::jsonb,
   user_id uuid references public.profiles(id) on delete set null,
   statut text not null default 'nouvelle' check (statut in ('nouvelle', 'en_cours', 'traitee', 'archivee')),
-  notes_internes text,
   gn_cree uuid references public.gns(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -1993,6 +2001,44 @@ create policy "demandes: lecture" on public.demandes for select using (user_id =
 create policy "demandes: traitement" on public.demandes for update using (public.traite_demande(gn_id)) with check (public.traite_demande(gn_id));
 create policy "demandes: suppression" on public.demandes for delete using (public.traite_demande(gn_id));
 
+-- L'équipe change le suivi (statut, GN créé), jamais la demande elle-même
+create or replace function public.protect_demande()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is not null and pg_trigger_depth() = 1 then
+    new.id := old.id; new.motif := old.motif; new.nom := old.nom; new.email := old.email;
+    new.sujet := old.sujet; new.message := old.message; new.details := old.details;
+    new.user_id := old.user_id; new.gn_id := old.gn_id; new.jeton := old.jeton; new.created_at := old.created_at;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists protect_demande on public.demandes;
+create trigger protect_demande before update on public.demandes for each row execute function public.protect_demande();
+
+-- Notes internes : à part, pour n'être lues que par l'équipe qui traite la demande
+create table if not exists public.demandes_notes (
+  demande_id uuid primary key references public.demandes(id) on delete cascade,
+  notes text not null default '' check (length(notes) <= 10000),
+  updated_at timestamptz not null default now()
+);
+alter table public.demandes_notes enable row level security;
+drop policy if exists "demandes_notes: équipe" on public.demandes_notes;
+create policy "demandes_notes: équipe" on public.demandes_notes for all
+  using (exists (select 1 from public.demandes x where x.id = demande_id and public.traite_demande(x.gn_id)))
+  with check (exists (select 1 from public.demandes x where x.id = demande_id and public.traite_demande(x.gn_id)));
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'demandes' and column_name = 'notes_internes') then
+    insert into public.demandes_notes (demande_id, notes)
+      select id, left(notes_internes, 10000) from public.demandes where coalesce(notes_internes, '') <> ''
+      on conflict (demande_id) do nothing;
+    alter table public.demandes drop column notes_internes;
+  end if;
+end $$;
+
 -- Historique des échanges d'une demande (le message d'origine, puis les réponses)
 create table if not exists public.demande_messages (
   id bigint generated always as identity primary key,
@@ -2028,6 +2074,10 @@ begin
      and (select count(*) from public.demande_messages m where m.demande_id = new.demande_id and not m.de_la_forge
           and m.created_at > now() - interval '1 day') >= 20 then
     raise exception 'Vous avez envoyé beaucoup de messages aujourd''hui : attendez la réponse.';
+  end if;
+  if auth.uid() is not null then
+    new.created_at := now();
+    new.envoye_le := null;
   end if;
   return new;
 end;
@@ -5405,6 +5455,7 @@ returns boolean
 language sql stable security definer set search_path = public
 as $$
   select exists (select 1 from public.documents d where d.chemin = document_groupe_lisible.chemin
+                 and d.chemin like d.gn_id || '/groupes/%'
                  and d.cible_groupes is not null and public.is_membre(d.gn_id) and public.cible_pour_moi(d.gn_id, d.cible_groupes));
 $$;
 
@@ -5415,6 +5466,58 @@ create trigger fichier_document after delete on public.documents for each row wh
 drop trigger if exists fichier_document_groupe on public.documents;
 create trigger fichier_document_groupe after delete on public.documents for each row when (old.cible_groupes is not null)
   execute function public.noter_fichier_supprime('mj', 'chemin');
+
+-- Chaque fichier enregistré est rangé dans le dossier de son GN (ou de son compte)
+create or replace function public.controle_chemin()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  col text := tg_argv[0];
+  chemin text := to_jsonb(new) ->> col;
+  dossier text := (to_jsonb(new) ->> tg_argv[1]) || '/';
+begin
+  if auth.uid() is null or chemin is null or (tg_op = 'UPDATE' and chemin = to_jsonb(old) ->> col and dossier = (to_jsonb(old) ->> tg_argv[1]) || '/') then
+    return new;
+  end if;
+  if tg_table_name = 'documents' and to_jsonb(new) ->> 'cible_groupes' is not null then
+    dossier := dossier || 'groupes/';
+  end if;
+  if not starts_with(chemin, dossier) or chemin like '%..%'
+     or (tg_table_name = 'mj_fichiers' and split_part(chemin, '/', 2) in ('envois', 'groupes')) then
+    raise exception 'Emplacement de fichier invalide';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists controle_chemin on public.documents;
+create trigger controle_chemin before insert or update on public.documents for each row execute function public.controle_chemin('chemin', 'gn_id');
+drop trigger if exists controle_chemin on public.mj_fichiers;
+create trigger controle_chemin before insert or update on public.mj_fichiers for each row execute function public.controle_chemin('chemin', 'gn_id');
+drop trigger if exists controle_chemin on public.equipe;
+create trigger controle_chemin before insert or update on public.equipe for each row execute function public.controle_chemin('photo_chemin', 'gn_id');
+drop trigger if exists controle_chemin on public.profiles;
+create trigger controle_chemin before insert or update of photo_chemin on public.profiles for each row execute function public.controle_chemin('photo_chemin', 'id');
+drop trigger if exists controle_logo on public.gns;
+create trigger controle_logo before insert or update of logo_chemin on public.gns for each row execute function public.controle_chemin('logo_chemin', 'id');
+drop trigger if exists controle_banniere on public.gns;
+create trigger controle_banniere before insert or update of banniere_chemin on public.gns for each row execute function public.controle_chemin('banniere_chemin', 'id');
+
+create or replace function public.controle_photos_souvenir()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if auth.uid() is not null and exists (
+    select 1 from jsonb_path_query(new.souvenir, 'lax $.photos[*].chemin') x
+    where not starts_with(x #>> '{}', new.id || '/souvenir/') or x #>> '{}' like '%..%') then
+    raise exception 'Emplacement de photo invalide';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists controle_souvenir on public.gns;
+create trigger controle_souvenir before insert or update of souvenir on public.gns for each row execute function public.controle_photos_souvenir();
 
 -- Lettres (e-mails) d'une annonce ciblée : cible « groupes:<id>,<id>… »
 create or replace function public.destinataires_lettre(g uuid, cible text)
@@ -7207,6 +7310,8 @@ begin
   perform set_config('forge.retrait_orga', 'ok', true);
   delete from public.participations where gn_id = g and user_id = u;
   perform set_config('forge.retrait_orga', '', true);
+  -- son invitation personnelle ne sert plus : l'orga en envoie une nouvelle si la personne revient
+  delete from public.invitations_gn where gn_id = g and utilisee_par = u;
   if effacer_fiche then
     delete from public.bg_fichiers where gn_id = g and joueur_id = u;  -- les fichiers partent avec (déclencheur fichier_bg)
     delete from public.secrets_mj where gn_id = g and joueur_id = u;
@@ -7792,6 +7897,10 @@ language plpgsql security definer set search_path = public
 as $$
 begin
   new.gn_id := coalesce(new.gn_id, public.gn_du_lien(new.lien));
+  -- envois en nombre : après les e-mails attendus tout de suite (inscription, réponse, mot de l'orga)
+  if new.motif = 'invitation_gn' then
+    new.priorite := greatest(new.priorite, 1);
+  end if;
   return new;
 end;
 $$;

@@ -1051,10 +1051,10 @@ export async function create(url, key, { r2 = '' } = {}) {
       return count || 0;
     },
     async listDemandes({ gn = null } = {}) {
-      let q = sb.from('demandes').select('*, demande_messages(count)').order('created_at', { ascending: false });
+      let q = sb.from('demandes').select('*, demande_messages(count), demandes_notes(notes)').order('created_at', { ascending: false });
       q = gn ? q.eq('gn_id', gn) : q.is('gn_id', null);
       const rows = check(await q);
-      return rows.map(({ demande_messages: m, ...d }) => ({ ...d, nb_reponses: m?.[0]?.count || 0 }));
+      return rows.map(({ demande_messages: m, demandes_notes: n, ...d }) => ({ ...d, notes_internes: n?.notes || '', nb_reponses: m?.[0]?.count || 0 }));
     },
     async listMesDemandes({ gn = null } = {}) {
       const { data: { session } } = await sb.auth.getSession();
@@ -1066,9 +1066,9 @@ export async function create(url, key, { r2 = '' } = {}) {
       return check(await sb.from('demande_messages').select('*').eq('demande_id', demandeId).order('created_at'));
     },
     async saveDemande(demandeId, d) {
-      const maj = {};
-      ['statut', 'notes_internes', 'gn_cree'].forEach((k) => { if (k in d) maj[k] = d[k]; });
-      check(await sb.from('demandes').update({ ...maj, updated_at: new Date().toISOString() }).eq('id', demandeId));
+      const updated_at = new Date().toISOString();
+      if ('notes_internes' in d) check(await sb.from('demandes_notes').upsert({ demande_id: demandeId, notes: d.notes_internes || '', updated_at }, { onConflict: 'demande_id' }));
+      check(await sb.from('demandes').update({ ...choisir(d, ['statut', 'gn_cree']), updated_at }).eq('id', demandeId));
     },
     // La réponse est gardée dans l'historique ; la base envoie aussi l'e-mail
     async repondreDemande(demandeId, texte, { deLaForge = true } = {}) {

@@ -113,6 +113,41 @@ select pg_temp.refuse('Un ORGA ne modifie pas le GN', 2, format('update gns set 
 select pg_temp.voit('Un ORGA+ qui n''est pas référent ne lit pas les signalements bien-être', 1, 'select count(*) from signalements_bienetre', 0);
 select pg_temp.voit('Le référent bien-être les lit', 2, 'select sign(count(*))::bigint from signalements_bienetre', 1);
 select pg_temp.voit('Un ORGA+ ne voit pas les demandes reçues par ForgeRôle', 1, 'select count(*) from demandes where gn_id is null and user_id is distinct from auth.uid()', 0);
+-- Fichiers : un chemin reste dans le dossier de son GN ou de son compte
+select pg_temp.refuse('Document : fichier d''un autre GN', 1, format('insert into documents (gn_id, titre, nom, chemin) values (%L, %L, %L, %L)', pg_temp.g(1), 'X', 'x.pdf', pg_temp.g(2) || '/x.pdf'));
+select pg_temp.refuse('Document ciblé : fichier hors du dossier des groupes', 1, format('insert into documents (gn_id, titre, nom, chemin, cible_groupes) select %1$L, %2$L, %3$L, %4$L, array[id] from groupes where gn_id = %1$L limit 1', pg_temp.g(1), 'X', 'x.pdf', pg_temp.g(1) || '/envois/x.pdf'));
+select pg_temp.accepte('Document : fichier de son GN', 1, format('insert into documents (gn_id, titre, nom, chemin) values (%L, %L, %L, %L)', pg_temp.g(1), 'X', 'x.pdf', pg_temp.g(1) || '/x.pdf'));
+select pg_temp.refuse('Document interne : fichier d''un autre GN', 1, format('insert into mj_fichiers (gn_id, categorie, titre, nom, chemin) values (%L, %L, %L, %L, %L)', pg_temp.g(1), 'Autre', 'X', 'x.pdf', pg_temp.g(2) || '/autre/x.pdf'));
+select pg_temp.refuse('Équipe : photo d''un autre GN', 1, format('update equipe set photo_chemin = %L where gn_id = %L', pg_temp.g(2) || '/equipe/x.jpg', pg_temp.g(1)));
+select pg_temp.refuse('GN : logo d''un autre GN', 1, format('update gns set logo_chemin = %L where id = %L', pg_temp.g(2) || '/apparence/x.png', pg_temp.g(1)));
+select pg_temp.refuse('GN : photo souvenir d''un autre GN', 1, format('update gns set souvenir = %L where id = %L', '{"photos": [{"chemin": "' || pg_temp.g(2) || '/souvenir/x.jpg"}]}', pg_temp.g(1)));
+select pg_temp.accepte('GN : son propre logo', 1, format('update gns set logo_chemin = %L where id = %L', pg_temp.g(1) || '/apparence/x.png', pg_temp.g(1)));
+select pg_temp.refuse('Profil : photo d''un autre compte', 4, format('update profiles set photo_chemin = %L where id = auth.uid()', pg_temp.u(5) || '/x.jpg'));
+select pg_temp.accepte('Profil : sa propre photo', 4, 'update profiles set photo_chemin = auth.uid() || ''/x.jpg'' where id = auth.uid()');
+-- Dates et suivi tenus par la base
+select pg_temp.voit('L''ordre d''arrivée ne se change pas', 9, 'update participations set created_at = now() - interval ''10 years'' where user_id = auth.uid() returning (created_at < now() - interval ''9 years'')::int::bigint', 0);
+select pg_temp.voit('Une réponse porte la date du jour', 5, format('insert into demande_messages (demande_id, auteur, de_la_forge, texte, created_at) select id, auth.uid(), false, %L, now() - interval ''5 days'' from demandes where user_id = auth.uid() limit 1 returning (created_at < now() - interval ''1 day'')::int::bigint', 'X'), 0);
+select pg_temp.voit('L''événement Discord d''un GN n''est tenu que par le bot', 1, format('update gns set discord_evenement_id = %L where id = %L returning (discord_evenement_id is not distinct from %L)::int::bigint', '123', pg_temp.g(1), '123'), 0);
+select pg_temp.voit('Une question garde l''adresse de son auteur', 1, format('update demandes set email = %L, statut = %L where gn_id = %L returning (email = %L)::int::bigint', 'x@exemple.fr', 'traitee', pg_temp.g(1), 'x@exemple.fr'), 0);
+select pg_temp.accepte('Un ORGA+ change le statut d''une question', 1, format('update demandes set statut = %L where gn_id = %L', 'traitee', pg_temp.g(1)));
+select pg_temp.accepte('Un ORGA+ écrit une note interne', 1, format('insert into demandes_notes (demande_id, notes) select id, %L from demandes where gn_id = %L limit 1 on conflict (demande_id) do update set notes = excluded.notes', 'Note', pg_temp.g(1)));
+\o
+insert into demandes_notes (demande_id, notes) select id, 'Note' from demandes where user_id = pg_temp.u(5) on conflict (demande_id) do nothing;
+\o /dev/null
+select pg_temp.voit('L''auteur d''une demande ne lit pas les notes internes', 5, 'select count(*) from demandes_notes', 0);
+select pg_temp.voit('L''ORGA+ les lit', 1, 'select sign(count(*))::bigint from demandes_notes', 1);
+select pg_temp.refuse('L''ORGA+ d''un autre GN n''en écrit pas', 14, format('insert into demandes_notes (demande_id, notes) select %L, %L', (select id from demandes where user_id = pg_temp.u(5) and gn_id = pg_temp.g(1) limit 1), 'X'));
+-- Retiré par l'orga : l'invitation personnelle déjà utilisée ne sert plus
+\o
+create temp table invitation_essai on commit drop as select gen_random_uuid() as jeton;
+insert into invitations_gn (gn_id, email, role, valider, jeton, utilisee_par, utilisee_le) select pg_temp.g(1), 'nathan.richard@forgerole-test.invalid', 'joueur', true, jeton, pg_temp.u(6), now() from invitation_essai;
+create temp table avant_retrait on commit drop as select * from participations where gn_id = pg_temp.g(1) and user_id = pg_temp.u(6);
+select pg_temp.devenir(1, 'aal1');
+select retirer_du_gn(pg_temp.g(1), pg_temp.u(6), 'Essai');
+select pg_temp.redevenir();
+\o /dev/null
+insert into resultats select 'Retiré du GN : son invitation est effacée', count(*) = 0, count(*)::text from invitations_gn where gn_id = pg_temp.g(1) and utilisee_par = pg_temp.u(6);
+insert into participations select * from avant_retrait;
 -- PAF solidaire : toujours validée par un orga ; prix fixe de 65 €, deux places ; discrétion de la demande
 \o
 update gns set modules = modules || '{"solidaire": true, "paiements": true}', solidaire_prix = 65, solidaire_places = 2 where id = pg_temp.g(1);

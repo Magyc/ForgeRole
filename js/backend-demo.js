@@ -2661,7 +2661,7 @@ export function create() {
       db.personnages.push({
         id: id(), gn_id: G(), joueur_id: moiId, nom: ancien.nom, champs, vivant: true,
         age: ancien.age == null ? null : Number(ancien.age) + Number(g.annees_ecoulees || 0),
-        archetype_id: arch?.id || null, importe_de: ancien.id, competences: [], statut: 'brouillon', updated_at: maintenant(),
+        archetype_id: arch?.id || null, sexe: ancien.sexe || null, importe_de: ancien.id, competences: [], statut: 'brouillon', updated_at: maintenant(),
       });
       ecrireDb(db);
     },

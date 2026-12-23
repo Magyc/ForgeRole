@@ -1015,7 +1015,7 @@ async function vuePnjs(filtreInitial) {
     ${valide ? barreSelectionHtml() : ''}
     <div class="tableau-conteneur">
       <table class="tableau tableau-cartes">
-        <thead><tr>${valide ? CASE_TOUS : ''}<th data-tri="nom">Nom</th>${plus ? '<th data-tri="inscription">Inscription</th>' : ''}<th data-tri="fiche">Fiche PNJ</th>
+        <thead><tr>${valide ? CASE_TOUS : ''}<th data-tri="nom">Nom</th>${valide ? '<th data-tri="inscription">Inscription</th>' : ''}<th data-tri="fiche">Fiche PNJ</th>
           ${premiers.map((c) => `<th data-tri="ch-${esc(c.cle)}">${esc(c.libelle)}</th>`).join('')}<th data-tri="referents">ORGA référents</th>${consent ? '<th data-tri="consentement">Charte · image</th>' : ''}${avecSuivi ? '<th data-tri="suivi">Suivi</th>' : ''}</tr></thead>
         <tbody id="lignes-pnj"></tbody>
       </table>
@@ -1039,7 +1039,7 @@ async function vuePnjs(filtreInitial) {
       <tr>
         ${valide ? caseSelectionHtml(j) : ''}
         <td class="titre-carte"><a href="#joueur/${encodeURIComponent(j.id)}">${esc(nomComplet(j))}</a>${pseudoHtml(j)}</td>
-        ${plus ? `<td data-label="Inscription">${j.liste_attente ? '<span class="badge badge-attente">Liste d\'attente</span>' : j.inscription_valide_le ? '<span class="badge badge-valide">Validée</span>'
+        ${valide ? `<td data-label="Inscription">${j.liste_attente ? '<span class="badge badge-attente">Liste d\'attente</span>' : j.inscription_valide_le ? '<span class="badge badge-valide">Validée</span>'
     : profilComplet(j) ? '<span class="badge badge-soumis">À valider</span>' : '<span class="badge badge-brouillon">Incomplète</span>'}</td>` : ''}
         <td data-label="Fiche PNJ">${remplis(j)} / ${config.length}</td>
         ${premiers.map((c) => `<td data-label="${esc(c.libelle)}"><small>${esc(ficheDe.get(j.id)?.champs?.[c.cle] || '—')}</small></td>`).join('')}
@@ -1150,13 +1150,22 @@ async function exporterGn(inscrits, ev, etat) {
   ];
   let i = 0;
   const manquants = [];
+  // deux fichiers du même nom dans un dossier (« bg.pdf » de deux homonymes) : le second devient « bg-2.pdf », rien n'est écrasé
+  const pris = new Set();
+  const cheminLibre = (dossier, nom) => {
+    const [, base, ext] = sur(nom).match(/^(.*?)(\.[^.]*)?$/);
+    let chemin = `${dossier}/${base}${ext || ''}`;
+    for (let n = 2; pris.has(chemin.toLowerCase()); n++) chemin = `${dossier}/${base}-${n}${ext || ''}`;
+    pris.add(chemin.toLowerCase());
+    return chemin;
+  };
   for (const l of lots) {
     i++;
     etat.textContent = `Fichiers : ${i} / ${lots.length}…`;
     try {
       const r = await fetch(await l.url());
       if (!r.ok) throw new Error(r.status);
-      fichiers.push({ nom: `${l.dossier}/${sur(l.item.nom)}`, contenu: await r.blob() });
+      fichiers.push({ nom: cheminLibre(l.dossier, l.item.nom), contenu: await r.blob() });
     } catch (e) {
       manquants.push(`${l.dossier}/${l.item.nom}`);
     }

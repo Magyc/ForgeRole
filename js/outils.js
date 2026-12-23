@@ -4,7 +4,7 @@
 import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
-  TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage, telechargerCsv, lireFichierTexte, prixDeBase, prixSolidaire, avecSolidaire,
+  TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage, telechargerCsv, lireFichierTexte, lireCsv, prixDeBase, prixSolidaire, avecSolidaire,
   demandeSolidaireHtml, donLibreHtml,
 } from './ui.js?v=121';
 
@@ -388,7 +388,7 @@ export function creerOutils(ctx) {
       const f = fichier.files[0];
       if (!f) return;
       fichier.value = '';
-      try { apercuImport(lireCsv(await lireFichierTexte(f)), avec, filtre); } catch (e) { toast(e.message, 'erreur'); }
+      try { const lignes = lireCsv(await lireFichierTexte(f)); if (lignes.length < 2) throw new Error('Fichier vide ou illisible.'); apercuImport(lignes, avec, filtre); } catch (e) { toast(e.message, 'erreur'); }
     };
   }
 
@@ -432,31 +432,6 @@ export function creerOutils(ctx) {
       <p class="aide">${prixSolidaire(ev) != null ? `Valider au prix fixe (${esc(euros(prixSolidaire(ev)))}) suffit ; à un autre prix, la personne doit d'abord l'accepter.` : 'La personne accepte ou non le tarif que vous proposez.'}
         Le surplus compare ce que chacun a payé au prix de base. Prix fixe et nombre de places : <em>Infos du GN → Inscriptions et tarifs</em>.</p>
     </section>`;
-  }
-
-  // CSV : séparateur ; , ou tabulation, guillemets
-  function lireCsv(texte) {
-    texte = texte.replace(/^\ufeff/, '');
-    const premiere = texte.split(/\r?\n/)[0] || '';
-    const sep = [';', ',', '\t'].sort((a, b) => premiere.split(b).length - premiere.split(a).length)[0];
-    const lignes = [];
-    let ligne = [], champ = '', guillemets = false;
-    for (let i = 0; i < texte.length; i++) {
-      const c = texte[i];
-      if (guillemets) {
-        if (c === '"' && texte[i + 1] === '"') { champ += '"'; i++; } else if (c === '"') guillemets = false; else champ += c;
-      } else if (c === '"') guillemets = true;
-      else if (c === sep) { ligne.push(champ); champ = ''; } else if (c === '\n' || c === '\r') {
-        if (c === '\r' && texte[i + 1] === '\n') i++;
-        ligne.push(champ); champ = '';
-        if (ligne.some((x) => x.trim())) lignes.push(ligne);
-        ligne = [];
-      } else champ += c;
-    }
-    ligne.push(champ);
-    if (ligne.some((x) => x.trim())) lignes.push(ligne);
-    if (lignes.length < 2) throw new Error('Fichier vide ou illisible.');
-    return lignes;
   }
 
   function apercuImport(lignes, inscrits, filtre) {

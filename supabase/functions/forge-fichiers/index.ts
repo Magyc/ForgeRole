@@ -35,7 +35,9 @@ Deno.serve(async (req) => {
   if (!r2Actif) return reponse({ error: 'Le stockage R2 n\'est pas configuré.' }, 503);
   try {
     const { action, bucket, chemins, tailles, nom } = await req.json();
-    if (!OPERATION[action] || !ESPACES.includes(bucket) || !Array.isArray(chemins) || !chemins.length || chemins.length > 200) {
+    if (!OPERATION[action] || !ESPACES.includes(bucket) || !Array.isArray(chemins) || !chemins.length || chemins.length > 200
+      // les documents publics se lisent directement à leur adresse publique
+      || (action === 'lire' && bucket === 'documents')) {
       return reponse({ error: 'Demande invalide.' }, 400);
     }
     if (action === 'televerser' && chemins.some((c) => typeof c !== 'string' || REFUSES.test(c))) {

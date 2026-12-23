@@ -3,7 +3,7 @@ import { getApi } from './api.js?v=121';
 import {
   esc, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, bandeauDemo, completerPied, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
-  charteHtml, fmtDateCourte, CATEGORIES_PARTENAIRE, texteSolidaire,
+  charteHtml, fmtDateCourte, CATEGORIES_PARTENAIRE, texteSolidaire, avecListeAttente,
 } from './ui.js?v=121';
 import { faqHtml, estJeton } from './inscriptions.js?v=121';
 
@@ -19,7 +19,7 @@ function enBref(ev, nb, nbPnj) {
   const ajouter = (titre, valeur, detail) => { if (valeur) cases.push(`<div><dt>${esc(titre)}</dt><dd>${esc(valeur)}${detail ? `<small>${esc(detail)}</small>` : ''}</dd></div>`); };
   ajouter('Quand', datesEvenement(ev));
   ajouter('Où', ev.lieu);
-  const reste = (places, n) => (n >= places ? 'Complet · liste d\'attente' : `${places - n} encore libre${places - n > 1 ? 's' : ''}`);
+  const reste = (places, n) => (n >= places ? (avecListeAttente(ev) ? 'Complet · liste d\'attente' : 'Complet') : `${places - n} encore libre${places - n > 1 ? 's' : ''}`);
   ajouter('Joueurs', ev.places_max ? `${ev.places_max} places` : 'Places non limitées', ev.places_max ? reste(ev.places_max, nb) : '');
   if (recrutePnj(ev)) ajouter('PNJ', `${ev.places_pnj} places`, reste(ev.places_pnj, nbPnj));
   const tarifs = [ev.prix_joueur && `Joueur : ${ev.prix_joueur}`, recrutePnj(ev) && ev.prix_pnj && `PNJ : ${ev.prix_pnj}`].filter(Boolean);

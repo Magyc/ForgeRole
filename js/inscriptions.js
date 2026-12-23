@@ -1,6 +1,6 @@
 // Inscriptions (lot O) : groupes d'amis invités par un lien, FAQ du GN, import d'une liste de joueurs.
 // (« tablées » dans la base, pour ne pas confondre avec les groupes et factions en jeu)
-import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj, telechargerCsv, lireFichierTexte } from './ui.js?v=121';
+import { esc, toast, action, texteEnParagraphes, fmtDateCourte, ROLES_GN, recrutePnj, telechargerCsv, lireFichierTexte, lireCsv } from './ui.js?v=121';
 
 export const VERSION = '?v=121'; // vérifiée par espace.js au chargement
 
@@ -30,29 +30,6 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 // ---------------------------------------------------------------------
 //  Lecture d'un tableur : CSV / TSV (ou copier-coller), ou Excel .xlsx
 // ---------------------------------------------------------------------
-export function lireCsv(texte) {
-  texte = String(texte || '').replace(/^\ufeff/, '');
-  const premiere = texte.split(/\r?\n/)[0] || '';
-  const sep = ['\t', ';', ','].sort((a, b) => premiere.split(b).length - premiere.split(a).length)[0];
-  const lignes = [];
-  let ligne = [], champ = '', guillemets = false;
-  for (let i = 0; i < texte.length; i++) {
-    const c = texte[i];
-    if (guillemets) {
-      if (c === '"' && texte[i + 1] === '"') { champ += '"'; i++; } else if (c === '"') guillemets = false; else champ += c;
-    } else if (c === '"' && champ === '') guillemets = true;
-    else if (c === sep) { ligne.push(champ); champ = ''; } else if (c === '\n' || c === '\r') {
-      if (c === '\r' && texte[i + 1] === '\n') i++;
-      ligne.push(champ); champ = '';
-      if (ligne.some((x) => x.trim())) lignes.push(ligne);
-      ligne = [];
-    } else champ += c;
-  }
-  ligne.push(champ);
-  if (ligne.some((x) => x.trim())) lignes.push(ligne);
-  return lignes.map((l) => l.map((x) => x.trim()));
-}
-
 // .xlsx = un zip de fichiers XML : on lit la première feuille (textes partagés compris)
 export async function lireXlsx(tampon) {
   const o = new Uint8Array(tampon);
