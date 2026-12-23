@@ -3,6 +3,21 @@
 \set ON_ERROR_STOP 1
 begin;
 create temp table resultats (nom text, ok boolean, detail text) on commit drop;
+-- Le jeu de données montre tout : chaque module du site a des lignes (les autres tables se remplissent à l'usage)
+do $$
+declare
+  t text;
+  pleine boolean;
+begin
+  foreach t in array array['abonnements', 'annonces', 'archetypes', 'bg_fichiers', 'chartes', 'competences', 'demande_messages', 'demandes_notes', 'documents',
+    'documents_recus', 'dotations', 'dotations_remises', 'droits_image', 'equipe', 'faq', 'fiches_pnj', 'formulaire_reponses', 'gn_partenaires', 'groupe_membres',
+    'invitations_gn', 'journal', 'liens_persos', 'logistique', 'logistique_reglages', 'mj_fichiers', 'paiements', 'personnages', 'referents', 'referents_bienetre',
+    'relances', 'relances_inactivite', 'retours', 'secrets_mj', 'signalement_messages', 'signalements_photos', 'stats_courriels', 'tablee_membres', 'taches_faites',
+    'vitrine_brouillons', 'vitrine_gerants'] loop
+    execute format('select exists (select 1 from %I)', t) into pleine;
+    insert into resultats values ('Jeu de données : ' || t, pleine, 'table vide');
+  end loop;
+end $$;
 create function pg_temp.u(n int) returns uuid language sql as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.g(n int) returns uuid language sql as $$ select ('b0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 
@@ -323,6 +338,27 @@ insert into resultats select 'Photo retirée : plus sur la page souvenir', count
   from photo_signalee s join gns g on g.id = s.gn_id, jsonb_array_elements(g.souvenir -> 'photos') p where p ->> 'chemin' = s.cible;
 insert into resultats select 'Photo retirée : fichier à effacer du stockage', count(*) = 1, count(*)::text
   from photo_signalee s join fichiers_a_supprimer f on f.bucket = 'documents' and f.chemin = s.cible;
+-- Lectures groupées : mes_gns et profils_visibles répondent comme les fonctions ligne par ligne, pour chaque compte fictif
+do $$
+declare
+  u int;
+  ecarts int := 0;
+begin
+  for u in 1..37 loop
+    perform pg_temp.devenir(u, 'aal1');
+    select ecarts + count(*) into ecarts from gns g where
+      (g.id = any(mes_gns('membre'))) is distinct from is_membre(g.id) or (g.id = any(mes_gns('staff'))) is distinct from is_staff(g.id)
+      or (g.id = any(mes_gns('mjplus'))) is distinct from is_mjplus(g.id) or (g.id = any(mes_gns('inscriptions'))) is distinct from a_droit(g.id, 'inscriptions')
+      or (g.id = any(mes_gns('paiements'))) is distinct from a_droit(g.id, 'paiements');
+    perform pg_temp.redevenir();
+    perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.u(u), 'role', 'authenticated', 'aal', 'aal1')::text, true);
+    select ecarts + count(*) into ecarts from profiles p where p.id <> pg_temp.u(u) and (
+      (p.id in (select profils_visibles(false))) is distinct from voit_profil(p.id) or (p.id in (select profils_visibles(true))) is distinct from voit_coordonnees(p.id));
+  end loop;
+  insert into resultats values ('Lectures groupées : mêmes droits que ligne par ligne', ecarts = 0, ecarts || ' écart(s)');
+end $$;
+insert into resultats select 'Fonctions de trigger : pas appelables depuis le site', count(*) = 0, string_agg(p.proname, ', ')
+  from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prorettype = 'trigger'::regtype and has_function_privilege('anon', p.oid, 'execute');
 -- Toutes les tables sont protégées
 insert into resultats select 'Table protégée (RLS) : ' || tablename, rowsecurity, 'RLS désactivée' from pg_tables where schemaname = 'public';
 \o

@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=121';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=121';
+import { erreurMotDePasse } from './motdepasse.js?v=122';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=122';
 
 // Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
 const CLE_ADMIN_TEST = 'forge-test-admin';
@@ -34,6 +34,16 @@ function traduire(message) {
 function check({ data, error }) {
   if (error) throw new Error(traduire(error.message));
   return data;
+}
+
+// Supabase rend 1 000 lignes au plus : les lectures qui peuvent en avoir plus se font page par page
+async function toutesLesLignes(requete) {
+  const lignes = [];
+  for (let debut = 0; ; debut += 1000) {
+    const page = check(await requete().range(debut, debut + 999));
+    lignes.push(...page);
+    if (page.length < 1000) return lignes;
+  }
 }
 
 function nomDeFichierSur(nom) {
@@ -670,7 +680,7 @@ export async function create(url, key, { r2 = '' } = {}) {
     },
     // ----- Super admin -----
     async listComptes(g = G()) {
-      return check(await sb.rpc('admin_liste_comptes', { g }));
+      return toutesLesLignes(() => sb.rpc('admin_liste_comptes', { g }).order('id'));
     },
     // role : 'joueur', 'mj', 'mjplus', ou null pour retirer la personne du GN (le GN courant par défaut)
     async setRoleGn(userId, role, g = G()) {
@@ -686,7 +696,7 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.from('participations').update({ droits }).eq('gn_id', G()).eq('user_id', userId));
     },
     async listParticipationsToutes() {
-      return check(await sb.from('participations').select('gn_id, user_id, role'));
+      return toutesLesLignes(() => sb.from('participations').select('gn_id, user_id, role').order('gn_id').order('user_id'));
     },
     // Crée un GN ; modeleId : GN dont on reprend les règles (archétypes, compétences, tâches)
     async creerGn(d, modeleId) {
@@ -1216,7 +1226,7 @@ export async function create(url, key, { r2 = '' } = {}) {
       check(await sb.from('taches').delete().eq('id', id));
     },
     async listTachesFaites() {
-      return check(await sb.from('taches_faites').select('*').eq('gn_id', G()));
+      return toutesLesLignes(() => sb.from('taches_faites').select('*').eq('gn_id', G()).order('tache_id').order('joueur_id'));
     },
     async cocherTache(tacheId, joueurId, oui) {
       if (oui) check(await sb.from('taches_faites').upsert({ tache_id: tacheId, joueur_id: joueurId }, { onConflict: 'tache_id,joueur_id', ignoreDuplicates: true }));

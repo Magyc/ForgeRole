@@ -1,5 +1,5 @@
 -- =====================================================================
---  Jeu de données fictif complet du SITE DE TEST (test.forgerole.fr), version 2 (21/12/2026).
+--  Jeu de données fictif complet du SITE DE TEST (test.forgerole.fr), version 3 (23/12/2026).
 --  Joué par donnees-test.sql après purge.sql. Identifiants fixes, pour que les images déposées
 --  sur R2 par le workflow (images.tsv) retombent sur les bons dossiers.
 --  Comptes : adresses en @forgerole-test.invalid (jamais d'e-mail envoyé), mot de passe tiré au sort et gardé nulle part.
@@ -652,14 +652,16 @@ insert into public.demande_messages (demande_id, auteur, de_la_forge, texte, env
   (pg_temp.c(403), null, true, 'Bonjour Paul, l''e-mail était dans vos indésirables : votre compte est maintenant confirmé.', now() - interval '20 hours', now() - interval '20 hours'),
   (pg_temp.c(405), pg_temp.u(2), true, 'Pas de souci Hugo : on te fera un résumé à ton arrivée, et ton perso peut arriver par la diligence du matin !', now() - interval '1 day', now() - interval '1 day');
 
+\ir jeu-suite.sql
+
 -- ---------------------------------------------------------------------
 --  15. Fichiers déposés : comptés dans le stockage (tailles réelles, dans images-stockage.sql)
 -- ---------------------------------------------------------------------
 \ir images-stockage.sql
 
--- Publication des 3 GN ouverts en dernier : le bot les annonce dans #calendrier-des-gn et crée leur événement Discord
+-- Publication des 4 GN ouverts en dernier : le bot les annonce dans #calendrier-des-gn et crée leur événement Discord
 -- (comme quand un orga publie un GN). Les Cendres du Nord restent en brouillon pour essayer la publication.
-update public.gns set statut = 'publie' where id in (pg_temp.g(1), pg_temp.g(2), pg_temp.g(5));
+update public.gns set statut = 'publie' where id in (pg_temp.g(1), pg_temp.g(2), pg_temp.g(5), pg_temp.g(6));
 
 -- Pas d'e-mail pour ces données fictives (les vrais comptes, dont l'admin, ne sont pas dérangés) ;
 -- côté Discord, on garde seulement les publications publiques (calendrier, événements, vitrines, partenaires présents).

@@ -4,6 +4,7 @@
 //   node tests/site.mjs demo formulaires              seulement le parcours « formulaires »
 //   node tests/site.mjs demo solidaire                seulement le parcours « PAF solidaire »
 //   node tests/site.mjs demo gestes                   seulement les gestes rapides des orgas
+//   node tests/site.mjs demo revue                    seulement les corrections de la revue du 23/12
 //   JETON_TESTS=… node tests/site.mjs test            test.forgerole.fr, avec les comptes fictifs
 //   JETON_TESTS=… node tests/site.mjs test admin      test.forgerole.fr, écrans Admin ForgeRôle (compte admin fictif ouvert avant)
 // Les comptes fictifs n'ont pas de mot de passe connu : JETON_TESTS, tiré au sort par le workflow le temps des tests, les ouvre.
@@ -701,6 +702,44 @@ async function parcoursAdmin() {
   await t.contexte.close();
 }
 
+// ---------- Corrections de la revue du 23/12 : elles ne doivent pas revenir ----------
+async function corrigesRevue() {
+  const s = await ouvrirSession('Revue, ORGA+');
+  const { page } = s;
+  page.setDefaultTimeout(10000);
+  await connecter(s, 'mjplus@demo.fr', 'demo');
+  await menuPret(page, 'jeux');
+  await entrer(s, 'gn-chrono');
+  const v = config.match(/\?v=\d+/)?.[0] || readFileSync(join(racine, 'js/espace.js'), 'utf8').match(/\?v=\d+/)[0];
+  const r = await page.evaluate(async (version) => {
+    const [ui, md] = await Promise.all([import(`/js/ui.js${version}`), import(`/js/markdown.js${version}`)]);
+    return {
+      points: ui.lireCsv('\ufeffNom;Montant\r\n"Durand; Léa";"45,50"\r\n\r\nPetit;"dit ""Le Grand"""\n'),
+      tabs: ui.lireCsv('a\tb, c\n1\t2'),
+      citations: md.markdownHtml(`${'>'.repeat(5000)} fin`).length,
+      script: md.markdownHtml('<img src=x onerror=alert(1)> [x](javascript:alert(1))'),
+      attente: ui.avecListeAttente({ modules: {} }),
+    };
+  }, v);
+  verifier('tableur : séparateurs, guillemets et lignes vides', JSON.stringify(r.points) === JSON.stringify([['Nom', 'Montant'], ['Durand; Léa', '45,50'], ['Petit', 'dit "Le Grand"']])
+    && JSON.stringify(r.tabs) === JSON.stringify([['a', 'b, c'], ['1', '2']]), JSON.stringify(r.points));
+  verifier('mise en forme : 5 000 citations imbriquées ne bloquent pas la page', r.citations > 0 && r.citations < 40000, r.citations);
+  verifier('mise en forme : ni balise ni lien dangereux', !/<img|href="javascript/i.test(r.script), r.script);
+  verifier('liste d\'attente : éteinte par défaut', r.attente === false, 'allumée');
+
+  // un nouveau champ du même nom, placé au-dessus d'un ancien, ne récupère pas ses réponses
+  await allerA(s, 'fiches/perso', 'modèle de fiche');
+  await page.click('#ajouter-champ');
+  await page.locator('.ligne-champ [data-k=libelle]').last().fill('Concept');
+  for (let n = await page.locator('.ligne-champ').count(); n > 1; n--) await page.locator('.ligne-champ').nth(n - 1).locator('[data-monter]').click();
+  await page.click('#form-fiche [type=submit]');
+  await page.waitForSelector('.toast-ok');
+  const cles = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => localStorage.getItem(k).includes('"bg_fichiers"'))))
+    .gns.find((g) => g.id === 'gn-chrono').champs_fiche.map((c) => c.cle));
+  verifier('modèle de fiche : chaque champ garde sa clé', new Set(cles).size === cles.length && cles[0] === 'concept_2' && cles[1] === 'concept', cles.join(', '));
+  await s.contexte.close();
+}
+
 // ---------- Déroulé ----------
 const COMPTES = DEMO
   ? [['Admin', 'admin@demo.fr'], ['ORGA+', 'mjplus@demo.fr'], ['ORGA', 'mj@demo.fr'], ['Joueur', 'alice@demo.fr'], ['Joueur sans fiche', 'chloe@demo.fr'], ['Ancien joueur', 'dorian@demo.fr']]
@@ -713,6 +752,7 @@ if (partie === 'profil') await essayer('Profil allégé', profilAllege);
 else if (partie === 'formulaires') await essayer('Formulaires', formulaires);
 else if (partie === 'solidaire') await essayer('PAF solidaire', pafSolidaire);
 else if (partie === 'gestes') await essayer('Gestes rapides', gestesRapides);
+else if (partie === 'revue') await essayer('Corrections de la revue', corrigesRevue);
 else if (partie === 'admin') await essayer('Écrans Admin ForgeRôle', parcoursAdmin);
 else {
   await essayer('Pages publiques', pagesPubliques);
@@ -720,7 +760,7 @@ else {
   // quatre comptes à la fois
   const aFaire = [...COMPTES.entries()];
   const file = async () => { for (let c = aFaire.shift(); c; c = aFaire.shift()) await compte(...c); };
-  await Promise.all([file(), file(), file(), file(), DEMO && essayer('Profil allégé', profilAllege), DEMO && essayer('Formulaires', formulaires), DEMO && essayer('PAF solidaire', pafSolidaire), DEMO && essayer('Gestes rapides', gestesRapides)]);
+  await Promise.all([file(), file(), file(), file(), DEMO && essayer('Profil allégé', profilAllege), DEMO && essayer('Formulaires', formulaires), DEMO && essayer('PAF solidaire', pafSolidaire), DEMO && essayer('Gestes rapides', gestesRapides), DEMO && essayer('Corrections de la revue', corrigesRevue)]);
 }
 async function compte(i, [nom, email]) {
     await essayer(nom, async () => {

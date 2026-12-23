@@ -1,7 +1,7 @@
 // Formulaire de contact de ForgeRôle : les demandes arrivent dans la page « Demandes » du super admin.
-import { getApi } from './api.js?v=121';
-import { esc, bandeauDemo, action, completerPied, texteEnParagraphes } from './ui.js?v=121';
-import { brancherAntiRobot } from './antirobot.js?v=121';
+import { getApi } from './api.js?v=122';
+import { esc, bandeauDemo, action, completerPied, texteEnParagraphes } from './ui.js?v=122';
+import { brancherAntiRobot } from './antirobot.js?v=122';
 
 const api = await getApi();
 bandeauDemo(api);

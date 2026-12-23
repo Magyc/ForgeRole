@@ -119,10 +119,6 @@ jobs:
           docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 \
             sh -c 'psql "$DB_URL" -v ON_ERROR_STOP=1 -q -1 -f /s/donnees-test.sql'
 
-      - name: Ajouts aux données fictives (version de test uniquement)
-        if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'
-        run: docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 sh -c 'psql "$DB_URL" -q -f /s/donnees-test/complements.sql'
-
       - name: Bêta (version de test uniquement)
         if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'
         run: docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 sh -c 'psql "$DB_URL" -q -f /s/donnees-test/beta.sql'

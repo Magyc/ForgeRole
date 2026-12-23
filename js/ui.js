@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=121';
-import { debutEnregistrement } from './saisie.js?v=121';
+import { markdownHtml } from './markdown.js?v=122';
+import { debutEnregistrement } from './saisie.js?v=122';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -153,18 +153,18 @@ const COMPTES_TEST = [
   ['Léa Robert', 'lea.robert', 'ORGA de Valmont (inscriptions, paiements, dotations, groupes) et des Cendres du Nord'],
   ['Inès Bernard', 'ines.bernard', 'Joueuse sur 4 GN : fiche et BG validés à Valmont, perso repris dans Le Retour des Automates'],
   ['Hugo Petit', 'hugo.petit', 'Joueur Valmont (fiche soumise, droit à l\'image refusé, a posé une question) et Lucioles'],
-  ['Nathan Richard', 'nathan.richard', 'Joueur Valmont (fiche en brouillon, rien payé) ; son perso est mort aux Automates'],
-  ['Chloé Moreau', 'chloe.moreau', 'Joueuse Valmont, faction secrète, fiche validée par le référent seulement'],
+  ['Nathan Richard', 'nathan.richard', 'Joueur Valmont (fiche en brouillon, demande la PAF solidaire) et La Dernière Relève ; son perso est mort aux Automates'],
+  ['Chloé Moreau', 'chloe.moreau', 'Joueuse Valmont, faction secrète, fiche validée par le référent seulement ; pseudo affiché ; PAF solidaire à La Dernière Relève'],
   ['Théo Simon', 'theo.simon', 'Joueur mineur (16 ans) à Valmont, autorisation parentale déposée'],
   ['Manon Laurent', 'manon.laurent', 'Inscription Valmont pas encore validée, 1re en liste d\'attente des Lucioles'],
   ['Jules Lefebvre', 'jules.lefebvre', 'Joueur Valmont et Lucioles, gère la vitrine Atelier Fer & Cuir (modification à valider)'],
   ['Sarah Michel', 'sarah.michel', 'PNJ à Valmont et aux Lucioles (fiche PNJ remplie)'],
-  ['Adam Garcia', 'adam.garcia', 'PNJ à Valmont (faction secrète) et aux Automates'],
-  ['Élodie Fontaine', 'elodie.fontaine', 'ORGA+ du Bal des Lucioles (complet, liste d\'attente), joueuse aux Automates'],
+  ['Adam Garcia', 'adam.garcia', 'PNJ à Valmont (faction secrète), aux Automates et à La Dernière Relève (dans 4 jours)'],
+  ['Élodie Fontaine', 'elodie.fontaine', 'ORGA+ du Bal des Lucioles (complet, liste d\'attente), a désactivé Le Festin des Corbeaux, joueuse aux Automates'],
   ['Raphaël Girard', 'raphael.girard', 'ORGA+ de La Nuit des Automates (passé) et de sa suite, gère l\'asso Rouages & Vapeur'],
   ['Yanis Benali', 'yanis.benali', 'Joueur Lucioles, a signalé une photo souvenir, peut reprendre son perso dans la suite'],
-  ['Zoé Lambert', 'zoe.lambert', 'Joueuse des Lucioles, dans un groupe d\'amis'],
-  ['Bastien Roux', 'bastien.roux', '2e en liste d\'attente des Lucioles, invité au Retour des Automates'],
+  ['Zoé Lambert', 'zoe.lambert', 'ORGA+ de La Dernière Relève (commence dans 4 jours, tous les modules), joueuse des Lucioles'],
+  ['Bastien Roux', 'bastien.roux', 'ORGA de La Dernière Relève (inscriptions, formulaires), 2e en liste d\'attente des Lucioles, invité au Retour des Automates'],
   ['Margaux Leroy', 'margaux.leroy', 'Gère la vitrine Les Fils de Brume (costumier), sans GN'],
   ['Paul Nouveau', 'paul.nouveau', 'Compte tout neuf : profil vide, aucun GN'],
 ].map(([nom, id, role]) => ({ nom, role, email: `${id}@forgerole-test.invalid` }));

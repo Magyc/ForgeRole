@@ -297,6 +297,33 @@ as $$
   );
 $$;
 
+-- Mes GN pour un niveau (membre, staff, mjplus) ou une responsabilité (inscriptions, paiements…), en une seule fois.
+-- Les règles de lecture l'appellent dans un « (select …) » : calculé une fois par requête et non pour chaque ligne,
+-- ce qui change tout sur un GN de 200 joueurs. Mêmes réponses que is_membre, is_staff, is_mjplus et a_droit.
+create or replace function public.mes_gns(niveau text)
+returns uuid[]
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(case when public.is_super_admin() then (select array_agg(id) from public.gns)
+    else (select array_agg(p.gn_id) from public.participations p where p.user_id = auth.uid()
+      and case niveau when 'membre' then public.is_membre(p.gn_id) when 'staff' then public.is_staff(p.gn_id)
+        when 'mjplus' then public.is_mjplus(p.gn_id) else public.a_droit(p.gn_id, niveau) end) end, '{}');
+$$;
+
+-- Les personnes dont je peux lire le profil (comme voit_profil) ou les coordonnées (comme voit_coordonnees), en une fois
+create or replace function public.profils_visibles(coordonnees boolean)
+returns setof uuid
+language plpgsql stable security definer set search_path = public
+as $$
+declare
+  orga uuid[] := public.mes_gns('staff');
+  toutes uuid[] := public.mes_gns(case when coordonnees then 'inscriptions' else 'mjplus' end);
+begin
+  return query select p.user_id from public.participations p where p.gn_id = any(toutes)
+    or (not coordonnees and p.gn_id = any(orga) and (p.role in ('mj', 'mjplus') or public.peut_gerer(p.gn_id, p.user_id)));
+end;
+$$;
+
 -- L'équipe orga d'un GN, pour ses membres : vrais noms entre orgas, pseudo choisi pour les joueurs
 create or replace function public.organisateurs_gn(g uuid)
 returns table (id uuid, prenom text, nom text, role text)
@@ -611,13 +638,15 @@ create trigger protect_gn before update on public.gns for each row execute funct
 drop policy if exists "profil: lecture" on public.profiles;
 drop policy if exists "profil: modification" on public.profiles;
 drop policy if exists "profil: suppression super admin" on public.profiles;
-create policy "profil: lecture" on public.profiles for select using (public.voit_profil(id));
+create policy "profil: lecture" on public.profiles for select
+  using (id = (select auth.uid()) or (select public.is_super_admin()) or id in (select public.profils_visibles(false)));
 create policy "profil: modification" on public.profiles for update using (id = auth.uid() or public.voit_coordonnees(id));
 create policy "profil: suppression super admin" on public.profiles for delete using (public.is_super_admin());
 
 drop policy if exists "coordonnees: lecture" on public.coordonnees;
 drop policy if exists "coordonnees: modification" on public.coordonnees;
-create policy "coordonnees: lecture" on public.coordonnees for select using (public.voit_coordonnees(id));
+create policy "coordonnees: lecture" on public.coordonnees for select
+  using (id = (select auth.uid()) or (select public.is_super_admin()) or id in (select public.profils_visibles(true)));
 create policy "coordonnees: modification" on public.coordonnees for update using (public.voit_coordonnees(id));
 
 drop policy if exists "participations: lecture" on public.participations;
@@ -625,7 +654,8 @@ drop policy if exists "participations: inscription" on public.participations;
 drop policy if exists "participations: modification" on public.participations;
 drop policy if exists "participations: retrait" on public.participations;
 create policy "participations: lecture" on public.participations
-  for select using (user_id = auth.uid() or public.is_staff(gn_id) or (role in ('mj', 'mjplus') and public.is_membre(gn_id)));
+  for select using (user_id = (select auth.uid()) or gn_id = any((select public.mes_gns('staff'))::uuid[])
+    or (role in ('mj', 'mjplus') and gn_id = any((select public.mes_gns('membre'))::uuid[])));
 create policy "participations: inscription" on public.participations
   for insert with check (
     public.is_super_admin()
@@ -728,9 +758,7 @@ create table if not exists public.personnages (
   gn_id uuid not null references public.gns(id) on delete cascade,
   joueur_id uuid not null references public.profiles(id) on delete cascade,
   nom text,
-  groupe text,
   concept text,
-  ancre text,
   description text,
   competences jsonb not null default '[]'::jsonb,
   statut text not null default 'brouillon' check (statut in ('brouillon', 'soumis', 'valide')),
@@ -909,7 +937,8 @@ drop policy if exists "perso: création" on public.personnages;
 drop policy if exists "perso: modification" on public.personnages;
 drop policy if exists "perso: suppression MJ+" on public.personnages;
 create policy "perso: lecture" on public.personnages
-  for select using (joueur_id = auth.uid() or public.peut_gerer(gn_id, joueur_id));
+  for select using (joueur_id = (select auth.uid())
+    or (gn_id = any((select public.mes_gns('staff'))::uuid[]) and (gn_id = any((select public.mes_gns('mjplus'))::uuid[]) or public.peut_gerer(gn_id, joueur_id))));
 create policy "perso: création" on public.personnages
   for insert with check (
     public.participe(gn_id, joueur_id) and (joueur_id = auth.uid() or public.peut_gerer(gn_id, joueur_id))
@@ -936,7 +965,8 @@ drop policy if exists "secrets: lecture MJ" on public.secrets_mj;
 drop policy if exists "secrets: ajout MJ" on public.secrets_mj;
 drop policy if exists "secrets: modification MJ" on public.secrets_mj;
 drop policy if exists "secrets: suppression MJ+" on public.secrets_mj;
-create policy "secrets: lecture MJ" on public.secrets_mj for select using (public.peut_gerer(gn_id, joueur_id));
+create policy "secrets: lecture MJ" on public.secrets_mj for select
+  using (gn_id = any((select public.mes_gns('staff'))::uuid[]) and (gn_id = any((select public.mes_gns('mjplus'))::uuid[]) or public.peut_gerer(gn_id, joueur_id)));
 create policy "secrets: ajout MJ" on public.secrets_mj
   for insert with check (public.peut_gerer(gn_id, joueur_id) and public.participe(gn_id, joueur_id));
 create policy "secrets: modification MJ" on public.secrets_mj for update using (public.peut_gerer(gn_id, joueur_id));
@@ -1010,7 +1040,7 @@ drop policy if exists "bg: validation" on public.bg_fichiers;
 drop policy if exists "bg: suppression MJ+" on public.bg_fichiers;
 create policy "bg: lecture" on public.bg_fichiers
   for select using (
-    public.peut_gerer(gn_id, joueur_id)
+    (gn_id = any((select public.mes_gns('staff'))::uuid[]) and (gn_id = any((select public.mes_gns('mjplus'))::uuid[]) or public.peut_gerer(gn_id, joueur_id)))
     -- plus d'accès pour qui a quitté le GN ou en a été retiré
     or (joueur_id = auth.uid() and valide_referent_le is not null and valide_mjplus_le is not null and public.participe(gn_id, joueur_id))
   );
@@ -1114,7 +1144,8 @@ drop policy if exists "taches faites: lecture" on public.taches_faites;
 drop policy if exists "taches faites: cocher" on public.taches_faites;
 drop policy if exists "taches faites: décocher" on public.taches_faites;
 create policy "taches faites: lecture" on public.taches_faites
-  for select using (joueur_id = auth.uid() or public.peut_gerer(gn_id, joueur_id));
+  for select using (joueur_id = (select auth.uid())
+    or (gn_id = any((select public.mes_gns('staff'))::uuid[]) and (gn_id = any((select public.mes_gns('mjplus'))::uuid[]) or public.peut_gerer(gn_id, joueur_id))));
 create policy "taches faites: cocher" on public.taches_faites
   for insert with check (
     exists (select 1 from public.taches t where t.id = tache_id
@@ -1156,7 +1187,8 @@ drop policy if exists "fiche pnj: lecture" on public.fiches_pnj;
 drop policy if exists "fiche pnj: écriture" on public.fiches_pnj;
 drop policy if exists "fiche pnj: modification" on public.fiches_pnj;
 create policy "fiche pnj: lecture" on public.fiches_pnj
-  for select using (user_id = auth.uid() or public.peut_gerer(gn_id, user_id));
+  for select using (user_id = (select auth.uid())
+    or (gn_id = any((select public.mes_gns('staff'))::uuid[]) and (gn_id = any((select public.mes_gns('mjplus'))::uuid[]) or public.peut_gerer(gn_id, user_id))));
 create policy "fiche pnj: écriture" on public.fiches_pnj
   for insert with check (
     (user_id = auth.uid() or public.peut_gerer(gn_id, user_id))
@@ -2477,24 +2509,6 @@ drop trigger if exists courriel_bg on public.bg_fichiers;
 create trigger courriel_bg after update of valide_referent_le, valide_mjplus_le on public.bg_fichiers for each row execute function public.courriel_bg();
 
 -- ---------- Rappel 3 jours avant l'échéance d'une tâche pas encore faite ----------
-create or replace function public.tache_faite(t public.taches, u uuid)
-returns boolean
-language sql stable security definer set search_path = public
-as $$
-  select case t.verification
-    when 'manuelle' then exists (select 1 from public.taches_faites f where f.tache_id = t.id and f.joueur_id = u)
-    when 'profil_complet' then exists (
-      select 1 from public.profiles p join public.coordonnees c on c.id = p.id
-      where p.id = u and coalesce(p.prenom, '') <> '' and coalesce(p.nom, '') <> '' and c.date_naissance is not null
-        and coalesce(c.telephone, '') <> '' and coalesce(c.urgence_nom, '') <> '' and coalesce(c.urgence_telephone, '') <> '')
-    when 'inscription_validee' then exists (select 1 from public.participations pa where pa.gn_id = t.gn_id and pa.user_id = u and pa.inscription_valide_le is not null)
-    when 'fiche_envoyee' then exists (select 1 from public.personnages x where x.gn_id = t.gn_id and x.joueur_id = u and x.statut <> 'brouillon')
-    when 'fiche_validee' then exists (select 1 from public.personnages x where x.gn_id = t.gn_id and x.joueur_id = u and x.statut = 'valide')
-    when 'bg_recu' then exists (select 1 from public.bg_fichiers b where b.gn_id = t.gn_id and b.joueur_id = u and b.valide_referent_le is not null and b.valide_mjplus_le is not null)
-    else false
-  end;
-$$;
-
 create or replace function public.rappels_echeances()
 returns int
 language plpgsql security definer set search_path = public
@@ -3129,7 +3143,8 @@ alter table public.paiements enable row level security;
 drop policy if exists "paiements: lecture" on public.paiements;
 drop policy if exists "paiements: gestion" on public.paiements;
 create policy "paiements: lecture" on public.paiements for select
-  using ((user_id = auth.uid() and public.module_actif(gn_id, 'paiements')) or public.a_droit(gn_id, 'paiements'));
+  using ((user_id = (select auth.uid()) and public.module_actif(gn_id, 'paiements'))
+    or gn_id = any((select public.mes_gns('paiements'))::uuid[]));
 create policy "paiements: gestion" on public.paiements for all
   using (public.a_droit(gn_id, 'paiements'))
   with check (public.a_droit(gn_id, 'paiements') and public.participe(gn_id, user_id));
@@ -3397,7 +3412,8 @@ drop policy if exists "logistique: lecture" on public.logistique;
 drop policy if exists "logistique: ajout" on public.logistique;
 drop policy if exists "logistique: modification" on public.logistique;
 drop policy if exists "logistique: suppression" on public.logistique;
-create policy "logistique: lecture" on public.logistique for select using (user_id = auth.uid() or public.is_staff(gn_id));
+create policy "logistique: lecture" on public.logistique for select
+  using (user_id = (select auth.uid()) or gn_id = any((select public.mes_gns('staff'))::uuid[]));
 create policy "logistique: ajout" on public.logistique for insert
   with check ((user_id = auth.uid() and public.is_membre(gn_id)) or (public.is_staff(gn_id) and public.participe(gn_id, user_id)));
 create policy "logistique: modification" on public.logistique for update using (user_id = auth.uid() or public.is_staff(gn_id))
@@ -4203,7 +4219,7 @@ create table if not exists public.charte_acceptations (
 alter table public.charte_acceptations enable row level security;
 drop policy if exists "charte_acceptations: lecture" on public.charte_acceptations;
 create policy "charte_acceptations: lecture" on public.charte_acceptations for select
-  using (user_id = auth.uid() or public.is_staff(gn_id));
+  using (user_id = (select auth.uid()) or gn_id = any((select public.mes_gns('staff'))::uuid[]));
 
 -- Module « Charte et bien-être » du GN (activé sauf si l'ORGA+ le décoche)
 create or replace function public.module_securite(g uuid)
@@ -4601,7 +4617,7 @@ create index if not exists droits_image_user on public.droits_image(user_id);
 alter table public.droits_image enable row level security;
 drop policy if exists "droits image: lecture" on public.droits_image;
 create policy "droits image: lecture" on public.droits_image for select
-  using (user_id = auth.uid() or public.is_staff(gn_id));
+  using (user_id = (select auth.uid()) or gn_id = any((select public.mes_gns('staff'))::uuid[]));
 -- écriture seulement par regler_droit_image
 
 -- La personne elle-même règle son droit à l'image dans un GN où elle est inscrite
@@ -5364,7 +5380,7 @@ drop policy if exists "groupe membres: lecture" on public.groupe_membres;
 drop policy if exists "groupe membres: ajout" on public.groupe_membres;
 drop policy if exists "groupe membres: retrait" on public.groupe_membres;
 create policy "groupe membres: lecture" on public.groupe_membres for select
-  using (user_id = auth.uid() or public.is_staff(gn_id));
+  using (user_id = (select auth.uid()) or gn_id = any((select public.mes_gns('staff'))::uuid[]));
 create policy "groupe membres: ajout" on public.groupe_membres for insert
   with check (
     exists (select 1 from public.groupes gr where gr.id = groupe_id and public.a_droit(gr.gn_id, 'groupes'))
@@ -7872,12 +7888,14 @@ create index if not exists dotations_user on public.dotations(user_id);
 create index if not exists dotations_remises_user on public.dotations_remises(user_id);
 create index if not exists documents_recus_user on public.documents_recus(user_id);
 create index if not exists charte_acceptations_user on public.charte_acceptations(user_id);
-create index if not exists tablee_membres_tablee on public.tablee_membres(tablee_id);
 create index if not exists signalements_bienetre_auteur on public.signalements_bienetre(auteur);
 create index if not exists invitations_utilisee_par on public.invitations_gn(utilisee_par);
 create index if not exists journal_auteur on public.journal(auteur);
 create index if not exists discord_file_gn on public.discord_file(gn_id);
 create index if not exists discord_etats_user on public.discord_etats(user_id);
+create index if not exists discord_etats_gn on public.discord_etats(gn_id);
+create index if not exists gns_suite_de on public.gns(suite_de);
+create index if not exists demandes_gn_cree on public.demandes(gn_cree);
 
 -- =====================================================================
 --  Statistiques de l'Admin ForgeRôle (22/12)
@@ -8303,3 +8321,29 @@ begin
 end;
 $$;
 revoke execute on function public.nettoyage_beta() from public, anon, authenticated;
+
+-- ---------- Ménage ----------
+-- Colonnes d'une ancienne fiche de perso, que le site ne lit plus : retirées si elles sont vides, gardées sinon
+do $$
+declare
+  c text;
+  pleine boolean;
+begin
+  foreach c in array array['ancre', 'groupe'] loop
+    if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'personnages' and column_name = c) then
+      execute format('select exists (select 1 from public.personnages where coalesce(%I, '''') <> '''')', c) into pleine;
+      if not pleine then
+        execute format('alter table public.personnages drop column %I', c);
+      end if;
+    end if;
+  end loop;
+end $$;
+-- Les fonctions de trigger ne s'appellent que par la base
+do $$
+declare
+  f regprocedure;
+begin
+  for f in select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prorettype = 'trigger'::regtype loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f);
+  end loop;
+end $$;
