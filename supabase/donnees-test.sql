@@ -9,7 +9,7 @@
 --  Pendant la bêta (des testeurs inscrits), le workflow refuse la remise à zéro.
 --  Comptes : adresses en @forgerole-test.invalid (aucun e-mail envoyé), sans mot de passe connu.
 -- =====================================================================
-\set version '3'
+\set version '2'
 select coalesce((select valeur from public.forge_secrets where cle = 'donnees_test_version'), '') = :'version' as a_jour \gset
 \if :a_jour
   \echo 'Données de test déjà installées (version ' :version ') : rien à faire.'
