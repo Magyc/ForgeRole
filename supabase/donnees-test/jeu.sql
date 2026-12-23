@@ -658,6 +658,7 @@ insert into public.demande_messages (demande_id, auteur, de_la_forge, texte, env
 --  15. Fichiers déposés : comptés dans le stockage (tailles réelles, dans images-stockage.sql)
 -- ---------------------------------------------------------------------
 \ir images-stockage.sql
+\ir images-garder.sql
 
 -- Publication des 4 GN ouverts en dernier : le bot les annonce dans #calendrier-des-gn et crée leur événement Discord
 -- (comme quand un orga publie un GN). Les Cendres du Nord restent en brouillon pour essayer la publication.

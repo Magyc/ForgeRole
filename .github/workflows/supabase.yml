@@ -104,25 +104,24 @@ jobs:
             sh -c 'psql "$DB_URL" -At -q -f /s/donnees-test/discord-garder.sql' > garder.json
           python3 supabase/donnees-test/discord.py nettoyer garder.json || echo "::warning::Ménage Discord incomplet (voir ci-dessus)."
           # 3. images et documents du nouveau jeu, déposés sur R2 avant la base (le bot lit les bannières à l'annonce des GN)
-          if [ -n "$R2_ACCOUNT_ID" ] && [ -n "$AWS_ACCESS_KEY_ID" ]; then
-            command -v aws >/dev/null || pip install --quiet awscli
-            if [ "$R2_JURIDICTION" = "aucune" ]; then hote="$R2_ACCOUNT_ID.r2.cloudflarestorage.com"; else hote="$R2_ACCOUNT_ID.eu.r2.cloudflarestorage.com"; fi
-            n=0
-            while IFS=$'\t' read -r espace chemin fichier; do
-              case "$espace" in ''|'#'*) continue ;; esac
-              if [ "$espace" = documents ]; then bucket=forge-public; cle="test/$chemin"; else bucket=forge-fichiers; cle="test/$espace/$chemin"; fi
-              case "$fichier" in *.png) type=image/png ;; *.jpg) type=image/jpeg ;; *.pdf) type=application/pdf ;; *) type=application/octet-stream ;; esac
-              aws s3api put-object --endpoint-url "https://$hote" --bucket "$bucket" --key "$cle" \
-                --body "supabase/donnees-test/images/$fichier" --content-type "$type" > /dev/null
-              n=$((n + 1))
-            done < supabase/donnees-test/images.tsv
-            echo "$n fichiers déposés sur R2."
-          else
-            echo "::warning::R2 non configuré : images non déposées."
-          fi
+          supabase/donnees-test/images.sh tout
           # 4. effacer l'ancien jeu et installer le nouveau (une seule transaction)
           docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 \
             sh -c 'psql "$DB_URL" -v ON_ERROR_STOP=1 -q -1 -f /s/donnees-test.sql'
+
+      # une image du jeu de données effacée du stockage (ménage, essai) est remise à chaque publication
+      - name: Images des données fictives (version de test uniquement)
+        if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+          AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+        run: |
+          docker run --rm -e DB_URL -v "$PWD/supabase:/s:ro" postgres:17 \
+            sh -c 'psql "$DB_URL" -v ON_ERROR_STOP=1 -q -1 -f /s/donnees-test/images-garder.sql -f /s/donnees-test/images-stockage.sql'
+          supabase/donnees-test/images.sh manquantes
 
       - name: Bêta (version de test uniquement)
         if: steps.conf.outputs.pret == 'oui' && github.ref_name == 'test'

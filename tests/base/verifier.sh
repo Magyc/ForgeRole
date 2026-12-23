@@ -10,6 +10,11 @@ sql -f tests/base/supabase-local.sql
 "${PYTHON:-python3}" supabase/appliquer.py supabase/schema.sql
 "${PYTHON:-python3}" supabase/appliquer.py supabase/schema.sql
 sql -1 -f supabase/donnees-test.sql
+# remise à zéro du jeu de données : ses images, qui gardent la même adresse, ne doivent pas partir au ménage
+sql -c "update public.forge_secrets set valeur = 'ancienne' where cle = 'donnees_test_version'"
+sql -1 -f supabase/donnees-test.sql
+test "$(sql -Atc "select count(*) from public.fichiers_a_supprimer f where exists (select 1 from public.stockage_objets s where s.cle = f.bucket || '/' || f.chemin)")" = 0 \
+  || { echo "::error::Remise à zéro : des images du jeu de données seraient effacées."; exit 1; }
 sql -f tests/base/droits.sql
 sql -f supabase/donnees-test/beta.sql
 sql -f supabase/donnees-test/beta.sql
