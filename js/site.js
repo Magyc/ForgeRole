@@ -1,11 +1,11 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=116';
+import { getApi } from './api.js?v=117';
 import {
   esc, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, bandeauDemo, completerPied, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
-  charteHtml, fmtDateCourte, CATEGORIES_PARTENAIRE,
-} from './ui.js?v=116';
-import { faqHtml, estJeton } from './inscriptions.js?v=116';
+  charteHtml, fmtDateCourte, CATEGORIES_PARTENAIRE, texteSolidaire,
+} from './ui.js?v=117';
+import { faqHtml, estJeton } from './inscriptions.js?v=117';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -23,6 +23,7 @@ function enBref(ev, nb, nbPnj) {
   ajouter('Joueurs', ev.places_max ? `${ev.places_max} places` : 'Places non limitées', ev.places_max ? reste(ev.places_max, nb) : '');
   if (recrutePnj(ev)) ajouter('PNJ', `${ev.places_pnj} places`, reste(ev.places_pnj, nbPnj));
   const tarifs = [ev.prix_joueur && `Joueur : ${ev.prix_joueur}`, recrutePnj(ev) && ev.prix_pnj && `PNJ : ${ev.prix_pnj}`].filter(Boolean);
+  if (texteSolidaire(ev)) tarifs.push(texteSolidaire(ev));
   if (tarifs.length) cases.push(`<div><dt>Tarifs</dt><dd>${tarifs.map(esc).join('<br>')}</dd></div>`);
   if (ev.age_min) ajouter('Âge minimum', `${ev.age_min} ans`, 'le premier jour du jeu');
   ajouter('Inscription', ev.inscription_mode === 'invitation' ? 'Sur invitation' : 'Ouverte à tous',
@@ -307,6 +308,7 @@ try {
             if (infos) { await api.saveProfile(session.user.id, infos); Object.assign(session.profile, infos); }
             const r = await api.rejoindreGn(ev.id, choix);
             if (r?.erreurGroupe) alert(`Vous êtes bien inscrit, mais vous n'avez pas pu rejoindre le groupe d'amis : ${r.erreurGroupe}`);
+            if (r?.erreurSolidaire) alert(`Vous êtes bien inscrit, mais votre demande de PAF solidaire n'est pas partie : ${r.erreurSolidaire}`);
             api.choisirGn(ev.id);
             location.href = 'espace.html#inscription';
           } catch (e) {

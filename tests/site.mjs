@@ -1,6 +1,7 @@
 // Parcourt le site comme un visiteur et signale les pages en erreur, puis essaie l'alerte « texte non enregistré ».
 //   node tests/site.mjs demo                          fichiers du dépôt, en mode démo (aucune base)
 //   node tests/site.mjs demo profil                   seulement le parcours « profil allégé »
+//   node tests/site.mjs demo solidaire                seulement le parcours « PAF solidaire »
 //   JETON_TESTS=… node tests/site.mjs test            test.forgerole.fr, avec les comptes fictifs
 //   JETON_TESTS=… node tests/site.mjs test admin      test.forgerole.fr, écrans Admin ForgeRôle (compte admin fictif ouvert avant)
 // Les comptes fictifs n'ont pas de mot de passe connu : JETON_TESTS, tiré au sort par le workflow le temps des tests, les ouvre.
@@ -391,6 +392,78 @@ async function profilAllege() {
   await s.contexte.close();
 }
 
+// ---------- PAF solidaire : demandée à l'inscription, un orga propose, la personne accepte, puis bilan des paiements (démo) ----------
+async function pafSolidaire() {
+  const s = await ouvrirSession('PAF solidaire');
+  const { page } = s;
+  const vue = () => page.locator('#vue').innerText();
+  const entrerComme = async (email, mdp) => {
+    await page.evaluate(() => { Object.keys(localStorage).filter((k) => /session|gn$/i.test(k)).forEach((k) => localStorage.removeItem(k)); });
+    await connecter(s, email, mdp);
+    await menuPret(page, 'jeux');
+    await entrer(s, 'gn-chrono');
+  };
+  await page.goto(`${base}/gn.html?g=chronophages`, { waitUntil: 'networkidle' });
+  verifier('page du GN : PAF solidaire annoncée', /PAF solidaire : 40/.test(await page.locator('main').innerText()), 'absente');
+  await page.locator('button:visible', { hasText: /^S'inscrire/ }).first().click();
+  await page.check('dialog [name=role][value=pnj]');
+  verifier('PNJ : pas de prix fixe affiché', await page.locator('dialog [data-solidaire=pnj]').isVisible() && !(await page.locator('dialog [data-solidaire=joueur]').isVisible())
+    && /propose un tarif/.test(await page.locator('dialog [data-solidaire=pnj]').innerText()), 'mauvais bloc');
+  await page.check('dialog [name=role][value=joueur]');
+  await page.check('dialog [data-solidaire=joueur] [name=solidaire]');
+  for (const n of ['charte', 'droit_image']) if (await page.locator(`dialog [name=${n}]`).count()) await page.locator(`dialog [name=${n}]`).first().check();
+  await page.click('dialog [value=ok]');
+  await page.waitForSelector('#form-inscription:not([hidden]) [type=submit]:not([disabled])');
+  for (const [k, v] of [['nom', 'Essai'], ['prenom', 'Solène'], ['email', 'solene@demo.fr'], ['password', 'Forge-Essai-2026'], ['password2', 'Forge-Essai-2026']]) await page.fill(`#form-inscription [name=${k}]`, v);
+  await page.check('#form-inscription [name=cgu]');
+  await page.click('#form-inscription [type=submit]');
+  await page.waitForSelector('dialog [name=telephone]');
+  for (const [k, v] of [['date_naissance', '1990-01-01'], ['telephone', '0612345678'], ['urgence_nom', 'Marie Essai'], ['urgence_telephone', '0612345679']]) await page.fill(`dialog [name=${k}]`, v);
+  await page.click('dialog [value=ok]');
+  await menuPret(page, 'inscription');
+  await vuePrete(s);
+  verifier('inscription : demande envoyée, pas de bouton pour payer', /PAF solidaire demandée/.test(await vue()) && !(await page.getByText('Payer sur la billetterie').count()), 'demande absente');
+
+  await entrerComme('mj@demo.fr', 'demo');
+  await allerA(s, 'paiements', 'ORGA sans les paiements');
+  verifier('ORGA sans les paiements : rien à voir', !(await page.locator('#paf-solidaire').count()) && !/PAF solidaire/.test(await vue()), 'demande visible');
+
+  await entrerComme('mjplus@demo.fr', 'demo');
+  await allerA(s, 'accueil', 'ORGA+');
+  verifier('tableau de bord : demandes à traiter', /demande\(s\) de PAF solidaire à traiter/.test(await vue()), 'ligne absente');
+  await allerA(s, 'paiements', 'ORGA+');
+  const demande = page.locator('[data-solidaire-de]', { hasText: 'Solène' });
+  verifier('Paiements : prix fixe proposé d\'office', await demande.locator('input').inputValue() === '40', 'autre montant');
+  await demande.locator('input').fill('60');
+  await demande.locator('button').first().click();
+  verifier('Paiements : pas de PAF solidaire au prix de base', await page.waitForSelector('.toast-erreur').then(() => true, () => false), 'acceptée');
+  await demande.locator('input').fill('30');
+  await demande.locator('button').first().click();
+  await page.waitForFunction(() => /en attente de sa réponse/.test(document.getElementById('paf-solidaire')?.innerText || ''));
+  const bilan = async () => (await page.locator('#paf-solidaire .tuile strong').allInnerTexts()).map((t) => t.replace(/\s/g, '')).join(' | ');
+  verifier('Paiements : surplus, réductions, solde, places', await bilan() === '15€ | 20€ | -5€ | 2/5', await bilan());
+
+  await entrerComme('solene@demo.fr', 'Forge-Essai-2026');
+  await allerA(s, 'inscription', 'joueuse');
+  verifier('joueuse : tarif proposé', /vous propose 30/.test(await vue()), 'proposition absente');
+  await page.click('[data-solidaire-rep=oui]');
+  await page.waitForFunction(() => /PAF solidaire accordée/.test(document.getElementById('vue').innerText));
+  verifier('joueuse : tarif accepté, à payer', /30.€ au lieu de 60/.test(await vue()) && await page.getByText('Payer sur la billetterie').count() === 1, 'mauvais montant');
+
+  await entrerComme('mjplus@demo.fr', 'demo');
+  await allerA(s, 'evenement/inscriptions', 'réglages');
+  await page.fill('#e-sol-prix', '80');
+  await page.click('#form-ev [type=submit]');
+  verifier('réglages : prix solidaire au-dessus du prix refusé', await page.waitForSelector('.toast-erreur').then(() => true, () => false), 'accepté');
+  await page.fill('#e-sol-prix', '');
+  await page.fill('#e-sol-places', '2');
+  await page.click('#form-ev [type=submit]');
+  await page.waitForSelector('.toast-ok');
+  await page.goto(`${base}/gn.html?g=chronophages`, { waitUntil: 'networkidle' });
+  verifier('page du GN : prix au cas par cas', /PAF solidaire : possible/.test(await page.locator('main').innerText()), 'texte inchangé');
+  await s.contexte.close();
+}
+
 // ---------- Compte admin fictif : active la double authentification, comme un vrai admin ----------
 function codeTotp(secret, t = Date.now()) {
   const bits = [...secret.replace(/[\s=]/g, '').toUpperCase()].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
@@ -456,6 +529,7 @@ const essayer = async (nom, fn) => {
   try { await fn(); console.log(`${nom} : terminé`); } catch (e) { echec(nom, e.message.split('\n')[0]); }
 };
 if (partie === 'profil') await essayer('Profil allégé', profilAllege);
+else if (partie === 'solidaire') await essayer('PAF solidaire', pafSolidaire);
 else if (partie === 'admin') await essayer('Écrans Admin ForgeRôle', parcoursAdmin);
 else {
   await essayer('Pages publiques', pagesPubliques);
@@ -463,7 +537,7 @@ else {
   // quatre comptes à la fois
   const aFaire = [...COMPTES.entries()];
   const file = async () => { for (let c = aFaire.shift(); c; c = aFaire.shift()) await compte(...c); };
-  await Promise.all([file(), file(), file(), file(), DEMO && essayer('Profil allégé', profilAllege)]);
+  await Promise.all([file(), file(), file(), file(), DEMO && essayer('Profil allégé', profilAllege), DEMO && essayer('PAF solidaire', pafSolidaire)]);
 }
 async function compte(i, [nom, email]) {
     await essayer(nom, async () => {

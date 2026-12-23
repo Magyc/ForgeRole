@@ -865,6 +865,11 @@ mark { background: var(--accent-clair); color: inherit; padding: 0 .1em; border-
 .actions-ligne { white-space: nowrap; }
 .tableau-paiements input, .tableau-paiements select { min-width: 5.5rem; padding: .3rem .45rem; font-size: .9rem; }
 .tableau-paiements input[type=number] { width: 6.5rem; }
+.liste-solidaire { list-style: none; padding: 0; margin: 0; }
+.liste-solidaire > li { padding: .6rem 0; border-bottom: 1px solid var(--bordure); }
+.liste-solidaire > li:last-child { border-bottom: 0; }
+.solidaire-reponse { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin-top: .35rem; }
+.solidaire-reponse input { width: 6.5rem; }
 .ligne-vide td { color: var(--texte-doux); }
 .trombi { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1.2rem; }
 .trombi-carte { margin: 0; text-align: center; background: var(--fond-carte); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 1rem .6rem; }

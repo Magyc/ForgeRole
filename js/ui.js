@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=116';
-import { debutEnregistrement } from './saisie.js?v=116';
+import { markdownHtml } from './markdown.js?v=117';
+import { debutEnregistrement } from './saisie.js?v=117';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -608,6 +608,7 @@ export const MODULES = [
   // outils des orgas (lot J) : désactivés tant que l'ORGA+ ne les coche pas
   ['liens', 'Liens entre persos', 'Alliés, rivaux, familles… et carte des relations. Chaque joueur voit les liens connus sur sa fiche.', false],
   ['paiements', 'Suivi des paiements', 'Qui a payé quoi, à la main ou en important l\'export de la billetterie. Chacun voit son statut.', false],
+  ['solidaire', 'PAF solidaire', 'Ceux qui ont un petit budget demandent un tarif plus bas à l\'inscription, l\'orga valide ; ceux qui le veulent paient un peu plus. Fonctionne avec le suivi des paiements.', false],
   ['logistique', 'Venir au GN (logistique)', 'Arrivée, repas, couchage, covoiturage, aide au montage et au rangement : chacun remplit, les orgas ont la liste d\'accueil, la fiche cuisine, le plan de couchage et les exports.', false],
   ['trombi', 'Trombinoscope', 'Photos et noms de persos des inscrits qui l\'acceptent, visibles des membres du GN.', false],
   ['retours', 'Retours après le jeu', 'Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).', false],
@@ -619,7 +620,11 @@ export const MODULES = [
 ];
 export const avecListeAttente = (g) => modulesActifs(g).attente;
 // un module sans réglage prend sa valeur par défaut (activé, sauf indication contraire)
-export const modulesActifs = (g) => Object.fromEntries(MODULES.map(([m, , , defaut = true]) => [m, g?.modules?.[m] ?? defaut]));
+export const modulesActifs = (g) => {
+  const actifs = Object.fromEntries(MODULES.map(([m, , , defaut = true]) => [m, g?.modules?.[m] ?? defaut]));
+  actifs.solidaire &&= actifs.paiements;
+  return actifs;
+};
 
 function rgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -658,10 +663,34 @@ export function textePlaces(places, nb, attente = true) {
   return nb >= places ? `complet (${places} places)${attente ? ' : liste d\'attente' : ''}` : `${places - nb} place(s) sur ${places}`;
 }
 
+// Montant du tarif (« 60 € (repas compris) » → 60), null s'il n'y a pas de nombre
+export function prixDeBase(g, role) {
+  const m = String((role === 'pnj' ? g?.prix_pnj : g?.prix_joueur) || '').replace(/\s/g, '').match(/\d+(?:[.,]\d+)?/);
+  return m ? Number(m[0].replace(',', '.')) : null;
+}
+
+// ---------------------------------------------------------------------
+//  PAF solidaire : demandée par la personne, validée par un orga ; donner plus reste libre
+// ---------------------------------------------------------------------
+// Prix solidaire fixé par l'orga pour ce rôle (joueurs seulement), ou null : proposé au cas par cas
+export const prixSolidaire = (g, role) => (role !== 'pnj' && g?.solidaire_prix != null ? Number(g.solidaire_prix) : null);
+export const avecSolidaire = (g, role = 'joueur') => modulesActifs(g).solidaire && prixDeBase(g, role) > 0;
+export const texteSolidaire = (g) => (avecSolidaire(g) ? `PAF solidaire : ${prixSolidaire(g) != null ? euros(prixSolidaire(g)) : 'possible'}, sur demande à l'inscription` : '');
+// Invitation à donner plus, montant libre
+export const donLibreHtml = (g, role) => `<p class="aide">Vous pouvez donner un peu plus ? Payez le montant de votre choix au-dessus de ${esc(euros(prixDeBase(g, role)))} : le surplus aide celles et ceux qui ont un petit budget à venir.</p>`;
+export function demandeSolidaireHtml(g, role, restantes) {
+  const prix = prixSolidaire(g, role);
+  const complet = restantes === 0;
+  return `<label class="case"><input type="checkbox" name="solidaire"${complet ? ' disabled' : ''}> <span>Je demande une PAF solidaire${prix != null ? ` : <strong>${esc(euros(prix))}</strong> au lieu de ${esc(euros(prixDeBase(g, role)))}` : ''}</span></label>
+      <p class="aide">${complet ? 'Toutes les places en PAF solidaire sont prises pour l\'instant : écrivez à l\'orga pour en parler.'
+    : `Pour les petits budgets, sans justificatif. ${prix != null ? 'Un orga valide votre demande' : 'Un orga vous propose un tarif, que vous acceptez ou non'} ; attendez sa réponse avant de payer. Seuls les orgas chargés des paiements voient votre demande.${restantes ? ` ${restantes} place${restantes > 1 ? 's' : ''} encore disponible${restantes > 1 ? 's' : ''}.` : ''}`}</p>`;
+}
+
 export function tarifsHtml(g) {
   const lignes = [];
   if (g.prix_joueur) lignes.push(`Joueur : <strong>${esc(g.prix_joueur)}</strong>`);
   if (g.prix_pnj && recrutePnj(g)) lignes.push(`PNJ : <strong>${esc(g.prix_pnj)}</strong>`);
+  if (texteSolidaire(g)) lignes.push(esc(texteSolidaire(g)));
   const billet = /^https?:\/\//.test(g.billetterie_url || '') ? `<a class="bouton bouton-secondaire bouton-petit" href="${esc(g.billetterie_url)}" target="_blank" rel="noopener">Billetterie</a>` : '';
   return lignes.length || billet ? `<p class="tarifs">${lignes.join(' · ')} ${billet}</p>` : '';
 }
@@ -747,7 +776,9 @@ export async function completerProfil(api, g, p) {
 // profil : celui de la personne connectée ; ce qui lui manque est demandé ici et rendu dans « infos », à enregistrer avant l'inscription
 export async function demanderInscription(api, g, { invitation = null, profil = null } = {}) {
   const pnj = recrutePnj(g) && !invitation;
-  const [nbJ, nbP, charte] = await Promise.all([api.nbJoueurs(g.id, 'joueur'), pnj ? api.nbJoueurs(g.id, 'pnj') : 0, modulesActifs(g).securite ? api.getCharte(g.id).catch(() => null) : null]);
+  const roles = invitation ? [invitation.role] : pnj ? ['joueur', 'pnj'] : ['joueur'];
+  const [nbJ, nbP, charte, restantes] = await Promise.all([api.nbJoueurs(g.id, 'joueur'), pnj ? api.nbJoueurs(g.id, 'pnj') : 0, modulesActifs(g).securite ? api.getCharte(g.id).catch(() => null) : null,
+    roles.some((r) => avecSolidaire(g, r)) ? api.solidaireRestantes(g.id).catch(() => null) : null]);
   const infosHtml = profil ? await blocInfosHtml(profil)
     : '<p class="aide">Après la connexion, il vous restera à indiquer votre date de naissance, votre téléphone et un contact d\'urgence, s\'ils ne sont pas déjà dans votre profil.</p>';
   const choix = (role, libelle, places, nb, prix) => `
@@ -772,6 +803,9 @@ export async function demanderInscription(api, g, { invitation = null, profil = 
       ${infosHtml}
       <!-- lot M : droit à l'image -->
       ${modulesActifs(g).droit_image ? choixDroitImageHtml(null, 'ins-di') : ''}
+      ${roles.filter((r) => avecSolidaire(g, r)).map((r) => `<fieldset class="champ" data-solidaire="${r}"><legend>Participation aux frais (PAF)</legend>
+        ${demandeSolidaireHtml(g, r, restantes)}
+        ${donLibreHtml(g, r)}</fieldset>`).join('')}
       ${invitation ? '' : '<p class="aide">Un ORGA+ du GN validera votre inscription.</p>'}
       <div class="actions"><button type="button" class="bouton bouton-secondaire" value="annuler">Annuler</button><button class="bouton" value="ok">Confirmer</button></div>
     </form>`;
@@ -785,8 +819,14 @@ export async function demanderInscription(api, g, { invitation = null, profil = 
       d.close('ok');
     };
     brancherInfos(form);
+    // un bloc PAF par rôle : seul celui du rôle choisi est montré et compté
+    const blocs = [...form.querySelectorAll('[data-solidaire]')];
+    const roleChoisi = () => invitation?.role || form.role?.value || 'joueur';
+    const montrerPaf = () => blocs.forEach((b) => { b.hidden = b.dataset.solidaire !== roleChoisi(); b.disabled = b.hidden; });
+    form.addEventListener('change', (e) => { if (e.target.name === 'role') montrerPaf(); });
+    montrerPaf();
     d.onclose = () => {
-      const r = d.returnValue === 'ok' ? { role: invitation?.role || form.role?.value || 'joueur', code: form.code?.value || null, charte: form.charte?.checked ? Number(form.charte.value) : null, droit_image: form.droit_image?.value || null,
+      const r = d.returnValue === 'ok' ? { role: roleChoisi(), solidaire: blocs.some((b) => !b.disabled && b.querySelector('[name=solidaire]').checked), code: form.code?.value || null, charte: form.charte?.checked ? Number(form.charte.value) : null, droit_image: form.droit_image?.value || null,
         infos: profil ? lireInfos(form, profil) : null } : null;
       d.remove();
       ok(r);

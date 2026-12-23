@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=116">
-  <script src="js/theme.js?v=116"></script>
-  <link rel="modulepreload" href="js/api.js?v=116">
-  <link rel="modulepreload" href="js/config.js?v=116">
-  <link rel="modulepreload" href="js/ui.js?v=116">
-  <link rel="modulepreload" href="js/markdown.js?v=116">
-  <link rel="modulepreload" href="js/saisie.js?v=116">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=116">
-  <link rel="modulepreload" href="js/motdepasse.js?v=116">
-  <link rel="modulepreload" href="js/antirobot.js?v=116">
+  <link rel="stylesheet" href="css/style.css?v=117">
+  <script src="js/theme.js?v=117"></script>
+  <link rel="modulepreload" href="js/api.js?v=117">
+  <link rel="modulepreload" href="js/config.js?v=117">
+  <link rel="modulepreload" href="js/ui.js?v=117">
+  <link rel="modulepreload" href="js/markdown.js?v=117">
+  <link rel="modulepreload" href="js/saisie.js?v=117">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=117">
+  <link rel="modulepreload" href="js/motdepasse.js?v=117">
+  <link rel="modulepreload" href="js/antirobot.js?v=117">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -64,6 +64,7 @@
         <tr><td>Signalements de photos (photo visée, motif, réponse de l'orga)</td><td>Retirer une photo qui ne respecte pas votre droit à l'image</td><td>Obligation légale (droit à l'image) et intérêt légitime</td></tr>
         <tr><td>Invitation à un GN envoyée par l'orga (prénom, nom, e-mail, rôle prévu)</td><td>Vous proposer de confirmer votre inscription, quand l'orga importe sa liste de joueurs ; vous n'êtes inscrit(e) que si vous confirmez</td><td>Intérêt légitime de l'orga du GN</td></tr>
         <tr><td>Groupe d'amis dans un GN (nom du groupe, membres)</td><td>Dire à l'orga avec qui vous venez (écriture des persos, couchage, covoiturage)</td><td>Votre choix : vous pouvez quitter le groupe à tout moment dans « Mon inscription »</td></tr>
+        <tr><td>Paiement d'un GN suivi par l'orga (montant attendu et payé, moyen, référence, note) et, si vous la demandez, PAF solidaire (demande, tarif proposé)</td><td>Suivre les paiements du GN et vous répondre ; seuls les ORGA+ et les ORGA chargés des paiements y ont accès. Aucune donnée bancaire</td><td>Exécution des conditions d'utilisation ; la demande de PAF solidaire est votre choix</td></tr>
         <tr><td>Compte Discord lié (identifiant et pseudo Discord, facultatif)</td><td>Vous donner automatiquement vos rôles (Joueur, PNJ, Orga, groupe…) sur le Discord des GN qui utilisent le bot ForgeRôle et sur celui de ForgeRôle, répondre à vos commandes (<code>/mes-taches</code>, <code>/mon-perso</code>, visibles de vous seul). Le bot ne lit pas les messages des salons ; ForgeRôle ne garde ni votre e-mail Discord ni la liste de vos serveurs</td><td>Votre choix : vous pouvez délier votre compte à tout moment dans « Mon profil » (le bot vous retire alors ses rôles)</td></tr>
         <tr data-si="dons" hidden><td>Dons : montant total reçu, et le nom des donateurs qui acceptent qu'il soit publié</td><td>Afficher la jauge des dons et remercier les donateurs sur la page Soutenir</td><td>Votre consentement pour la publication de votre nom, que vous pouvez retirer à tout moment par la page Contact</td></tr>
         <tr data-si="abonnements" hidden><td>Abonnements des vitrines : formule, montant, dates, date de paiement, note</td><td>Suivre l'abonnement d'un partenaire ou d'une association et prévenir ses gérants avant la fin</td><td>Exécution du contrat d'abonnement</td></tr>
@@ -93,6 +94,7 @@
       <li><strong>Invitations envoyées par l'orga</strong> : effacées 3 mois après le GN, ou au bout d'un an si elles n'ont pas servi.</li>
       <li data-si="abonnements" hidden><strong>Abonnements des vitrines</strong> : gardés tant que la vitrine existe, effacés avec elle.</li>
       <li data-si="dons" hidden><strong>Noms des donateurs</strong> : affichés tant que la personne ne demande pas leur retrait.</li>
+      <li><strong>Demande de PAF solidaire</strong> : effacée 3 mois après la fin du GN ; les montants payés restent, pour les comptes de l'orga.</li>
       <li><strong>Documents que vous envoyez à l'orga</strong> (autorisation parentale, certificat…) : effacés 3 mois après la fin du GN.</li>
       <li><strong>E-mails envoyés</strong> : la trace d'envoi est effacée après 3 mois.</li>
       <li><strong>Sauvegardes</strong> : chiffrées, gardées 30 jours.</li>
@@ -119,6 +121,6 @@
     <p>Connexion chiffrée (HTTPS), mots de passe robustes et chiffrés, droits d'accès vérifiés par la base de données, fichiers privés accessibles seulement par des liens temporaires, sauvegardes chiffrées.</p>
   </main>
   <footer class="pied">ForgeRôle · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a></footer>
-  <script type="module" src="js/legal.js?v=116"></script>
+  <script type="module" src="js/legal.js?v=117"></script>
 </body>
 </html>

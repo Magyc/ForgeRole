@@ -5,13 +5,13 @@ import {
   recrutePnj, DROITS_IMAGE, gnTermine, badgeStatut, badgeRole, avatarHtml, estOrgaRole, telechargerCsv, champsFiche, SEXES, libelleDroitImage,
   lireFormulaire, champsProfilHtml, boutonsFichierHtml, brancherBoutonsFichier, champsPersoHtml, donneesPerso, champsFichePnj, champsHtml,
   lireChamps, joursAvant, enCsv,
-} from './ui.js?v=116';
-import { documentsManquants } from './envois.js?v=116';
-import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=116';
-import { creerZip } from './zip.js?v=116';
+} from './ui.js?v=117';
+import { documentsManquants } from './envois.js?v=117';
+import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=117';
+import { creerZip } from './zip.js?v=117';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=116';
+export const VERSION = '?v=117';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -218,7 +218,8 @@ async function vueTableauDeBord() {
     suivi.charte && avecPnj && pnjs.length && [pnjs.filter(pasCharte), `PNJ n'ont pas accepté la charte v${suivi.charte.version}`, '#pnjs/charte-manque', 'charte'],
     suivi.droitImage && [joueurs.filter((j) => !j.droit_image), 'joueur(s) sans réponse sur le droit à l\'image', '#joueurs/image-vide', 'image'],
     suivi.droitImage && avecPnj && pnjs.length && [pnjs.filter((j) => !j.droit_image), 'PNJ sans réponse sur le droit à l\'image', '#pnjs/image-vide', 'image'],
-    suivi.paiements && [presents.filter((j) => j.paiement && j.paiement.etat !== 'paye'), 'inscrit(s) n\'ont pas tout payé', '#paiements', 'paiement'],
+    suivi.paiements && mod('solidaire') && [[...joueurs, ...(avecPnj ? pnjs : [])].filter((j) => j.paiement?.demande), 'demande(s) de PAF solidaire à traiter', '#paiements'],
+    suivi.paiements && [presents.filter((j) => j.paiement && !['paye', 'solidaire'].includes(j.paiement.etat)), 'inscrit(s) n\'ont pas tout payé', '#paiements', 'paiement'],
     suivi.logistique && [presents.filter((j) => !j.logistique), 'inscrit(s) sans infos de logistique (repas, couchage…)', '#joueurs/manque-logistique', 'logistique'],
     perso && [joueurs.filter((j) => !profilComplet(j)), 'joueur(s) au profil incomplet', '#joueurs/manque-profil', 'profil'],
     [joueurs.filter((j) => !j.liste_attente && !envoyee(j)), 'joueur(s) n\'ont pas encore envoyé leur fiche', '#joueurs/manque-fiche-envoyee', 'fiche'],

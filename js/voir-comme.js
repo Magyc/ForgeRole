@@ -2,9 +2,9 @@
 // Aucun droit de plus : tout est lu avec les droits de l'ORGA+, puis trié ici comme la base le ferait pour cette personne.
 // Seules les lectures listées ci-dessous passent ; tout le reste (enregistrer, envoyer, supprimer…) est refusé.
 // Règles à garder alignées avec les « policies » de supabase/schema.sql (cible_pour_moi, groupes, dotations, BG…).
-import { esc, nomComplet, ROLES_GN } from './ui.js?v=116';
+import { esc, nomComplet, ROLES_GN } from './ui.js?v=117';
 
-export const VERSION = '?v=116'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=117'; // vérifiée par espace.js au chargement
 
 // Personnes fictives, pour voir l'espace d'un inscrit qui vient d'arriver (utile quand le GN est encore vide)
 export const EXEMPLES = { 'exemple-joueur': 'joueur', 'exemple-pnj': 'pnj' };
@@ -16,7 +16,7 @@ const personneExemple = (id) => ({
 // Lectures sans rien de personnel, identiques pour tous les inscrits
 const COMMUNES = new Set(['gnId', 'listGns', 'getEvent', 'getReglages', 'nbJoueurs', 'getDiscord', 'photoUrls', 'signOut',
   'listArchetypes', 'listCompetences', 'listFaq', 'getCharte',
-  'getLogistiqueReglages', 'comptesCouchages', 'partenairesDuGn', 'listDocumentsDemandes',
+  'getLogistiqueReglages', 'comptesCouchages', 'solidaireRestantes', 'partenairesDuGn', 'listDocumentsDemandes',
   'listMessagesDemande', 'bgUrl', 'documentUrl', 'documentRecuUrl']);
 
 // reel : l'accès aux données de l'ORGA+ ; id : la personne (ou un exemple). Renvoie null si elle n'est plus inscrite.

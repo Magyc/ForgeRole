@@ -1685,6 +1685,7 @@ begin
     'signalements_effaces', public.etape_entretien('nettoyage_signalements'),    -- lot N
     'invitations_effacees', public.etape_entretien('nettoyage_invitations'),     -- lot O
     'documents_effaces', public.etape_entretien('nettoyage_documents_recus'),    -- lot W
+    'solidaires_oublies', public.etape_entretien('nettoyage_solidaire'),         -- PAF solidaire
     'rappels_abonnements', public.etape_entretien('rappels_abonnements'),        -- 30 jours avant la fin
     'beta', public.etape_entretien('nettoyage_beta'));                           -- version de test seulement
 end;
@@ -3036,6 +3037,10 @@ create table if not exists public.paiements (
   maj_par uuid references public.profiles(id) on delete set null,
   primary key (gn_id, user_id)
 );
+-- PAF solidaire (module « solidaire », avec « paiements ») : demande → propose (un tarif, par l'orga) → accepte, ou refuse.
+-- Ces colonnes ne changent que par demander_solidaire, proposer_solidaire et repondre_solidaire (déclencheur protege_solidaire).
+alter table public.paiements add column if not exists solidaire_statut text check (solidaire_statut in ('demande', 'propose', 'accepte', 'refuse'));
+alter table public.paiements add column if not exists solidaire_prix numeric(8, 2) check (solidaire_prix >= 0);
 alter table public.paiements enable row level security;
 drop policy if exists "paiements: lecture" on public.paiements;
 drop policy if exists "paiements: gestion" on public.paiements;
@@ -3060,13 +3065,16 @@ create trigger maj_paiement before insert or update on public.paiements for each
 
 -- Tous les inscrits avec leur paiement (orgas chargés des paiements) ; l'e-mail sert à
 -- rapprocher l'export de la billetterie
+drop function if exists public.paiements_gn(uuid);
 create or replace function public.paiements_gn(g uuid)
 returns table (user_id uuid, prenom text, nom text, email text, role text, liste_attente boolean,
-               montant_du numeric, montant_paye numeric, moyen text, reference text, note text, maj_le timestamptz)
+               montant_du numeric, montant_paye numeric, moyen text, reference text, note text, maj_le timestamptz,
+               solidaire_statut text, solidaire_prix numeric)
 language sql stable security definer set search_path = public
 as $$
   select pa.user_id, pr.prenom, pr.nom, coalesce(c.email, u.email), pa.role, pa.liste_attente,
-         p.montant_du, coalesce(p.montant_paye, 0), p.moyen, p.reference, p.note, p.maj_le
+         p.montant_du, coalesce(p.montant_paye, 0), p.moyen, p.reference, p.note, p.maj_le,
+         p.solidaire_statut, p.solidaire_prix
   from public.participations pa
   join public.profiles pr on pr.id = pa.user_id
   left join public.coordonnees c on c.id = pa.user_id
@@ -3077,6 +3085,210 @@ as $$
 $$;
 revoke execute on function public.paiements_gn(uuid) from public, anon;
 grant execute on function public.paiements_gn(uuid) to authenticated;
+
+-- ---------- PAF solidaire (participation aux frais) ----------
+-- La personne la demande à l'inscription ; rien n'est accordé sans la validation d'un orga, qui propose un tarif.
+-- En option, un prix fixe (joueurs) et un nombre de places. Au prix fixe, connu d'avance, la validation de l'orga suffit ;
+-- à un autre prix, la personne accepte ou non. Plus de place : plus de nouvelle demande.
+-- Donner plus que le prix reste libre : le surplus se lit dans « Paiements » (payé, moins le prix de base).
+-- Qui demande n'est visible que de la personne et des orgas chargés des paiements.
+alter table public.gns add column if not exists solidaire_prix numeric(8, 2) check (solidaire_prix >= 0);
+alter table public.gns add column if not exists solidaire_places int check (solidaire_places >= 0);
+
+create or replace function public.solidaire_actif(g uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$ select public.module_actif(g, 'solidaire') and public.module_actif(g, 'paiements'); $$;
+revoke execute on function public.solidaire_actif(uuid) from public, anon, authenticated;
+
+create or replace function public.protege_solidaire()
+returns trigger
+language plpgsql
+as $$
+begin
+  if auth.uid() is not null and coalesce(current_setting('forge.solidaire', true), '') <> 'ok' then
+    if tg_op = 'INSERT' then
+      if new.solidaire_statut is not null or new.solidaire_prix is not null then
+        raise exception 'La PAF solidaire ne se règle pas directement ici';
+      end if;
+    elsif (new.solidaire_statut, new.solidaire_prix) is distinct from (old.solidaire_statut, old.solidaire_prix) then
+      raise exception 'La PAF solidaire ne se règle pas directement ici';
+    end if;
+  end if;
+  -- payer après une proposition, c'est l'accepter
+  if tg_op = 'UPDATE' and new.solidaire_statut = 'propose' and new.montant_paye > 0 and old.montant_paye = 0 then
+    new.solidaire_statut := 'accepte';
+    new.montant_du := new.solidaire_prix;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists protege_solidaire on public.paiements;
+create trigger protege_solidaire before insert or update on public.paiements for each row execute function public.protege_solidaire();
+
+-- Places en PAF solidaire encore libres (null : pas de limite), affichées à l'inscription
+create or replace function public.solidaire_restantes(g uuid)
+returns int
+language sql stable security definer set search_path = public
+as $$
+  select greatest(0, x.solidaire_places - (
+      select count(*) from public.paiements p
+      join public.participations pa on pa.gn_id = p.gn_id and pa.user_id = p.user_id and pa.role in ('joueur', 'pnj')
+      where p.gn_id = g and p.solidaire_statut in ('propose', 'accepte')))::int
+  from public.gns x where x.id = g and public.solidaire_actif(g) and public.gn_visible(g);
+$$;
+revoke execute on function public.solidaire_restantes(uuid) from public;
+grant execute on function public.solidaire_restantes(uuid) to anon, authenticated;
+
+-- Demande de la personne connectée : elle attend toujours la réponse d'un orga. Renvoie l'état de sa demande.
+create or replace function public.demander_solidaire(g uuid)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  nom_gn text := (select nom from public.gns where id = g);
+  p public.paiements;
+  premiere boolean;
+  o record;
+begin
+  if not public.solidaire_actif(g) then
+    raise exception 'Ce GN ne propose pas de PAF solidaire';
+  end if;
+  if not exists (select 1 from public.participations where gn_id = g and user_id = auth.uid() and role in ('joueur', 'pnj')) then
+    raise exception 'Vous n''êtes pas inscrit à ce GN';
+  end if;
+  -- une demande à la fois par GN : deux personnes ne prennent pas ensemble la dernière place
+  perform pg_advisory_xact_lock(hashtext('forge-solidaire-' || g::text));
+  select * into p from public.paiements where gn_id = g and user_id = auth.uid();
+  if p.solidaire_statut = 'refuse' then
+    raise exception 'L''orga a déjà répondu à votre demande : écrivez-lui pour en reparler';
+  end if;
+  if p.solidaire_statut is not null then
+    return p.solidaire_statut;
+  end if;
+  if coalesce(p.montant_paye, 0) > 0 then
+    raise exception 'Vous avez déjà payé : écrivez aux orgas';
+  end if;
+  if public.solidaire_restantes(g) = 0 then
+    raise exception 'Toutes les places en PAF solidaire sont prises : écrivez aux orgas pour en parler';
+  end if;
+  premiere := not exists (
+    select 1 from public.paiements x join public.participations pa on pa.gn_id = x.gn_id and pa.user_id = x.user_id
+    where x.gn_id = g and x.solidaire_statut = 'demande');
+  perform set_config('forge.solidaire', 'ok', true);
+  insert into public.paiements (gn_id, user_id, solidaire_statut) values (g, auth.uid(), 'demande')
+    on conflict (gn_id, user_id) do update set solidaire_statut = 'demande', solidaire_prix = null;
+  perform set_config('forge.solidaire', '', true);
+  -- un seul e-mail aux orgas tant que des demandes attendent, et sans nom : la demande se lit sur le site
+  if premiere then
+    for o in select pa.user_id from public.participations pa where pa.gn_id = g
+        and (pa.role = 'mjplus' or (pa.role = 'mj' and coalesce((pa.droits ->> 'paiements')::boolean, false))) loop
+      perform public.ajouter_courriel(o.user_id, public.email_de(o.user_id), '[' || nom_gn || '] Une demande de PAF solidaire vous attend',
+        'Une personne inscrite à ' || nom_gn || ' demande une PAF solidaire. Répondez-lui dans « Paiements ».',
+        'solidaire', public.lien_gn(g, 'paiements'), 'Voir la demande');
+    end loop;
+  end if;
+  return 'demande';
+end;
+$$;
+revoke execute on function public.demander_solidaire(uuid) from public, anon;
+grant execute on function public.demander_solidaire(uuid) to authenticated;
+
+-- L'orga chargé des paiements valide au prix fixe, propose un autre tarif ou refuse (prix null) ; la personne est prévenue
+-- par e-mail. Renvoie l'état de la demande.
+create or replace function public.proposer_solidaire(g uuid, u uuid, prix numeric default null)
+returns text
+language plpgsql security definer set search_path = public
+as $$
+declare
+  p public.paiements;
+  nom_gn text := (select nom from public.gns where id = g);
+  r text := (select role from public.participations where gn_id = g and user_id = u and role in ('joueur', 'pnj'));
+  statut text;
+begin
+  if not public.a_droit(g, 'paiements') then
+    raise exception 'Réservé aux orgas chargés des paiements';
+  end if;
+  if prix < 0 or prix > 99999 then
+    raise exception 'Montant invalide';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('forge-solidaire-' || g::text));
+  select * into p from public.paiements where gn_id = g and user_id = u;
+  if p.solidaire_statut is null or r is null then
+    raise exception 'Cette personne n''a pas (ou plus) de demande en cours';
+  end if;
+  if p.solidaire_statut = 'accepte' then
+    raise exception 'La PAF solidaire est déjà acceptée : modifiez le montant attendu dans le tableau';
+  end if;
+  statut := case when prix is null then 'refuse'
+    when r = 'joueur' and prix = (select solidaire_prix from public.gns where id = g) then 'accepte' else 'propose' end;
+  perform set_config('forge.solidaire', 'ok', true);
+  update public.paiements set solidaire_statut = statut, solidaire_prix = prix,
+      montant_du = case when statut = 'accepte' then prix else montant_du end
+    where gn_id = g and user_id = u;
+  perform set_config('forge.solidaire', '', true);
+  perform public.ajouter_courriel(u, public.email_de(u), '[' || nom_gn || '] Réponse à votre demande',
+    case statut when 'accepte'
+      then 'L''équipe orga de ' || nom_gn || ' a accepté votre demande. Le montant à payer est dans « Mon inscription ».'
+      when 'refuse' then 'L''équipe orga de ' || nom_gn || ' ne peut pas vous proposer de PAF solidaire pour l''instant. Si c''est un frein pour venir, parlez-en avec elle depuis « Questions aux orgas ».'
+      else 'L''équipe orga de ' || nom_gn || ' vous propose un tarif. Vous pouvez l''accepter ou non dans « Mon inscription ».' end,
+    'solidaire', public.lien_gn(g, 'inscription'), 'Voir mon inscription');
+  return statut;
+end;
+$$;
+revoke execute on function public.proposer_solidaire(uuid, uuid, numeric) from public, anon;
+grant execute on function public.proposer_solidaire(uuid, uuid, numeric) to authenticated;
+
+-- La personne accepte le tarif proposé, ou renonce (demande retirée, proposition déclinée) : le prix normal s'applique alors
+create or replace function public.repondre_solidaire(g uuid, ok boolean)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  p public.paiements;
+begin
+  perform pg_advisory_xact_lock(hashtext('forge-solidaire-' || g::text));
+  select * into p from public.paiements where gn_id = g and user_id = auth.uid();
+  if ok and p.solidaire_statut is distinct from 'propose' then
+    raise exception 'Aucun tarif ne vous est proposé en ce moment';
+  end if;
+  if not ok and coalesce(p.solidaire_statut, 'refuse') = 'refuse' then
+    raise exception 'Vous n''avez pas de demande en cours';
+  end if;
+  if p.montant_paye > 0 then
+    raise exception 'Vous avez déjà payé : écrivez aux orgas';
+  end if;
+  perform set_config('forge.solidaire', 'ok', true);
+  update public.paiements set
+      solidaire_statut = case when ok then 'accepte' end,
+      solidaire_prix = case when ok then p.solidaire_prix end,
+      -- un montant fixé à la main par l'orga reste, sauf si c'est celui de la PAF solidaire à laquelle on renonce
+      montant_du = case when ok then p.solidaire_prix when p.solidaire_statut = 'accepte' then null else montant_du end
+    where gn_id = g and user_id = auth.uid();
+  perform set_config('forge.solidaire', '', true);
+end;
+$$;
+revoke execute on function public.repondre_solidaire(uuid, boolean) from public, anon;
+grant execute on function public.repondre_solidaire(uuid, boolean) to authenticated;
+
+-- Une demande en dit long sur la situation de quelqu'un : oubliée 3 mois après le GN (les montants restent, pour les comptes de l'orga)
+create or replace function public.nettoyage_solidaire()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  n int;
+begin
+  perform set_config('forge.solidaire', 'ok', true);
+  update public.paiements p set solidaire_statut = null, solidaire_prix = null
+    from public.gns g
+    where g.id = p.gn_id and p.solidaire_statut is not null and coalesce(g.date_fin, g.date_debut) < current_date - interval '3 months';
+  get diagnostics n = row_count;
+  perform set_config('forge.solidaire', '', true);
+  return n;
+end;
+$$;
+revoke execute on function public.nettoyage_solidaire() from public, anon, authenticated;
 
 -- ---------- Logistique : arrivée, repas, couchage, covoiturage ----------
 create table if not exists public.logistique (
@@ -7269,6 +7481,7 @@ begin
           'droit_image', (select count(*) from public.droits_image t where t.gn_id = g.id),
           'liens', (select count(*) from public.liens_persos t where t.gn_id = g.id),
           'paiements', (select count(*) from public.paiements t where t.gn_id = g.id),
+          'solidaire', (select count(*) from public.paiements t where t.gn_id = g.id and t.solidaire_statut is not null),
           'logistique', (select count(*) from public.logistique t where t.gn_id = g.id),
           'trombi', p.trombi,
           'retours', (select count(*) from public.retours t where t.gn_id = g.id),

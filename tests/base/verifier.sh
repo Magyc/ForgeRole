@@ -11,6 +11,8 @@ sql -f tests/base/supabase-local.sql
 "${PYTHON:-python3}" supabase/appliquer.py supabase/schema.sql
 sql -1 -f supabase/donnees-test.sql
 sql -f tests/base/droits.sql
+sql -f supabase/donnees-test/complements.sql
+sql -f supabase/donnees-test/complements.sql
 sql -f supabase/donnees-test/beta.sql
 sql -f supabase/donnees-test/beta.sql
 sql -f tests/base/beta.sql

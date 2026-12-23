@@ -113,6 +113,61 @@ select pg_temp.refuse('Un ORGA ne modifie pas le GN', 2, format('update gns set 
 select pg_temp.voit('Un ORGA+ qui n''est pas référent ne lit pas les signalements bien-être', 1, 'select count(*) from signalements_bienetre', 0);
 select pg_temp.voit('Le référent bien-être les lit', 2, 'select sign(count(*))::bigint from signalements_bienetre', 1);
 select pg_temp.voit('Un ORGA+ ne voit pas les demandes reçues par ForgeRôle', 1, 'select count(*) from demandes where gn_id is null and user_id is distinct from auth.uid()', 0);
+-- PAF solidaire : toujours validée par un orga ; prix fixe de 65 €, deux places ; discrétion de la demande
+\o
+update gns set modules = modules || '{"solidaire": true, "paiements": true}', solidaire_prix = 65, solidaire_places = 2 where id = pg_temp.g(1);
+delete from paiements where gn_id = pg_temp.g(1);
+create function pg_temp.essai(n int, requete text) returns text language plpgsql as $$
+declare r text;
+begin
+  perform pg_temp.devenir(n, 'aal1');
+  begin
+    execute requete into r;
+  exception when others then r := 'refus';
+  end;
+  perform pg_temp.redevenir();
+  return r;
+end $$;
+create function pg_temp.demande(n int) returns text language sql as $$ select pg_temp.essai(n, format('select demander_solidaire(%L)', pg_temp.g(1))) $$;
+create function pg_temp.etat(n int) returns text language sql as $$
+  select concat_ws(' ', coalesce(solidaire_statut, '-'), solidaire_prix::int, 'du', montant_du::int) from paiements where user_id = pg_temp.u(n) and gn_id = pg_temp.g(1) $$;
+create function pg_temp.egal(nom text, r text, attendu text) returns void language sql as $$
+  insert into resultats values ('PAF solidaire : ' || nom, r is not distinct from attendu, format('%s au lieu de %s', r, attendu)) $$;
+select pg_temp.egal('même au prix fixe, rien sans l''orga', pg_temp.demande(5) || ' / ' || pg_temp.etat(5), 'demande / demande du');
+select pg_temp.egal('deuxième demande', pg_temp.demande(6), 'demande');
+select pg_temp.egal('pas de demande sans être inscrit', pg_temp.demande(19), 'refus');
+select pg_temp.demande(7);
+\o /dev/null
+select pg_temp.voit('PAF solidaire : un joueur ne voit que sa ligne', 5, 'select count(*) from paiements', 1);
+select pg_temp.voit('PAF solidaire : un ORGA sans les paiements ne voit rien', 2, format('select (select count(*) from paiements where gn_id = %1$L) + (select count(*) from paiements_gn(%1$L))', pg_temp.g(1)), 0);
+select pg_temp.voit('PAF solidaire : un ORGA chargé des paiements voit les demandes', 3, format('select count(*) from paiements_gn(%L) where solidaire_statut = %L', pg_temp.g(1), 'demande'), 3);
+select pg_temp.refuse('PAF solidaire : un joueur ne fixe pas son tarif', 6, format('select proposer_solidaire(%L, auth.uid(), 10)', pg_temp.g(1)));
+select pg_temp.refuse('PAF solidaire : un joueur n''accepte rien avant la proposition', 6, format('select repondre_solidaire(%L, true)', pg_temp.g(1)));
+select pg_temp.refuse('PAF solidaire : un ORGA sans les paiements ne propose rien', 2, format('select proposer_solidaire(%L, %L, 10)', pg_temp.g(1), pg_temp.u(6)));
+select pg_temp.refuse('PAF solidaire : l''état ne se change pas en écrivant dans la table', 1, format('update paiements set solidaire_statut = %L where user_id = %L and gn_id = %L', 'accepte', pg_temp.u(6), pg_temp.g(1)));
+select pg_temp.accepte('Le suivi des paiements reste modifiable', 3, format('update paiements set montant_paye = 20 where user_id = %L and gn_id = %L', pg_temp.u(5), pg_temp.g(1)));
+select pg_temp.voit('PAF solidaire : un visiteur voit les places restantes', null, format('select solidaire_restantes(%L)', pg_temp.g(1)), 2);
+\o
+select pg_temp.essai(3, format('select proposer_solidaire(%L, %L, 65)', pg_temp.g(1), pg_temp.u(5)));
+select pg_temp.egal('validée au prix fixe', pg_temp.etat(5), 'accepte 65 du 65');
+select pg_temp.essai(3, format('select proposer_solidaire(%L, %L, 50)', pg_temp.g(1), pg_temp.u(6)));
+select pg_temp.egal('tarif proposé, le prix normal reste dû en attendant', pg_temp.etat(6), 'propose 50 du');
+select pg_temp.egal('plus de place, plus de nouvelle demande', pg_temp.demande(8), 'refus');
+select pg_temp.essai(6, format('select repondre_solidaire(%L, true)', pg_temp.g(1)));
+select pg_temp.egal('tarif accepté', pg_temp.etat(6), 'accepte 50 du 50');
+select pg_temp.essai(6, format('select repondre_solidaire(%L, false)', pg_temp.g(1)));
+select pg_temp.egal('renoncer revient au prix normal', pg_temp.etat(6), '- du');
+select pg_temp.essai(3, format('select proposer_solidaire(%L, %L, null)', pg_temp.g(1), pg_temp.u(7)));
+select pg_temp.egal('demande refusée, pas de nouvelle demande', pg_temp.etat(7) || ' / ' || pg_temp.demande(7), 'refuse du / refus');
+select pg_temp.essai(3, format('select proposer_solidaire(%L, %L, 40)', pg_temp.g(1), pg_temp.u(7)));
+select pg_temp.essai(3, format('update paiements set montant_paye = 40 where user_id = %L and gn_id = %L returning 1', pg_temp.u(7), pg_temp.g(1)));
+select pg_temp.egal('payer après une proposition, c''est l''accepter', pg_temp.etat(7), 'accepte 40 du 40');
+update gns set date_debut = current_date - 130, date_fin = current_date - 128 where id = pg_temp.g(1);
+select nettoyage_solidaire();
+select pg_temp.egal('demandes oubliées 3 mois après, montants gardés',
+  (select count(solidaire_statut) || ' ' || sum(montant_paye)::int from paiements where gn_id = pg_temp.g(1)), '0 40');
+update gns set date_debut = current_date + 60, date_fin = current_date + 62 where id = pg_temp.g(1);
+\o /dev/null
 -- Admin ForgeRôle : ses droits n'existent qu'avec la double authentification
 \o
 update profiles set super_admin = true where id = pg_temp.u(19);

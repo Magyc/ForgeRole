@@ -1,7 +1,7 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=116';
+import { erreurMotDePasse } from './motdepasse.js?v=117';
 
 const CLE_DB = 'forge-demo-db-v14';
 const CLE_GN = 'forge-gn';
@@ -281,7 +281,8 @@ function lotJ(db) {
   db.lotj = true;
   const chrono = db.gns.find((g) => g.id === CHRONO);
   if (chrono) {
-    chrono.modules = { ...(chrono.modules || {}), liens: true, paiements: true, logistique: true, trombi: true };
+    chrono.modules = { ...(chrono.modules || {}), liens: true, paiements: true, solidaire: true, logistique: true, trombi: true };
+    Object.assign(chrono, { solidaire_prix: 40, solidaire_places: 5 });
     chrono.repas = ['Vendredi soir', 'Samedi midi', 'Samedi soir', 'Dimanche midi'];
   }
   const veille = db.gns.find((g) => g.id === 'gn-veille');
@@ -307,6 +308,12 @@ function lotJ(db) {
     db.liens_persos.push({ id: id(), gn_id: CHRONO, de, vers, type: types[i % types.length], description: descriptions[i % descriptions.length], reciproque: i % 4 !== 3, connu: i % 5 !== 4, created_at: maintenant() });
   }
   db.paiements = joueurs.slice(0, 7).map((u, i) => ({ gn_id: CHRONO, user_id: u, montant_du: 60, montant_paye: [60, 60, 30, 60, 0, 60, 20][i], moyen: ['Billetterie', 'Billetterie', 'Virement', 'Chèque', null, 'Billetterie', 'Espèces'][i], reference: i < 2 ? `HA-${1042 + i}` : null, note: i === 2 ? 'Le reste à régler sur place.' : null, maj_le: maintenant() }));
+  // PAF solidaire : un don de 15 €, une place accordée, une demande en attente
+  if (db.paiements.length > 4) {
+    Object.assign(db.paiements[1], { montant_paye: 75 });
+    Object.assign(db.paiements[3], { montant_du: 40, montant_paye: 40, solidaire_statut: 'accepte', solidaire_prix: 40 });
+    Object.assign(db.paiements[4], { montant_du: null, solidaire_statut: 'demande' });
+  }
   const villes = ['Nantes', 'Rennes', 'Angers', 'Nantes', 'Paris'];
   db.logistique = joueurs.slice(0, 6).map((u, i) => ({
     gn_id: CHRONO, user_id: u, arrivee: i % 2 ? 'Samedi 9 h' : 'Vendredi 19 h', depart: 'Dimanche 17 h', repas: chrono?.repas.slice(i % 2) || [],
@@ -1066,7 +1073,7 @@ export function create() {
       const db = lireDb();
       return copie(db.gns.find((g) => g.slug === slug && gnVisible(db, g)) || null);
     },
-    async rejoindreGn(gid, { role = 'joueur', code = null, charte = null, droit_image = null, invitation = null, groupe = null } = {}) {
+    async rejoindreGn(gid, { role = 'joueur', code = null, charte = null, droit_image = null, invitation = null, groupe = null, solidaire = false } = {}) {
       // lot N : la charte du GN est acceptée juste avant l'inscription
       if (charte) await this.accepterCharte(charte, gid);
       const db = lireDb();
@@ -1106,7 +1113,9 @@ export function create() {
       ecrireDb(db);
       let erreurGroupe = null;
       if (groupe) await this.rejoindreTablee(groupe).catch((e) => { erreurGroupe = e.message; });
-      return { liste_attente: !!part.liste_attente, erreurGroupe };
+      let erreurSolidaire = null;
+      if (solidaire) await this.demanderSolidaire(gid).catch((e) => { erreurSolidaire = e.message; });
+      return { liste_attente: !!part.liste_attente, erreurGroupe, erreurSolidaire };
     },
     async quitterGn() {
       const db = lireDb();
@@ -2169,7 +2178,7 @@ export function create() {
             usages: {
               competences: n('competences'), bg: n('bg_fichiers'), taches: n('taches'), equipe: n('equipe'), documents: n('documents'), pnj,
               securite: n('charte_acceptations'), attente, tablees: n('tablees'), faq: n('faq'), groupes: n('groupes'), droit_image: la.filter((p) => p.droit_image).length,
-              liens: n('liens_persos'), paiements: n('paiements'), logistique: n('logistique'), trombi: la.filter((p) => p.trombi_accord).length, retours: n('retours'),
+              liens: n('liens_persos'), paiements: n('paiements'), solidaire: n('paiements', (x) => x.solidaire_statut), logistique: n('logistique'), trombi: la.filter((p) => p.trombi_accord).length, retours: n('retours'),
               envois: n('documents_demandes'), dotations: n('dotations'), partenaires: n('gn_partenaires', (x) => x.statut === 'accepte'),
               souvenir: Object.keys(g.souvenir || {}).length ? 1 : 0, discord: n('gn_discord', (x) => x.guild_id),
             },
@@ -2912,7 +2921,8 @@ export function create() {
         const pr = db.profiles.find((y) => y.id === x.user_id) || {};
         const pa = (db.paiements || []).find((y) => duGn(y) && y.user_id === x.user_id) || {};
         return { user_id: x.user_id, prenom: pr.prenom, nom: pr.nom, email: pr.email, role: x.role, liste_attente: !!x.liste_attente,
-          montant_du: pa.montant_du ?? null, montant_paye: pa.montant_paye ?? 0, moyen: pa.moyen || null, reference: pa.reference || null, note: pa.note || null, maj_le: pa.maj_le || null };
+          montant_du: pa.montant_du ?? null, montant_paye: pa.montant_paye ?? 0, moyen: pa.moyen || null, reference: pa.reference || null, note: pa.note || null, maj_le: pa.maj_le || null,
+          solidaire_statut: pa.solidaire_statut || null, solidaire_prix: pa.solidaire_prix ?? null };
       }).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
     },
     async savePaiement(userId, d) {
@@ -2921,10 +2931,60 @@ export function create() {
       const db = lireDb();
       db.paiements ||= [];
       let pa = db.paiements.find((y) => duGn(y) && y.user_id === userId);
+      const payeAvant = pa?.montant_paye || 0;
       if (!pa) { pa = { gn_id: G(), user_id: userId, montant_paye: 0 }; db.paiements.push(pa); }
       ['montant_du', 'montant_paye', 'moyen', 'reference', 'note'].forEach((k) => { if (k in d) pa[k] = d[k]; });
       if (pa.montant_du != null && pa.montant_du < 0) throw new Error('Montant invalide.');
+      // payer après une proposition, c'est l'accepter
+      if (pa.solidaire_statut === 'propose' && pa.montant_paye > 0 && !payeAvant) Object.assign(pa, { solidaire_statut: 'accepte', montant_du: pa.solidaire_prix });
       Object.assign(pa, { maj_le: maintenant(), maj_par: moi().id });
+      ecrireDb(db);
+    },
+    // PAF solidaire : mêmes règles que demander_solidaire, proposer_solidaire et repondre_solidaire (schema.sql)
+    async solidaireRestantes(gid = G()) {
+      const db = lireDb();
+      const g = db.gns.find((x) => x.id === gid);
+      if (!g?.modules?.solidaire || !g.modules.paiements || g.solidaire_places == null) return null;
+      return Math.max(0, g.solidaire_places - (db.paiements || []).filter((x) => x.gn_id === gid && ['propose', 'accepte'].includes(x.solidaire_statut) && ['joueur', 'pnj'].includes(participation(db, x.user_id, gid)?.role)).length);
+    },
+    async demanderSolidaire(gid = G()) {
+      const db = lireDb();
+      const g = db.gns.find((x) => x.id === gid);
+      const uid = moiBrut()?.id;
+      if (!g?.modules?.solidaire || !g.modules.paiements) throw new Error('Ce GN ne propose pas de PAF solidaire');
+      if (!['joueur', 'pnj'].includes(participation(db, uid, gid)?.role)) throw new Error('Vous n\'êtes pas inscrit à ce GN');
+      db.paiements ||= [];
+      let pa = db.paiements.find((x) => x.gn_id === gid && x.user_id === uid);
+      if (pa?.solidaire_statut === 'refuse') throw new Error('L\'orga a déjà répondu à votre demande : écrivez-lui pour en reparler');
+      if (pa?.solidaire_statut) return pa.solidaire_statut;
+      if (pa?.montant_paye > 0) throw new Error('Vous avez déjà payé : écrivez aux orgas');
+      if (await this.solidaireRestantes(gid) === 0) throw new Error('Toutes les places en PAF solidaire sont prises : écrivez aux orgas pour en parler');
+      if (!pa) { pa = { gn_id: gid, user_id: uid, montant_paye: 0 }; db.paiements.push(pa); }
+      Object.assign(pa, { solidaire_statut: 'demande', solidaire_prix: null, maj_le: maintenant() });
+      ecrireDb(db);
+      return 'demande';
+    },
+    async proposerSolidaire(userId, prix) {
+      exigerDroit('paiements');
+      const db = lireDb();
+      const g = db.gns.find((x) => x.id === G());
+      const pa = (db.paiements || []).find((x) => duGn(x) && x.user_id === userId);
+      if (prix != null && !(prix >= 0)) throw new Error('Montant invalide');
+      if (!pa?.solidaire_statut || !participe(userId)) throw new Error('Cette personne n\'a pas (ou plus) de demande en cours');
+      if (pa.solidaire_statut === 'accepte') throw new Error('La PAF solidaire est déjà acceptée : modifiez le montant attendu dans le tableau');
+      const statut = prix == null ? 'refuse' : participation(db, userId).role === 'joueur' && prix === g.solidaire_prix ? 'accepte' : 'propose';
+      Object.assign(pa, { solidaire_statut: statut, solidaire_prix: prix ?? null, maj_le: maintenant() }, statut === 'accepte' ? { montant_du: prix } : {});
+      ecrireDb(db);
+      return statut;
+    },
+    async repondreSolidaire(ok) {
+      const db = lireDb();
+      const pa = (db.paiements || []).find((x) => duGn(x) && x.user_id === moi()?.id);
+      if (ok && pa?.solidaire_statut !== 'propose') throw new Error('Aucun tarif ne vous est proposé en ce moment');
+      if (!ok && [undefined, null, 'refuse'].includes(pa?.solidaire_statut)) throw new Error('Vous n\'avez pas de demande en cours');
+      if (pa.montant_paye > 0) throw new Error('Vous avez déjà payé : écrivez aux orgas');
+      if (ok) Object.assign(pa, { solidaire_statut: 'accepte', montant_du: pa.solidaire_prix });
+      else Object.assign(pa, { montant_du: pa.solidaire_statut === 'accepte' ? null : pa.montant_du, solidaire_statut: null, solidaire_prix: null });
       ecrireDb(db);
     },
     async monPaiement() {
