@@ -455,7 +455,7 @@ function messageBienvenue(site: string, nomServeur: string) {
 //  Accueil du serveur ForgeRôle : messages illustrés, questions d'arrivée, rôles au choix, filtre
 // ---------------------------------------------------------------------
 // À augmenter quand l'accueil change : la publication refait alors la mise en place toute seule (supabase.yml)
-const VERSION_ACCUEIL = 9;
+const VERSION_ACCUEIL = 10;
 
 // Règles de vie : affichées dans #bienvenue, à recopier dans Discord pour l'acceptation obligatoire
 const REGLES: [string, string, string][] = [
@@ -691,7 +691,13 @@ async function accueilEtSecurite(guild: string, infos: any, config: any): Promis
       // le filtre de mentions que Discord crée tout seul (20 mentions, sans alerte) prend nos réglages ; renommé, il n'est plus repris
       const origine = f.trigger_type === 5 && deja.find((d) => d.trigger_type === 5 && d.name === 'Block Mention Spam');
       if (origine) {
-        await discord('PATCH', `/guilds/${guild}/auto-moderation/rules/${origine.id}`, { ...f, trigger_type: undefined, enabled: true }, 'ForgeRôle : filtre automatique');
+        try {
+          await discord('PATCH', `/guilds/${guild}/auto-moderation/rules/${origine.id}`, { ...f, trigger_type: undefined, enabled: true }, 'ForgeRôle : filtre automatique');
+        } catch (e) {
+          // tant que personne n'y a touché, Discord le montre sans l'avoir enregistré (404) : on crée le nôtre, qui le remplace
+          if (!(e instanceof ErreurDiscord && e.status === 404)) throw e;
+          await discord('POST', `/guilds/${guild}/auto-moderation/rules`, { ...f, event_type: 1, enabled: true }, 'ForgeRôle : filtre automatique');
+        }
         continue;
       }
       // un seul filtre de spam, de mots prédéfinis et de mentions par serveur
