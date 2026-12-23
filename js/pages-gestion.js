@@ -328,11 +328,11 @@ async function vueEvenement() {
     </form>
 
     <form id="form-infos" class="formulaire" data-panneau="infos">
-      <section class="carte"><h2>Pour tout le monde</h2>
+      <section class="carte formulaire"><h2>Pour tout le monde</h2>
         <p class="aide">Sur la page publique du GN, et dans l'espace des inscrits.</p>
         <div class="champ"><label for="e-infos">Infos pratiques générales</label><textarea data-md id="e-infos" name="infos_pratiques" rows="6">${esc(ev.infos_pratiques)}</textarea></div>
       </section>
-      <section class="carte"><h2>Pour les inscrits seulement</h2>
+      <section class="carte formulaire"><h2>Pour les inscrits seulement</h2>
         <p class="aide">Sur leur page « <a href="#infos">Infos pratiques</a> », jamais sur la page publique.</p>
         <div class="champ"><label for="e-adresse">Adresse exacte</label><input id="e-adresse" name="adresse" value="${esc(R.adresse || '')}" placeholder="Lieu-dit, rue, code postal, ville"><small>Un lien « Voir sur la carte » est ajouté.</small></div>
         <div class="champ"><label for="e-accueil">Horaires d'accueil</label><input id="e-accueil" name="accueil" value="${esc(R.accueil || '')}" placeholder="Vendredi de 17 h à 21 h, samedi de 8 h 30 à 9 h 30"></div>
