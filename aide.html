@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=119">
-  <script src="js/theme.js?v=119"></script>
-  <link rel="modulepreload" href="js/api.js?v=119">
-  <link rel="modulepreload" href="js/config.js?v=119">
-  <link rel="modulepreload" href="js/ui.js?v=119">
-  <link rel="modulepreload" href="js/markdown.js?v=119">
-  <link rel="modulepreload" href="js/saisie.js?v=119">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=119">
-  <link rel="modulepreload" href="js/motdepasse.js?v=119">
-  <link rel="modulepreload" href="js/antirobot.js?v=119">
+  <link rel="stylesheet" href="css/style.css?v=120">
+  <script src="js/theme.js?v=120"></script>
+  <link rel="modulepreload" href="js/api.js?v=120">
+  <link rel="modulepreload" href="js/config.js?v=120">
+  <link rel="modulepreload" href="js/ui.js?v=120">
+  <link rel="modulepreload" href="js/markdown.js?v=120">
+  <link rel="modulepreload" href="js/saisie.js?v=120">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=120">
+  <link rel="modulepreload" href="js/motdepasse.js?v=120">
+  <link rel="modulepreload" href="js/antirobot.js?v=120">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -139,7 +139,7 @@
         <li><strong>Suivez l'avancement.</strong> Le <em>Tableau de bord</em> montre ce qu'il vous reste à faire et les jauges de places ; son onglet Avancement, où en sont les joueurs, la charte et le droit à l'image. Cliquez sur une jauge pour voir qui est en retard. Validez les inscriptions, les fiches, écrivez et déposez les BG.</li>
         <li><strong>Communiquez.</strong> Annonces (par e-mail si vous le voulez, pour tout le GN ou certains groupes), réponses aux questions des joueurs, FAQ. Avec le <a href="#tuto-discord">bot Discord</a>, vos annonces et les rappels de tâches arrivent aussi sur le Discord du GN, et les rôles des joueurs s'y mettent à jour tout seuls.</li>
         <li><strong>Organisez la logistique.</strong> Selon vos modules : logistique (accueil, cuisine, couchage, covoiturage, bénévoles), paiements, dotations de matériel, groupes et factions, liens entre persos, trombinoscope.</li>
-        <li><strong>Clôturez.</strong> <em>Fin du GN → Clôture</em> : statut final des persos (vivant ou mort), export complet, puis clôture (le GN passe en lecture seule). Ouvrez les retours des joueurs et publiez la page souvenir.</li>
+        <li><strong>Clôturez.</strong> <em>Fin du GN → Clôturer le GN</em> : statut final des persos (vivant ou mort), export complet, puis clôture (le GN passe en lecture seule). Ouvrez les retours des joueurs et publiez la page souvenir.</li>
       </ol>
     </section>
 
@@ -306,7 +306,7 @@
       <!-- ---------- ORGA ---------- -->
       <div class="aide-guide" id="guide-orga" data-guide="orga">
         <h3>Guide de l'ORGA</h3>
-        <p>Le menu orga est rangé en blocs repliables : <strong>Participants</strong>, <strong>Communication</strong>, <strong>Contenu du jeu</strong>, <strong>Pratique</strong>, <strong>Sécurité et bien-être</strong>, <strong>Réglages du GN</strong> et <strong>Fin du GN</strong>, sous le tableau de bord. Le bloc de la page ouverte se déplie seul, et les blocs que vous ouvrez restent ouverts. La barre « Rechercher dans le GN » en haut trouve un joueur, un perso, un document ou une annonce. Sur téléphone, le menu se replie derrière un bouton.</p>
+        <p>Le menu orga est rangé en blocs repliables : <strong>Participants</strong>, <strong>Communication</strong>, <strong>Contenu du jeu</strong>, <strong>Pratique</strong>, <strong>Sécurité et bien-être</strong>, <strong>Réglages du GN</strong> et <strong>Fin du GN</strong>, sous le tableau de bord. Une page est toujours dans son bloc, même quand elle y est seule. Le bloc de la page ouverte se déplie seul, et les blocs que vous ouvrez restent ouverts. La barre « Rechercher dans le GN » en haut trouve un joueur, un perso, un document ou une annonce. Sur téléphone, le menu se replie derrière un bouton.</p>
         <p>Par défaut, un ORGA suit les joueurs dont il est <strong>référent</strong>, valide leurs fiches et BG et dépose des documents. Il ne voit pas les infos personnelles (santé, contacts) et ne publie pas d'annonces. Un ORGA+ peut lui confier en plus : voir tous les joueurs, gérer les inscriptions, publier les annonces, gérer compétences et archétypes, répondre aux questions, supprimer des documents, suivre les paiements, gérer les groupes, gérer les dotations.</p>
         <article class="aide-page" id="p-accueil-orga">
           <h4>Tableau de bord</h4>
@@ -459,7 +459,7 @@
           <p>Ce que les ORGA, les ORGA+ et l'admin ForgeRôle ont fait dans le GN, du plus récent au plus ancien (500 dernières actions). Rempli automatiquement, il ne peut pas être modifié.</p>
         </article>
         <article class="aide-page" id="p-cloture">
-          <h4>Fin du GN → Clôture</h4>
+          <h4>Fin du GN → Clôturer le GN</h4>
           <p>Trois étapes, une par onglet : <strong>1.</strong> fixer le statut final de chaque perso (vivant ou mort ; un perso vivant pourra être repris dans une suite), <strong>2.</strong> télécharger l'export complet (un ZIP avec la liste des joueurs, les fiches, les BG et les documents ; il contient des infos personnelles, rangez-le en lieu sûr), <strong>3.</strong> clôturer. Le GN passe alors « Terminé » : en lecture seule pour tous sauf les ORGA+. Les infos santé, régime et urgence sont effacées 3 mois après la fin du dernier GN de chaque personne.</p>
         </article>
         <article class="aide-page" id="p-retours">
@@ -679,6 +679,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=119"></script>
+  <script type="module" src="js/aide.js?v=120"></script>
 </body>
 </html>

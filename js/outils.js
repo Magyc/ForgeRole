@@ -6,9 +6,9 @@ import {
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
   TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage, telechargerCsv, lireFichierTexte, prixDeBase, prixSolidaire, avecSolidaire,
   demandeSolidaireHtml, donLibreHtml,
-} from './ui.js?v=119';
+} from './ui.js?v=120';
 
-export const VERSION = '?v=119'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=120'; // vérifiée par espace.js au chargement
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -88,7 +88,7 @@ export function creerOutils(ctx) {
   // Dotations de matériel (lot U, js/dotations.js) : récapitulatif sur les fiches et vues des orgas
   // (fichier chargé à la première utilisation, seulement si le module est activé)
   let dotations = null;
-  const chargerDotations = async () => (dotations ||= (await import('./dotations.js?v=119')).creerDotations(ctx, { telechargerCsv, imprimer, nomDe }));
+  const chargerDotations = async () => (dotations ||= (await import('./dotations.js?v=120')).creerDotations(ctx, { telechargerCsv, imprimer, nomDe }));
   const deDotations = (fonction, sinon = '') => async (...args) => (mod('dotations') ? (await chargerDotations())[fonction](...args) : sinon);
 
   // Ma fiche (joueur)
@@ -576,7 +576,7 @@ export function creerOutils(ctx) {
     l.aide_avant && 'aide au montage', l.aide_apres && 'aide au rangement'].filter(Boolean).join(' · ') || 'remplie' : '');
   let logistique = null;
   const vueLogistique = async (...args) => {
-    logistique ||= (await import('./logistique.js?v=119')).creerLogistique(ctx, {
+    logistique ||= (await import('./logistique.js?v=120')).creerLogistique(ctx, {
       telechargerCsv, imprimer, nomDe, dates: { versDate, fmtJour, fmtJourCourt, fmtHeure, quand },
     });
     return logistique.vueLogistique(...args);

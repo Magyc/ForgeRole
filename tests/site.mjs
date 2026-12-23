@@ -164,6 +164,10 @@ async function parcourir(s, { gnsMax = 9 } = {}) {
     const liens = await visiterMenu(s, `GN ${i + 1}`);
     // infos pratiques : toujours au menu, et une seule fois (dans « Infos du GN » pour un ORGA+, sinon leur propre page)
     if (liens.includes('infos') === liens.includes('evenement')) echec(`${s.nom} > GN ${i + 1}`, 'infos pratiques absentes ou en double dans le menu');
+    // chaque page est rangée dans une catégorie, sauf celles toujours en haut du menu
+    const seules = await s.page.$$eval('#menu-contenu > a[href^="#"]', (l) => l.map((a) => a.getAttribute('href').slice(1)));
+    const orphelines = seules.filter((x) => !['accueil', 'inscription', 'infos'].includes(x));
+    if (orphelines.length) echec(`${s.nom} > GN ${i + 1}`, `pages hors catégorie dans le menu : ${orphelines.join(', ')}`);
     // la fiche d'un joueur n'est pas dans le menu
     if (!liens.includes('joueurs')) continue;
     await allerA(s, 'joueurs', `GN ${i + 1}`);

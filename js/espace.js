@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=119';
+import { getApi } from './api.js?v=120';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, lienDiscord, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
@@ -8,11 +8,11 @@ import {
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
   choixDroitImageHtml, badgeDroitImage, formulaireOuvert, lienVitrine, CATEGORIES_PARTENAIRE,
-} from './ui.js?v=119';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=119';
-import { confirmerPerte } from './saisie.js?v=119';
-import { creerGroupes, cibleHtml } from './groupes.js?v=119';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=119';
+} from './ui.js?v=120';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=120';
+import { confirmerPerte } from './saisie.js?v=120';
+import { creerGroupes, cibleHtml } from './groupes.js?v=120';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=120';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=119'; // la même que dans les fichiers à la demande
+const VERSION = '?v=120'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -75,28 +75,28 @@ const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=119'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=120'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=119')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=119')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=119')),
-  stats: async () => avecPartage(await import('./pages-stats.js?v=119')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=119')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=120')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=120')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=120')),
+  stats: async () => avecPartage(await import('./pages-stats.js?v=120')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=120')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=119')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=120')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=119')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=120')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=119')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=120')).creerInscriptions(dansGn),
   // Formulaires : questions des orgas, réponses des joueurs et des PNJ
-  formulaires: async () => memeVersion(await import('./formulaires.js?v=119')).creerFormulaires(dansGn),
+  formulaires: async () => memeVersion(await import('./formulaires.js?v=120')).creerFormulaires(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=119')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=120')),
 };
 const charges = {};
 function charger(nom) {
@@ -116,7 +116,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions', 'formulaires'].includes(f) ? '' : 'pages-'}${f}.js?v=119`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions', 'formulaires'].includes(f) ? '' : 'pages-'}${f}.js?v=120`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -172,7 +172,7 @@ const MENU_JOUEUR = [
     ['charte', 'Rédiger la charte'],
   ]],
   ['Après le jeu', [
-    ['retour', 'Mon retour sur le jeu', 0, 'Mon retour sur le jeu'],
+    ['retour', 'Mon retour sur le jeu'],
   ]],
 ];
 const VUES_PNJ_SEULEMENT = ['ma-fiche-pnj'];
@@ -214,9 +214,9 @@ const MENU_MJ = [
     ['trombi', 'Trombinoscope', 1],
   ]],
   ['Sécurité et bien-être', [
-    ['bienetre', 'Signalements', 0, 'Signalements bien-être'],
+    ['bienetre', 'Signalements', 0],
     ['charte', 'Charte et référents', 2],
-    ['securite', 'Vue des joueurs', 1, 'Sécurité et bien-être'],
+    ['securite', 'Vue des joueurs', 1],
   ]],
   ['Réglages du GN', [
     ['evenement', 'Infos du GN', 2],
@@ -224,7 +224,7 @@ const MENU_MJ = [
     ['journal', 'Journal', 2],
   ]],
   ['Fin du GN', [
-    ['cloture', 'Clôture', 2, 'Clôturer le GN'],
+    ['cloture', 'Clôturer le GN', 2],
     ['retours', 'Retours des joueurs', 2],
     ['souvenir', 'Page souvenir', 2],
   ]],
@@ -364,14 +364,12 @@ function dessinerMenu(courante) {
   const estActif = (id) => id === courante || (courante === 'joueur' && id === (ficheDePnj ? 'pnjs' : 'joueurs'))
     || (courante === 'infos' && id === 'evenement');
   const lien = ([id, libelle]) => `<a href="#${id}"${estActif(id) ? ' class="actif" aria-current="page"' : ''}>${esc(libelle)}${pastille(compteurDe(id))}</a>`;
-  // Blocs repliables : un bloc sans lien disparaît, un bloc d'un seul lien devient un lien simple
+  // Blocs repliables : un bloc sans page disparaît ; avec une seule page, il garde son titre (jamais de page orpheline)
   const blocs = (groupes, garder) => {
     const visibles = groupes.map(([titre, liens]) => [titre, liens.filter(garder)]).filter(([, liens]) => liens.length);
     if (visibles.length < 2) return visibles.flatMap(([, liens]) => liens).map(lien).join('');
     const ouverts = blocsOuverts();
     return visibles.map(([titre, liens]) => {
-      // seul dans son bloc : libellé autonome (4e élément) s'il y en a un
-      if (liens.length === 1) return lien([liens[0][0], liens[0][3] || liens[0][1]]);
       const actif = liens.some(([id]) => estActif(id));
       const nb = liens.reduce((t, [id]) => t + compteurDe(id), 0);
       return `<details class="menu-bloc${actif ? ' menu-bloc-actif' : ''}" data-bloc="${esc(titre)}"${actif || ouverts.includes(titre) ? ' open' : ''}>

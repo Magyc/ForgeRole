@@ -1,7 +1,7 @@
 // Page publique « Tarifs » : formules des partenaires et des associations (forfait d'encart, adhésion…).
 // N'existe que si l'admin ForgeRôle a allumé « Abonnements partenaires et associations ».
-import { getApi } from './api.js?v=119';
-import { esc, bandeauDemo, completerPied, texteEnParagraphes, abonnementsActifs, POUR_TARIF } from './ui.js?v=119';
+import { getApi } from './api.js?v=120';
+import { esc, bandeauDemo, completerPied, texteEnParagraphes, abonnementsActifs, POUR_TARIF } from './ui.js?v=120';
 
 const api = await getApi();
 bandeauDemo(api);

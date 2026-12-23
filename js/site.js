@@ -1,11 +1,11 @@
 // Page publique d'un GN : présentation, infos, équipe orga et documents, sur une seule page.
-import { getApi } from './api.js?v=119';
+import { getApi } from './api.js?v=120';
 import {
   esc, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, bandeauDemo, completerPied, toast, boutonsFichierHtml, brancherBoutonsFichier,
   niveauRole, gnDeLAdresse, demanderInscription, recrutePnj, modulesActifs, carteMembreHtml, afficherEncarts, gnTermine, lienVitrine,
   charteHtml, fmtDateCourte, CATEGORIES_PARTENAIRE, texteSolidaire,
-} from './ui.js?v=119';
-import { faqHtml, estJeton } from './inscriptions.js?v=119';
+} from './ui.js?v=120';
+import { faqHtml, estJeton } from './inscriptions.js?v=120';
 
 const api = await getApi();
 bandeauDemo(api);

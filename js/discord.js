@@ -1,7 +1,7 @@
 // Retour de Discord (discord.html?code=…&state=…) : termine la liaison d'un compte Discord,
 // du Discord d'un GN ou du serveur ForgeRôle, puis renvoie au bon endroit de l'espace.
-import { getApi } from './api.js?v=119';
-import { esc } from './ui.js?v=119';
+import { getApi } from './api.js?v=120';
+import { esc } from './ui.js?v=120';
 
 const etat = document.getElementById('discord-etat');
 const actions = document.getElementById('discord-actions');
