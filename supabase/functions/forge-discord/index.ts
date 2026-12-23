@@ -455,7 +455,7 @@ function messageBienvenue(site: string, nomServeur: string) {
 //  Accueil du serveur ForgeRôle : messages illustrés, questions d'arrivée, rôles au choix, filtre
 // ---------------------------------------------------------------------
 // À augmenter quand l'accueil change : la publication refait alors la mise en place toute seule (supabase.yml)
-const VERSION_ACCUEIL = 8;
+const VERSION_ACCUEIL = 9;
 
 // Règles de vie : affichées dans #bienvenue, à recopier dans Discord pour l'acceptation obligatoire
 const REGLES: [string, string, string][] = [
@@ -676,9 +676,12 @@ function filtres(config: any): any[] {
 // ce que l'admin a changé à la main sur Discord est gardé. Renvoie ce qu'il lui reste à faire.
 async function accueilEtSecurite(guild: string, infos: any, config: any): Promise<string[]> {
   const aFaire: string[] = [];
+  config.refus = [];
   const essayer = async (quoi: string, f: () => Promise<unknown>) => {
     try { await f(); } catch (e) {
       console.error('Discord, accueil :', quoi, e);
+      // le motif donné par Discord, pour le journal de publication (sans l'adresse appelée, qui contient des identifiants)
+      config.refus.push(`${quoi} : ${String((e as Error).message).replace(/ \/\S+/, '')}`);
       aFaire.push(`${quoi} : Discord a refusé. Réessayez plus tard, ou réglez-le à la main dans les paramètres du serveur.`);
     }
   };

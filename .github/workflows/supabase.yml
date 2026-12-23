@@ -187,7 +187,7 @@ jobs:
             # une bannière pas encore en ligne : on recommence
             [ "$(requete "select coalesce(discord_bot ->> 'a_faire', '') like '%bannières%' from public.forge_reglages where id = 1")" = t ] || break
           done
-          requete "select 'version ' || coalesce(discord_bot ->> 'version_accueil', '1') || ', à faire : ' || coalesce(discord_bot ->> 'a_faire', '?') from public.forge_reglages where id = 1"
+          requete "select 'version ' || coalesce(discord_bot ->> 'version_accueil', '1') || ', à faire : ' || coalesce(discord_bot ->> 'a_faire', '?') || ', refus : ' || coalesce(discord_bot ->> 'refus', '?') from public.forge_reglages where id = 1"
           [ "$(requete "$etat")" = "$voulue" ] || echo "::warning::Accueil Discord pas encore en version $voulue (voir le diagnostic)."
           # ce que Discord a vraiment enregistré (rien de personnel : nos propres messages et réglages)
           serveur=$(requete "select discord_bot ->> 'guild' from public.forge_reglages where id = 1")
