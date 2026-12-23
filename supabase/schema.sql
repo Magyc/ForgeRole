@@ -238,7 +238,8 @@ $$;
 -- Responsabilité donnée par l'ORGA+ à un ORGA (les ORGA+ et le super admin les ont toutes) :
 -- tous_joueurs (suit tous les joueurs), inscriptions (infos perso et validation des inscriptions),
 -- annonces, regles (archétypes et compétences), suppression (documents et BG), questions (répond aux joueurs),
--- paiements, groupes (crée les groupes et factions et y place les joueurs), dotations (matériel donné aux joueurs)
+-- paiements, groupes (crée les groupes et factions et y place les joueurs), dotations (matériel donné aux joueurs),
+-- formulaires (les écrire, les envoyer, lire les réponses)
 create or replace function public.a_droit(g uuid, d text)
 returns boolean
 language sql stable security definer set search_path = public
@@ -1685,6 +1686,7 @@ begin
     'signalements_effaces', public.etape_entretien('nettoyage_signalements'),    -- lot N
     'invitations_effacees', public.etape_entretien('nettoyage_invitations'),     -- lot O
     'documents_effaces', public.etape_entretien('nettoyage_documents_recus'),    -- lot W
+    'reponses_effacees', public.etape_entretien('nettoyage_formulaires'),        -- formulaires
     'rappels_abonnements', public.etape_entretien('rappels_abonnements'),        -- 30 jours avant la fin
     'beta', public.etape_entretien('nettoyage_beta'));                           -- version de test seulement
 end;
@@ -1758,7 +1760,8 @@ revoke execute on function public.supprimer_compte(uuid) from public, anon;
 grant execute on function public.supprimer_compte(uuid) to authenticated;
 
 -- Copie les règles d'un GN vers un autre : budget de points, archétypes,
--- compétences (avec leurs prérequis), tâches des joueurs (sans les échéances) et dotations de matériel
+-- compétences (avec leurs prérequis), tâches des joueurs (sans les échéances), dotations de matériel
+-- et formulaires (en brouillon, sans réponses)
 create or replace function public.copier_regles(source uuid, cible uuid)
 returns void
 language plpgsql security definer set search_path = public
@@ -1802,6 +1805,10 @@ begin
     where d.gn_id = copier_regles.source and d.source not in ('special', 'groupe')
       and (d.competence_id is null or comp ? d.competence_id::text)
       and (d.archetype_id is null or arch ? d.archetype_id::text);
+  -- formulaires : les questions seulement, en brouillon (ni les réponses, ni ceux réservés à des groupes)
+  insert into public.formulaires (gn_id, titre, intro, pour, anonyme, questions)
+    select cible, f.titre, f.intro, f.pour, f.anonyme, f.questions from public.formulaires f
+    where f.gn_id = copier_regles.source and f.cible_groupes is null order by f.created_at;
 end;
 $$;
 
@@ -5727,6 +5734,405 @@ grant execute on function public.dernieres_relances(uuid) to authenticated;
 -- ===== fin du lot X
 
 -- =====================================================================
+--  Formulaires (module « formulaires », désactivé par défaut)
+--  Les orgas posent les mêmes questions à beaucoup de joueurs ou de PNJ ; chacun répond dans son espace.
+--  Écrire, envoyer et lire les réponses : ORGA+ et ORGA à qui l'on a confié la responsabilité « formulaires ».
+-- =====================================================================
+-- questions : [{ id, type, libelle, aide, obligatoire, options, autre, max }]
+--   type : texte, long, choix (une réponse), multiple (plusieurs), liste (menu déroulant), echelle (1 à max), nombre, date, section (titre seul)
+create table if not exists public.formulaires (
+  id uuid primary key default gen_random_uuid(),
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  titre text not null check (char_length(btrim(titre)) between 1 and 150),
+  intro text check (char_length(intro) <= 5000),
+  pour text not null default 'joueurs' check (pour in ('joueurs', 'pnj', 'tous')),
+  cible_groupes uuid[], -- vide (null) = tout le GN, sinon les membres de ces groupes ou factions
+  anonyme boolean not null default false,
+  echeance date,
+  questions jsonb not null default '[]'::jsonb,
+  statut text not null default 'brouillon' check (statut in ('brouillon', 'ouvert', 'clos')),
+  ouvert_le timestamptz, -- première ouverture : ensuite un formulaire anonyme le reste
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists formulaires_gn on public.formulaires(gn_id);
+
+create table if not exists public.formulaire_reponses (
+  formulaire_id uuid not null references public.formulaires(id) on delete cascade,
+  gn_id uuid not null references public.gns(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  reponses jsonb not null default '{}'::jsonb, -- { <id de question>: texte, ou liste de textes (multiple) }
+  repondu_le timestamptz not null default now(),
+  maj_le timestamptz not null default now(),
+  primary key (formulaire_id, user_id)
+);
+create index if not exists formulaire_reponses_user on public.formulaire_reponses(user_id);
+create index if not exists formulaire_reponses_gn on public.formulaire_reponses(gn_id);
+
+create or replace function public.protege_formulaire()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+declare
+  q jsonb;
+  ids text[] := '{}';
+begin
+  if jsonb_typeof(new.questions) <> 'array' or jsonb_array_length(new.questions) > 60 then
+    raise exception 'Un formulaire a 60 questions au plus';
+  end if;
+  for q in select * from jsonb_array_elements(new.questions) loop
+    if coalesce(q ->> 'id', '') !~ '^[a-z0-9]{1,20}$' or q ->> 'id' = any(ids) then
+      raise exception 'Question mal enregistrée : rechargez la page';
+    end if;
+    ids := ids || (q ->> 'id');
+    if coalesce(q ->> 'type', '') not in ('texte', 'long', 'choix', 'multiple', 'liste', 'echelle', 'nombre', 'date', 'section') then
+      raise exception 'Type de question inconnu';
+    end if;
+    if char_length(btrim(coalesce(q ->> 'libelle', ''))) not between 1 and 300 or char_length(q ->> 'aide') > 500 then
+      raise exception 'Chaque question doit avoir un intitulé (300 caractères au plus)';
+    end if;
+    if q ->> 'type' in ('choix', 'multiple', 'liste') then
+      if jsonb_typeof(q -> 'options') is distinct from 'array' or jsonb_array_length(q -> 'options') not between 1 and 50 then
+        raise exception 'La question « % » doit proposer entre 1 et 50 choix', q ->> 'libelle';
+      end if;
+    end if;
+    if q ->> 'type' = 'echelle' and coalesce(q ->> 'max', '5') !~ '^([3-9]|10)$' then
+      raise exception 'Une échelle va de 1 à 10 au plus';
+    end if;
+  end loop;
+  if new.statut <> 'brouillon' and not exists (select 1 from jsonb_array_elements(new.questions) x where x ->> 'type' <> 'section') then
+    raise exception 'Ajoutez au moins une question avant de publier le formulaire';
+  end if;
+  if tg_op = 'UPDATE' then
+    new.gn_id := old.gn_id;
+    new.created_at := old.created_at;
+    new.ouvert_le := old.ouvert_le;
+    -- promesse faite aux joueurs : on ne lève pas l'anonymat d'un formulaire déjà ouvert
+    if old.ouvert_le is not null and old.anonyme and not new.anonyme then
+      raise exception 'Ce formulaire a été ouvert comme anonyme : il le reste';
+    end if;
+    if old.ouvert_le is not null and new.statut = 'brouillon' then
+      raise exception 'Ce formulaire a déjà été ouvert : fermez-le plutôt que de le repasser en brouillon';
+    end if;
+  else
+    new.ouvert_le := null;
+  end if;
+  if new.statut = 'ouvert' and new.ouvert_le is null then
+    new.ouvert_le := now();
+  end if;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+drop trigger if exists protege_formulaire on public.formulaires;
+create trigger protege_formulaire before insert or update on public.formulaires for each row execute function public.protege_formulaire();
+
+-- Ce formulaire s'adresse-t-il à cette personne ? (inscrite avec une place, bon rôle, bon groupe)
+create or replace function public.formulaire_pour(g uuid, pour text, cibles uuid[], u uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.participations p
+    where p.gn_id = g and p.user_id = u and not p.liste_attente
+      and case formulaire_pour.pour when 'joueurs' then p.role = 'joueur' when 'pnj' then p.role = 'pnj' else p.role in ('joueur', 'pnj') end)
+    and public.cible_pour(g, cibles, u);
+$$;
+revoke execute on function public.formulaire_pour(uuid, text, uuid[], uuid) from public, anon, authenticated;
+create or replace function public.formulaire_pour_moi(g uuid, pour text, cibles uuid[])
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select public.is_membre(g) and public.module_actif(g, 'formulaires') and public.formulaire_pour(g, pour, cibles, auth.uid());
+$$;
+
+alter table public.formulaires enable row level security;
+alter table public.formulaire_reponses enable row level security;
+drop policy if exists "formulaires: lecture" on public.formulaires;
+drop policy if exists "formulaires: gestion" on public.formulaires;
+create policy "formulaires: lecture" on public.formulaires for select
+  using (statut <> 'brouillon' and public.formulaire_pour_moi(gn_id, pour, cible_groupes));
+create policy "formulaires: gestion" on public.formulaires for all
+  using (public.a_droit(gn_id, 'formulaires')) with check (public.a_droit(gn_id, 'formulaires'));
+-- chacun ne lit que ses réponses et les envoie par repondre_formulaire() ; les orgas passent par reponses_formulaire(), qui respecte l'anonymat
+drop policy if exists "formulaire_reponses: les miennes" on public.formulaire_reponses;
+create policy "formulaire_reponses: les miennes" on public.formulaire_reponses for select using (user_id = auth.uid());
+revoke insert, update, delete on public.formulaire_reponses from anon, authenticated;
+
+drop trigger if exists verifier_cible_groupes on public.formulaires;
+create trigger verifier_cible_groupes before insert or update of cible_groupes on public.formulaires for each row execute function public.verifier_cible_groupes();
+create or replace function public.retirer_groupe_des_formulaires()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  update public.formulaires set cible_groupes = array_remove(cible_groupes, old.id) where gn_id = old.gn_id and old.id = any(cible_groupes);
+  return old;
+end;
+$$;
+drop trigger if exists retirer_groupe_des_formulaires on public.groupes;
+create trigger retirer_groupe_des_formulaires after delete on public.groupes for each row execute function public.retirer_groupe_des_formulaires();
+
+drop trigger if exists lecture_seule on public.formulaires;
+create trigger lecture_seule before insert or update or delete on public.formulaires for each row execute function public.bloquer_si_clos();
+drop trigger if exists journal on public.formulaires;
+create trigger journal after insert or update or delete on public.formulaires for each row execute function public.journaliser();
+
+-- Quelqu'un quitte le GN : ses réponses partent avec lui
+create or replace function public.retrait_formulaire_reponses()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  delete from public.formulaire_reponses where gn_id = old.gn_id and user_id = old.user_id;
+  return null;
+end;
+$$;
+drop trigger if exists retrait_formulaire_reponses on public.participations;
+create trigger retrait_formulaire_reponses after delete on public.participations for each row execute function public.retrait_formulaire_reponses();
+
+-- Un joueur envoie ou corrige ses réponses, tant que le formulaire est ouvert
+create or replace function public.repondre_formulaire(f uuid, r jsonb)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare
+  fo public.formulaires;
+  q jsonb;
+  k text;
+  v jsonb;
+  t text;
+  propre jsonb := '{}'::jsonb;
+begin
+  select * into fo from public.formulaires where id = f for share;
+  if fo.id is null or auth.uid() is null or fo.statut = 'brouillon' or not public.formulaire_pour_moi(fo.gn_id, fo.pour, fo.cible_groupes) then
+    raise exception 'Ce formulaire ne vous est pas adressé';
+  end if;
+  if public.gn_clos(fo.gn_id) then
+    raise exception 'Ce GN est terminé : il est en lecture seule.';
+  end if;
+  if fo.statut <> 'ouvert' or fo.echeance < (now() at time zone 'Europe/Paris')::date then
+    raise exception 'Ce formulaire est fermé : écrivez à l’orga pour tout changement';
+  end if;
+  if jsonb_typeof(r) is distinct from 'object' or pg_column_size(r) > 200000 then
+    raise exception 'Réponses trop longues';
+  end if;
+  for q in select * from jsonb_array_elements(fo.questions) loop
+    k := q ->> 'id';
+    v := r -> k;
+    if q ->> 'type' = 'section' then
+      continue;
+    end if;
+    if q ->> 'type' = 'multiple' then
+      select coalesce(jsonb_agg(x), '[]'::jsonb) into v from (
+        select distinct on (btrim(y)) btrim(y) as x from jsonb_array_elements_text(case when jsonb_typeof(v) = 'array' then v else '[]'::jsonb end) y
+        where btrim(y) <> '') z;
+      if jsonb_array_length(v) = 0 then v := null; end if;
+      if not coalesce((q ->> 'autre')::boolean, false) and exists (select 1 from jsonb_array_elements(v) x where not (q -> 'options') @> x) then
+        raise exception 'Choix inconnu pour « % » : rechargez la page', q ->> 'libelle';
+      end if;
+    else
+      t := case when jsonb_typeof(v) in ('string', 'number') then nullif(btrim(r ->> k), '') end;
+      if t is not null then
+        if q ->> 'type' in ('choix', 'liste') and not (q -> 'options') @> to_jsonb(t)
+           and not (q ->> 'type' = 'choix' and coalesce((q ->> 'autre')::boolean, false)) then
+          raise exception 'Choix inconnu pour « % » : rechargez la page', q ->> 'libelle';
+        elsif q ->> 'type' = 'echelle' and (t !~ '^\d{1,2}$' or t::int not between 1 and coalesce((q ->> 'max')::int, 5)) then
+          raise exception 'Note hors de l’échelle pour « % »', q ->> 'libelle';
+        elsif q ->> 'type' = 'nombre' and t !~ '^-?\d{1,12}([.,]\d{1,6})?$' then
+          raise exception 'Un nombre est attendu pour « % »', q ->> 'libelle';
+        elsif q ->> 'type' = 'date' and t !~ '^\d{4}-\d{2}-\d{2}$' then
+          raise exception 'Une date est attendue pour « % »', q ->> 'libelle';
+        end if;
+      end if;
+      v := to_jsonb(t);
+    end if;
+    if v is null then
+      if coalesce((q ->> 'obligatoire')::boolean, false) then
+        raise exception 'Répondez à la question « % »', q ->> 'libelle';
+      end if;
+    else
+      propre := propre || jsonb_build_object(k, v);
+    end if;
+  end loop;
+  insert into public.formulaire_reponses (formulaire_id, gn_id, user_id, reponses) values (f, fo.gn_id, auth.uid(), propre)
+    on conflict (formulaire_id, user_id) do update set reponses = excluded.reponses, maj_le = now();
+end;
+$$;
+revoke execute on function public.repondre_formulaire(uuid, jsonb) from public, anon;
+grant execute on function public.repondre_formulaire(uuid, jsonb) to authenticated;
+
+-- ---------- Côté orgas ----------
+create or replace function public.compteurs_formulaires(g uuid)
+returns table (id uuid, concernes int, reponses int)
+language sql stable security definer set search_path = public
+as $$
+  select f.id,
+    (select count(*)::int from public.participations p where p.gn_id = g
+      and (public.formulaire_pour(g, f.pour, f.cible_groupes, p.user_id)
+           or exists (select 1 from public.formulaire_reponses r where r.formulaire_id = f.id and r.user_id = p.user_id))),
+    (select count(*)::int from public.formulaire_reponses r where r.formulaire_id = f.id)
+  from public.formulaires f where f.gn_id = g and public.a_droit(g, 'formulaires');
+$$;
+revoke execute on function public.compteurs_formulaires(uuid) from public, anon;
+grant execute on function public.compteurs_formulaires(uuid) to authenticated;
+
+-- Qui a répondu, qui manque. Formulaire anonyme : rien, pour qu'on ne puisse pas rapprocher un nom d'une réponse.
+create or replace function public.suivi_formulaire(f uuid)
+returns table (user_id uuid, prenom text, nom text, role text, perso text, repondu_le timestamptz)
+language sql stable security definer set search_path = public
+as $$
+  select p.user_id, pr.prenom, pr.nom, p.role, (select pe.nom from public.personnages pe where pe.gn_id = p.gn_id and pe.joueur_id = p.user_id), r.maj_le
+  from public.formulaires fo
+  join public.participations p on p.gn_id = fo.gn_id
+  join public.profiles pr on pr.id = p.user_id
+  left join public.formulaire_reponses r on r.formulaire_id = fo.id and r.user_id = p.user_id
+  where fo.id = f and not fo.anonyme and public.a_droit(fo.gn_id, 'formulaires')
+    and (r.user_id is not null or public.formulaire_pour(fo.gn_id, fo.pour, fo.cible_groupes, p.user_id))
+  order by pr.prenom, pr.nom;
+$$;
+revoke execute on function public.suivi_formulaire(uuid) from public, anon;
+grant execute on function public.suivi_formulaire(uuid) to authenticated;
+
+-- Les réponses. Formulaire anonyme : sans nom ni date, dans un ordre au hasard, et seulement à partir de 3 réponses.
+create or replace function public.reponses_formulaire(f uuid)
+returns table (user_id uuid, prenom text, nom text, role text, perso text, reponses jsonb, maj_le timestamptz)
+language plpgsql volatile security definer set search_path = public
+as $$
+declare
+  fo public.formulaires;
+begin
+  select * into fo from public.formulaires where id = f;
+  if fo.id is null or not public.a_droit(fo.gn_id, 'formulaires') then
+    raise exception 'Réservé aux orgas chargés des formulaires';
+  end if;
+  if fo.anonyme then
+    if (select count(*) from public.formulaire_reponses x where x.formulaire_id = f) >= 3 then
+      return query select null::uuid, null::text, null::text, null::text, null::text, x.reponses, null::timestamptz
+        from public.formulaire_reponses x where x.formulaire_id = f order by random();
+    end if;
+    return;
+  end if;
+  return query
+    select x.user_id, pr.prenom, pr.nom, p.role, (select pe.nom from public.personnages pe where pe.gn_id = x.gn_id and pe.joueur_id = x.user_id), x.reponses, x.maj_le
+    from public.formulaire_reponses x join public.profiles pr on pr.id = x.user_id
+    left join public.participations p on p.gn_id = x.gn_id and p.user_id = x.user_id
+    where x.formulaire_id = f order by x.repondu_le;
+end;
+$$;
+revoke execute on function public.reponses_formulaire(uuid) from public, anon;
+grant execute on function public.reponses_formulaire(uuid) to authenticated;
+
+-- E-mail à ceux qui n'ont pas encore répondu ; rend le nombre d'e-mails ajoutés
+create or replace function public.courriels_formulaire(fo public.formulaires, rappel boolean)
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  nom_gn text := (select nom from public.gns where id = fo.gn_id);
+  n int;
+begin
+  insert into public.courriels (user_id, destinataire, sujet, corps, motif, lien, bouton, priorite)
+  select p.user_id, lower(e.mail), left('[' || nom_gn || '] ' || case when rappel then 'Rappel : ' else '' end || fo.titre, 200),
+         'L’équipe orga de ' || nom_gn || case when rappel then ' attend encore vos réponses au formulaire « ' else ' vous demande de répondre au formulaire « ' end || fo.titre || ' ».'
+         || case when fo.echeance is not null then E'\n\nÀ remplir avant le ' || to_char(fo.echeance, 'DD/MM/YYYY') || ' inclus.' else '' end
+         || case when fo.anonyme then E'\n\nVos réponses sont anonymes : l’orga ne voit pas qui a répondu quoi.' else '' end,
+         case when rappel then 'relance' else 'formulaire' end, public.lien_gn(fo.gn_id, 'mes-formulaires/' || fo.id), 'Répondre au formulaire', 1
+  from public.participations p cross join lateral (select public.email_de(p.user_id) as mail) e
+  where p.gn_id = fo.gn_id and public.formulaire_pour(fo.gn_id, fo.pour, fo.cible_groupes, p.user_id)
+    and not exists (select 1 from public.formulaire_reponses r where r.formulaire_id = fo.id and r.user_id = p.user_id)
+    and coalesce(e.mail, '') ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and lower(e.mail) not like '%.invalid' and public.beta_adresse_ok(e.mail);
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+revoke execute on function public.courriels_formulaire(public.formulaires, boolean) from public, anon, authenticated;
+
+-- Ouvre le formulaire (ou le rouvre) ; prevenir : e-mail et message privé du bot Discord à chacun
+create or replace function public.publier_formulaire(f uuid, prevenir boolean default false)
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  fo public.formulaires;
+  n int := 0;
+  p record;
+begin
+  select * into fo from public.formulaires where id = f for update;
+  if fo.id is null or not public.a_droit(fo.gn_id, 'formulaires') then
+    raise exception 'Réservé aux orgas chargés des formulaires';
+  end if;
+  if public.gn_clos(fo.gn_id) then
+    raise exception 'Ce GN est terminé';
+  end if;
+  if fo.statut = 'ouvert' then
+    raise exception 'Ce formulaire est déjà ouvert';
+  end if;
+  if fo.echeance < (now() at time zone 'Europe/Paris')::date then
+    raise exception 'La date limite est passée : changez-la avant d’ouvrir le formulaire';
+  end if;
+  update public.formulaires set statut = 'ouvert' where id = f returning * into fo;
+  if prevenir then
+    if not public.module_actif(fo.gn_id, 'formulaires') then
+      raise exception 'Activez d’abord le module Formulaires : sans lui, les joueurs ne peuvent pas répondre';
+    end if;
+    n := public.courriels_formulaire(fo, false);
+    for p in select user_id from public.participations where gn_id = fo.gn_id and public.formulaire_pour(fo.gn_id, fo.pour, fo.cible_groupes, user_id) loop
+      perform public.discord_mp(fo.gn_id, p.user_id, 'formulaire', jsonb_build_object('nom', fo.titre, 'echeance', fo.echeance, 'id', fo.id));
+    end loop;
+  end if;
+  return n;
+end;
+$$;
+revoke execute on function public.publier_formulaire(uuid, boolean) from public, anon;
+grant execute on function public.publier_formulaire(uuid, boolean) to authenticated;
+
+-- Rappel par e-mail à ceux qui n'ont pas répondu, une fois par 20 heures (comme les relances du tableau de bord)
+create or replace function public.relancer_formulaire(f uuid)
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  fo public.formulaires;
+  n int;
+begin
+  select * into fo from public.formulaires where id = f for update;
+  if fo.id is null or not public.a_droit(fo.gn_id, 'formulaires') then
+    raise exception 'Réservé aux orgas chargés des formulaires';
+  end if;
+  if fo.statut <> 'ouvert' or public.gn_clos(fo.gn_id) or not public.module_actif(fo.gn_id, 'formulaires')
+     or fo.echeance < (now() at time zone 'Europe/Paris')::date then
+    raise exception 'Ce formulaire est fermé';
+  end if;
+  if exists (select 1 from public.relances where gn_id = fo.gn_id and quoi = 'formulaire:' || f and created_at > now() - interval '20 hours') then
+    raise exception 'Une relance est déjà partie dans les dernières 20 heures : laissez aux joueurs le temps de répondre';
+  end if;
+  n := public.courriels_formulaire(fo, true);
+  insert into public.relances (gn_id, quoi, nb, auteur) values (fo.gn_id, 'formulaire:' || f, n, auth.uid());
+  return n;
+end;
+$$;
+revoke execute on function public.relancer_formulaire(uuid) from public, anon;
+grant execute on function public.relancer_formulaire(uuid) to authenticated;
+
+-- Réponses effacées 3 mois après la fin du GN, comme les documents envoyés
+create or replace function public.nettoyage_formulaires()
+returns int
+language plpgsql security definer set search_path = public
+as $$
+declare
+  n int;
+begin
+  delete from public.formulaire_reponses r using public.gns g
+  where g.id = r.gn_id and coalesce(g.date_fin, g.date_debut) < current_date - interval '3 months';
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+revoke execute on function public.nettoyage_formulaires() from public, anon, authenticated;
+-- ===== fin des formulaires
+
+
+-- =====================================================================
 -- ===== Discord : comptes liés et bot ForgeRôle
 --  - chacun peut lier son compte Discord à son profil (OAuth2, pseudo et identifiant seulement) ;
 --  - serveur Discord de ForgeRôle : salons et rôles créés par le bot, rôles donnés selon le site
@@ -7274,6 +7680,7 @@ begin
           'retours', (select count(*) from public.retours t where t.gn_id = g.id),
           'envois', (select count(*) from public.documents_demandes t where t.gn_id = g.id),
           'dotations', (select count(*) from public.dotations t where t.gn_id = g.id),
+          'formulaires', (select count(*) from public.formulaires t where t.gn_id = g.id),
           'partenaires', (select count(*) from public.gn_partenaires t where t.gn_id = g.id and t.statut = 'accepte'),
           'souvenir', case when coalesce(g.souvenir, '{}'::jsonb) = '{}'::jsonb then 0 else 1 end,
           'discord', (select count(*) from public.gn_discord t where t.gn_id = g.id and t.guild_id is not null)))

@@ -4,14 +4,14 @@ import {
   esc, fmtDateCourte, badgeDroitImage, datesEvenement, compteARebours, toast, action, profilComplet, nomComplet, pseudoHtml, fmtDateHeure, STATUTS_PERSO, age,
   recrutePnj, DROITS_IMAGE, gnTermine, badgeStatut, badgeRole, avatarHtml, estOrgaRole, telechargerCsv, champsFiche, SEXES, libelleDroitImage,
   lireFormulaire, champsProfilHtml, boutonsFichierHtml, brancherBoutonsFichier, champsPersoHtml, donneesPerso, champsFichePnj, champsHtml,
-  lireChamps, joursAvant, enCsv,
-} from './ui.js?v=116';
-import { documentsManquants } from './envois.js?v=116';
-import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=116';
-import { creerZip } from './zip.js?v=116';
+  lireChamps, joursAvant, enCsv, formulaireOuvert,
+} from './ui.js?v=117';
+import { documentsManquants } from './envois.js?v=117';
+import { ciblePour, pastilleGroupeHtml } from './groupes.js?v=117';
+import { creerZip } from './zip.js?v=117';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=116';
+export const VERSION = '?v=117';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -186,10 +186,13 @@ async function vueTableauDeBord() {
     mod('retours') && estMjPlus() ? api.listRetours().catch(() => null) : null]);
   const peutRelancer = aDroit('annonces') || aDroit('inscriptions');
   const avecEnvois = mod('envois') && aDroit('inscriptions');
-  const [relances, demandesDocs, recusDocs] = await Promise.all([
+  const avecFormulaires = mod('formulaires') && aDroit('formulaires');
+  const [relances, demandesDocs, recusDocs, formulaires, compteurs] = await Promise.all([
     peutRelancer ? api.dernieresRelances().catch(() => []) : [],
     avecEnvois ? api.listDocumentsDemandes().catch(() => []) : [],
     avecEnvois ? api.listDocumentsRecus().catch(() => []) : [],
+    avecFormulaires ? api.listFormulaires().catch(() => []) : [],
+    avecFormulaires ? api.compteursFormulaires().catch(() => []) : [],
   ]);
   const avecPnj = mod('pnj');
   // inscrits ayant une place (joueurs et PNJ) : base des paiements et de la logistique
@@ -346,7 +349,7 @@ async function vueTableauDeBord() {
     <div class="jauges">${etapes.join('')}</div>
     <p class="aide">Cliquez sur une étape pour voir les joueurs qui n'y sont pas encore. Le détail complet est sur la page <a href="#joueurs">Joueurs</a>.</p>
     ${consentementHtml}
-    ${modulesTableauHtml(presents, joueurs, suivi, retours)}
+    ${modulesTableauHtml(presents, joueurs, suivi, retours, formulaires.filter(formulaireOuvert).map((f) => ({ ...f, ...compteurs.find((c) => c.id === f.id) })))}
     </div>
     <div class="grille-2" data-panneau="statistiques">
       <section class="carte">
@@ -387,7 +390,7 @@ async function vueTableauDeBord() {
 }
 
 // Tuiles des modules du GN (paiements, logistique, liens, trombinoscope, retours) sur le tableau de bord
-function modulesTableauHtml(presents, joueurs, suivi, retours) {
+function modulesTableauHtml(presents, joueurs, suivi, retours, formulaires) {
   const tuiles = [];
   const tuile = (lien, valeur, libelle, detail = '') => `<a class="tuile tuile-lien" href="${lien}"><span class="tuile-valeur">${valeur}</span><span class="tuile-libelle">${libelle}</span>${detail ? `<small class="aide">${detail}</small>` : ''}</a>`;
   if (suivi.paiements) {
@@ -408,6 +411,7 @@ function modulesTableauHtml(presents, joueurs, suivi, retours) {
     tuiles.push(tuile('#liens', suivi.liens.length, 'liens entre persos →', `${sans} joueur(s) sans aucun lien`));
   }
   if (suivi.trombi) tuiles.push(tuile('#trombi', `${presents.filter((j) => j.trombi).length}/${presents.length}`, 'dans le trombinoscope →'));
+  formulaires.forEach((f) => tuiles.push(tuile(`#formulaires/${encodeURIComponent(f.id)}`, `${f.reponses ?? 0}/${f.concernes ?? 0}`, 'réponses au formulaire →', esc(f.titre))));
   if (retours) {
     const notes = retours.map((r) => r.note).filter(Boolean);
     tuiles.push(tuile('#retours', retours.length, 'retour(s) après le jeu →',

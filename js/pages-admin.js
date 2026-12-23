@@ -3,11 +3,11 @@
 import {
   esc, fmtDateCourte, joursAvant, euros, toast, action, lireFormulaire, POUR_TARIF, jaugeDonsHtml, GENRES_VITRINE, lienVitrine, etatAbonnement,
   nomComplet, ROLES_GN, STATUTS_GN, badgeRole, estOrgaRole, demanderMotDePasse, telechargerCsv,
-} from './ui.js?v=116';
-import { demanderJetonAntiRobot } from './antirobot.js?v=116';
+} from './ui.js?v=117';
+import { demanderJetonAntiRobot } from './antirobot.js?v=117';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=116';
+export const VERSION = '?v=117';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, lignesHtml, dessinerMenu, lireLignes, moi, brancherTri, ongletsHtml, brancherOnglets;
@@ -239,6 +239,7 @@ async function vueSite() {
       <h2>Entretien RGPD</h2>
       <ul class="aide">
         <li>Santé, régime et contact d'urgence : effacés 3 mois après le dernier GN de la personne, sauf si elle est inscrite à un GN en cours ou à venir, ou les a mis à jour il y a moins de 3 mois.</li>
+        <li>Réponses aux formulaires des orgas : effacées 3 mois après le GN.</li>
         <li>Comptes sans connexion depuis 2 ans : e-mail de rappel un mois avant, dernier rappel 7 jours avant, puis suppression. Jamais pour un admin ForgeRôle ni pour un compte inscrit à un GN en cours ou à venir ; une connexion annule tout.</li>
       </ul>
       <p class="aide">En mode réel, cet entretien tourne seul chaque nuit et envoie aussi les rappels de tâches (3 jours avant l'échéance). Le suivi des comptes relancés est dans <a href="#comptes">Comptes</a>.</p>

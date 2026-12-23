@@ -4,11 +4,11 @@ import {
   esc, fmtDateCourte, toast, action, lireFormulaire, fmtDateHeure, nomComplet, boutonsFichierHtml, brancherBoutonsFichier, modulesActifs,
   redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
   champsRetour, badgeRole, carteMembreHtml, estOrgaRole,
-} from './ui.js?v=116';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=116';
+} from './ui.js?v=117';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=117';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=116';
+export const VERSION = '?v=117';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -34,6 +34,7 @@ const DROITS_ORGA = [
   ['paiements', 'Suivre les paiements', 'module Suivi des paiements : montants, import de la billetterie'],
   ['groupes', 'Gérer les groupes et factions', 'les créer et y placer les joueurs et PNJ'],
   ['dotations', 'Gérer les dotations de matériel', 'module Dotations : ce que reçoit chacun (tout ORGA peut cocher le matériel remis)'],
+  ['formulaires', 'Gérer les formulaires', 'module Formulaires : les écrire, les envoyer et lire les réponses'],
 ];
 
 const CIBLES_LETTRE_GN = { tous: 'tous les inscrits (joueurs, PNJ, liste d\'attente, orgas)', joueurs: 'les joueurs', pnj: 'les PNJ', attente: 'la liste d\'attente', orgas: 'l\'équipe orga' };
@@ -811,7 +812,7 @@ const TABLES_JOURNAL = {
   participations: 'Inscription', personnages: 'Fiche perso', bg_fichiers: 'BG', secrets_mj: 'Fiche secrète ORGA', referents: 'ORGA référent',
   annonces: 'Annonce', documents: 'Document public', mj_fichiers: 'Document interne', competences: 'Compétence', archetypes: 'Archétype',
   taches: 'Tâche', equipe: 'Équipe orga', gns: 'Réglages du GN', fiches_pnj: 'Fiche PNJ',
-  faq: 'FAQ', tablees: 'Groupe d\'amis', invitations_gn: 'Invitation (import)',
+  faq: 'FAQ', tablees: 'Groupe d\'amis', invitations_gn: 'Invitation (import)', formulaires: 'Formulaire',
 };
 const OPERATIONS_JOURNAL = { INSERT: 'Ajout', UPDATE: 'Modification', DELETE: 'Suppression' };
 const CHAMPS_JOURNAL = {

@@ -1,5 +1,5 @@
 // Espace connecté : joueurs et ORGA.
-import { getApi } from './api.js?v=116';
+import { getApi } from './api.js?v=117';
 import {
   esc, fmtDateCourte, datesEvenement, compteARebours, joursAvant, texteEnParagraphes, toast, action,
   lireFormulaire, bandeauDemo, lienDiscord, champsProfilHtml, champsPseudoHtml, brancherPseudo, profilComplet, nomComplet, nomPublic, choixThemeHtml, fmtDateHeure,
@@ -7,12 +7,12 @@ import {
   modulesActifs, appliquerApparence, marqueHtml, demanderInscription, completerProfil, textePlaces, tarifsHtml,
   champsPersoHtml, donneesPerso, champsFichePnj, champsHtml, lireChamps, recrutePnj,
   demanderMotDePasse, gnTermine,
-  choixDroitImageHtml, badgeDroitImage, lienVitrine, CATEGORIES_PARTENAIRE,
-} from './ui.js?v=116';
-import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=116';
-import { confirmerPerte } from './saisie.js?v=116';
-import { creerGroupes, cibleHtml } from './groupes.js?v=116';
-import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=116';
+  choixDroitImageHtml, badgeDroitImage, formulaireOuvert, lienVitrine, CATEGORIES_PARTENAIRE,
+} from './ui.js?v=117';
+import { brancherIndicateurMdp, erreurMotDePasse } from './motdepasse.js?v=117';
+import { confirmerPerte } from './saisie.js?v=117';
+import { creerGroupes, cibleHtml } from './groupes.js?v=117';
+import { creerEnvois, documentsManquants, concerne as concerneDoc } from './envois.js?v=117';
 
 // Accès aux données. Dans « Voir comme un joueur » (ORGA+), js/voir-comme.js s'intercale : il ne laisse passer que des lectures.
 const apiReelle = await getApi();
@@ -52,7 +52,7 @@ const moi = () => session.profile;
 //  les pages des orgas, de l'Admin et des modules arrivent à leur première ouverture.
 //  Dans ces fichiers, tout ce qui vient d'ici passe par « partage » ; ce qui change en cours de route, par « etat ».
 // ---------------------------------------------------------------------
-const VERSION = '?v=116'; // la même que dans les fichiers à la demande
+const VERSION = '?v=117'; // la même que dans les fichiers à la demande
 const etat = {
   get gnCourant() { return gnCourant; }, set gnCourant(v) { gnCourant = v; },
   get gns() { return gns; }, set gns(v) { gns = v; },
@@ -75,26 +75,28 @@ const memeVersion = (m) => { if (m.VERSION !== VERSION) throw new Error('version
 const avecPartage = async (m, plus = {}) => { memeVersion(m).brancher({ ...partage(), ...plus }); return m; };
 const FICHIERS = {
   participants: async () => {
-    const [m, outils] = await Promise.all([import('./pages-participants.js?v=116'), charger('outils')]);
+    const [m, outils] = await Promise.all([import('./pages-participants.js?v=117'), charger('outils')]);
     return avecPartage(m, { outils });
   },
-  gestion: async () => avecPartage(await import('./pages-gestion.js?v=116')),
-  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=116')),
-  admin: async () => avecPartage(await import('./pages-admin.js?v=116')),
-  stats: async () => avecPartage(await import('./pages-stats.js?v=116')),
-  demandes: async () => avecPartage(await import('./pages-demandes.js?v=116')),
+  gestion: async () => avecPartage(await import('./pages-gestion.js?v=117')),
+  vitrines: async () => avecPartage(await import('./pages-vitrines.js?v=117')),
+  admin: async () => avecPartage(await import('./pages-admin.js?v=117')),
+  stats: async () => avecPartage(await import('./pages-stats.js?v=117')),
+  demandes: async () => avecPartage(await import('./pages-demandes.js?v=117')),
   // Outils (lot J) : PDF, liens, paiements, logistique, recherche, trombinoscope, retours, souvenir, dotations
-  outils: async () => memeVersion(await import('./outils.js?v=116')).creerOutils({
+  outils: async () => memeVersion(await import('./outils.js?v=117')).creerOutils({
     ...dansGn, estSuperAdmin,
     majGn: (d) => { gnCourant = { ...gnCourant, ...d }; },
     regles: () => chargerReglesCompetences(), rafraichirSession: () => rafraichirSession(),
   }),
   // Sécurité des joueurs (lot N) : charte du GN, référents bien-être, signalements confidentiels
-  securite: async () => memeVersion(await import('./securite.js?v=116')).creerSecurite(dansGn),
+  securite: async () => memeVersion(await import('./securite.js?v=117')).creerSecurite(dansGn),
   // Inscriptions (lot O) : groupes d'amis, FAQ du GN, import d'une liste de joueurs
-  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=116')).creerInscriptions(dansGn),
+  inscriptions: async () => memeVersion(await import('./inscriptions.js?v=117')).creerInscriptions(dansGn),
+  // Formulaires : questions des orgas, réponses des joueurs et des PNJ
+  formulaires: async () => memeVersion(await import('./formulaires.js?v=117')).creerFormulaires(dansGn),
   // « Voir comme un joueur » (ORGA+)
-  voirComme: async () => memeVersion(await import('./voir-comme.js?v=116')),
+  voirComme: async () => memeVersion(await import('./voir-comme.js?v=117')),
 };
 const charges = {};
 function charger(nom) {
@@ -114,7 +116,7 @@ function charger(nom) {
 // Page rangée dans un fichier à la demande ; « fichier » sert à la préparer dès le survol du menu
 const page = (fichier, fonction) => Object.assign(async (...args) => (await charger(fichier))[fonction](...args), { fichier });
 // Télécharge un fichier d'avance, sans le lancer : page demandée à l'ouverture de l'espace, lien du menu survolé
-const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions'].includes(f) ? '' : 'pages-'}${f}.js?v=116`;
+const adresseFichier = (f) => `js/${['outils', 'securite', 'inscriptions', 'formulaires'].includes(f) ? '' : 'pages-'}${f}.js?v=117`;
 function prechargerPage(cle) {
   const f = (VUES[cle] || VUES_FORGE[cle])?.fichier || (cle === 'accueil' && estMj() ? 'participants' : null)
     || { fiches: 'gestion', questions: 'demandes', 'questions-orga': 'demandes', demandes: 'demandes', 'mes-demandes': 'demandes' }[cle];
@@ -159,6 +161,7 @@ const MENU_JOUEUR = [
   ]],
   ['Préparer le GN', [
     ['logistique', 'Venir au GN'],
+    ['mes-formulaires', 'Formulaires'],
     ['envois', 'Envoyer un document'],
     ['trombi', 'Trombinoscope'],
   ]],
@@ -191,6 +194,7 @@ const MENU_MJ = [
   ['Communication', [
     ['annonces', 'Annonces', 1],
     ['questions-orga', 'Questions des joueurs', 2],
+    ['formulaires', 'Formulaires', 2],
     ['faq', 'FAQ', 2],
     ['taches', 'Tâches des joueurs', 2],
     ['documents', 'Documents publics', 1],
@@ -274,6 +278,8 @@ const VUES = {
   dotations: page('outils', 'vueDotations'),
   materiel: vueMonMateriel,
   'partenaires-gn': page('vitrines', 'vuePartenairesGn'),
+  formulaires: page('formulaires', 'vueFormulaires'),
+  'mes-formulaires': page('formulaires', 'vueMesFormulaires'),
 };
 // Vues qui dépendent d'un module du GN (désactivable dans « Infos du GN », onglet Modules)
 const MODULE_VUE = {
@@ -281,13 +287,13 @@ const MODULE_VUE = {
   liens: 'liens', paiements: 'paiements', logistique: 'logistique', trombi: 'trombi', retour: 'retours', retours: 'retours', souvenir: 'souvenir',
   securite: 'securite', bienetre: 'securite', charte: 'securite', groupes: 'groupes',
   'groupes-amis': 'tablees', faq: 'faq', dotations: 'dotations', materiel: 'dotations', envois: 'envois', 'documents-recus': 'envois',
-  'partenaires-gn': 'partenaires',
+  'partenaires-gn': 'partenaires', formulaires: 'formulaires', 'mes-formulaires': 'formulaires',
 };
 const mod = (m) => modulesActifs(gnCourant)[m];
 // Vues ORGA+ qu'un ORGA peut ouvrir si on lui a confié la responsabilité correspondante
-const DROIT_VUE = { 'documents-recus': 'inscriptions', attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements', import: 'inscriptions', faq: 'questions' };
+const DROIT_VUE = { formulaires: 'formulaires', 'documents-recus': 'inscriptions', attente: 'inscriptions', 'questions-orga': 'questions', paiements: 'paiements', import: 'inscriptions', faq: 'questions' };
 const accesVue = (cle, n = NIVEAU_VUE[cle] || 0) => (cle === 'charte' && referentBienetre) || niveau() >= n || (estMj() && DROIT_VUE[cle] && aDroit(DROIT_VUE[cle]));
-const NIVEAU_VUE = { 'partenaires-gn': 2, 'documents-recus': 2, dotations: 1, 'groupes-amis': 1, import: 2, faq: 2, paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
+const NIVEAU_VUE = { formulaires: 2, 'partenaires-gn': 2, 'documents-recus': 2, dotations: 1, 'groupes-amis': 1, import: 2, faq: 2, paiements: 2, liens: 1, retours: 2, souvenir: 2, recherche: 1, fiches: 2, charte: 2, 'questions-orga': 2, cloture: 2, journal: 2, pnjs: 1, attente: 2, taches: 2, equipe: 2, competences: 1, joueurs: 1, joueur: 1, annonces: 1, 'fichiers-mj': 1, documents: 1, evenement: 2 };
 // Pages de la plateforme, hors de tout GN : [vue, libellé, réservé au super admin], par blocs titrés
 const MENU_FORGE = [
   ['Mon compte', [
@@ -326,6 +332,7 @@ const estSuperAdmin = () => !!session.profile.super_admin;
 // Lot X : repères « Nouveau » (gardés dans ce navigateur) : dernière visite de chaque page, par personne et par GN.
 // Jamais visitée : on part de la date d'inscription au GN (ce qui est arrivé depuis est nouveau).
 let nbBgNouveaux = 0; // à côté de « Mon BG »
+let nbFormulairesAFaire = 0; // à côté de « Formulaires » (joueurs : pas encore remplis)
 let nbDocumentsAFaire = 0; // à côté de « Envoyer un document » (manquants ou refusés)
 let nbDocumentsAVerifier = 0; // à côté de « Documents reçus » (orgas)
 const cleVu = () => `forge.vu.${moi()?.id}.${gnCourant?.id}`;
@@ -352,7 +359,7 @@ const BLOCS_OUVERTS = 'forge.menu.ouverts';
 const blocsOuverts = () => { try { return JSON.parse(localStorage.getItem(BLOCS_OUVERTS)) || []; } catch { return []; } };
 function dessinerMenu(courante) {
   const compteurDe = (id) => ({ demandes: nbDemandesNouvelles, 'questions-orga': nbQuestionsNouvelles, bienetre: nbSignalementsNouveaux, vitrines: nbVitrinesAValider,
-    bg: nbBgNouveaux, envois: nbDocumentsAFaire, 'documents-recus': nbDocumentsAVerifier }[id] || 0);
+    bg: nbBgNouveaux, envois: nbDocumentsAFaire, 'mes-formulaires': nbFormulairesAFaire, 'documents-recus': nbDocumentsAVerifier }[id] || 0);
   const pastille = (nb) => (nb ? ` <span class="compteur" title="Nouveaux éléments à traiter">${nb}</span>` : '');
   const estActif = (id) => id === courante || (courante === 'joueur' && id === (ficheDePnj ? 'pnjs' : 'joueurs'));
   const lien = ([id, libelle]) => `<a href="#${id}"${estActif(id) ? ' class="actif" aria-current="page"' : ''}>${esc(libelle)}${pastille(compteurDe(id))}</a>`;
@@ -558,6 +565,7 @@ async function router() {
   let cle = Object.hasOwn(VUES, nom) ? nom : 'accueil';
   if (cle !== 'joueur') ficheDePnj = false;
   if (estMj() && cle === 'questions') cle = 'questions-orga';
+  if (estMj() && cle === 'mes-formulaires') cle = 'formulaires';
   if (estMj() && cle === 'retour') cle = 'retours';
   // lot N : référent bien-être (rédige la charte) et lecteur des signalements du GN ouvert
   // (revue du 21/12 : ces compteurs du menu partent ensemble au lieu de l'un après l'autre)
@@ -862,12 +870,13 @@ async function monAvancementHtml(perso, maLogistique) {
   const p = moi();
   if (gnCourant?.statut === 'archive') return '';
   const joueur = p.role === 'joueur';
-  const [charte, acceptations, paiement, demandes, recus] = await Promise.all([
+  const [charte, acceptations, paiement, demandes, recus, formulaires] = await Promise.all([
     mod('securite') ? api.getCharte().catch(() => null) : null,
     mod('securite') ? api.mesAcceptationsCharte().catch(() => []) : [],
     mod('paiements') ? charger('outils').then((o) => o.etatMonPaiement()).catch(() => null) : null,
     mod('envois') && !p.liste_attente ? api.listDocumentsDemandes().catch(() => []) : [],
     mod('envois') && !p.liste_attente ? api.listDocumentsRecus().catch(() => []) : [],
+    p.liste_attente ? null : formulairesARemplir(),
   ]);
   // [libellé, fait ?, lien, précision quand ce n'est pas fait]
   const etapes = [
@@ -881,6 +890,7 @@ async function monAvancementHtml(perso, maLogistique) {
     if (joueur && perso && perso.statut !== 'brouillon') etapes.push(['Fiche validée par l\'orga', perso.statut === 'valide', '#personnage', 'en cours de relecture']);
     if (paiement && paiement.etat !== 'inconnu') etapes.push(['Paiement', paiement.etat === 'paye', '#inscription', paiement.libelle.toLowerCase()]);
     if (mod('logistique')) etapes.push(['« Venir au GN » rempli', !!maLogistique?.rempli_le, '#logistique', 'repas, couchage, arrivée…']);
+    if (formulaires?.total) etapes.push(['Formulaires remplis', !formulaires.reste, '#mes-formulaires', `${formulaires.reste} à remplir`]);
     const attendus = demandes.filter((d) => d.obligatoire && concerneDoc(d, p, gnCourant));
     if (attendus.length) {
       const manque = documentsManquants(demandes, recus, p, gnCourant).length;
@@ -900,25 +910,35 @@ async function monAvancementHtml(perso, maLogistique) {
     </section>`;
 }
 
+// Formulaires ouverts qui me sont adressés : combien, et combien pas encore remplis
+async function formulairesARemplir() {
+  if (!mod('formulaires')) return null;
+  const [formulaires, reponses] = await Promise.all([api.listFormulaires(), api.mesReponsesFormulaires()]).catch(() => [[], []]);
+  const ouverts = formulaires.filter(formulaireOuvert);
+  return { total: ouverts.length, reste: ouverts.filter((f) => !reponses.some((r) => r.formulaire_id === f.id)).length };
+}
+
 // Pastilles du menu (lot X) : BG arrivés depuis la dernière visite, documents à envoyer ou à vérifier
 // Renvoie vrai si un nombre a changé (le menu est alors à redessiner)
 async function compterNouveautes(cle) {
   const g = gnCourant;
   const joueur = !estMj() && !moi().liste_attente;
   const documents = mod('envois') && (joueur || aDroit('inscriptions'));
-  const [bgs, demandes, recus, signalements] = await Promise.all([
+  const [bgs, demandes, recus, signalements, formulaires] = await Promise.all([
     joueur && moi().role === 'joueur' && mod('bg') && cle !== 'bg' ? api.listBg(moi().id).catch(() => []) : [],
     documents ? api.listDocumentsDemandes().catch(() => []) : [],
     documents ? api.listDocumentsRecus().catch(() => []) : [],
     traiteBienetre ? api.signalementsGn().catch(() => []) : [],
+    joueur ? formulairesARemplir() : null,
   ]);
   if (gnCourant !== g) return false;
-  const avant = [nbBgNouveaux, nbDocumentsAFaire, nbDocumentsAVerifier, nbSignalementsNouveaux].join();
+  const avant = [nbBgNouveaux, nbFormulairesAFaire, nbDocumentsAFaire, nbDocumentsAVerifier, nbSignalementsNouveaux].join();
   nbBgNouveaux = bgs.filter((b) => estNouveau(dateBgVisible(b), 'bg')).length;
   nbDocumentsAFaire = joueur ? documentsManquants(demandes, recus, moi(), g).length : 0;
+  nbFormulairesAFaire = formulaires?.reste || 0;
   nbDocumentsAVerifier = !joueur && estMj() ? recus.filter((r) => r.statut === 'recu').length : 0;
   nbSignalementsNouveaux = signalements.filter((x) => x.statut === 'nouveau').length;
-  return avant !== [nbBgNouveaux, nbDocumentsAFaire, nbDocumentsAVerifier, nbSignalementsNouveaux].join();
+  return avant !== [nbBgNouveaux, nbFormulairesAFaire, nbDocumentsAFaire, nbDocumentsAVerifier, nbSignalementsNouveaux].join();
 }
 
 // Lien vers le Discord du GN (réglé par l'ORGA+ dans « Infos du GN »)
@@ -1048,6 +1068,7 @@ async function vueProfil() {
       <h2>Combien de temps vos données sont gardées</h2>
       <ul class="liste-conservation">
         <li><strong>Santé, régime alimentaire et contact d'urgence</strong> : ils ne servent qu'à votre sécurité pendant les jeux. Ils sont effacés automatiquement <strong>3 mois après la fin de votre dernier GN</strong>, si vous n'êtes inscrit(e) à aucun autre GN en cours ou à venir. Vous pourrez les remplir à nouveau à votre prochaine inscription.</li>
+        <li><strong>Vos réponses aux formulaires des orgas</strong> : effacées 3 mois après le GN, ou dès que vous le quittez.</li>
         <li><strong>Votre compte</strong> : s'il reste <strong>2 ans sans connexion</strong>, il est supprimé avec toutes ses données. Un mois avant, vous recevez un e-mail de rappel, puis un dernier rappel 7 jours avant. Il suffit de vous connecter une fois pour le garder. Un compte inscrit à un GN en cours ou à venir n'est jamais supprimé.</li>
         <li>Vous pouvez à tout moment modifier vos infos, récupérer toutes vos données ou supprimer votre compte vous-même. Détails dans la <a href="confidentialite.html" target="_blank">politique de confidentialité</a>.</li>
       </ul>

@@ -1,9 +1,9 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=116';
+import { erreurMotDePasse } from './motdepasse.js?v=117';
 
-const CLE_DB = 'forge-demo-db-v14';
+const CLE_DB = 'forge-demo-db-v15';
 const CLE_GN = 'forge-gn';
 const CLE_SESSION = 'gn-demo-session';
 const TAILLE_MAX = 1.5 * 1024 * 1024; // le navigateur a peu de place en démo
@@ -335,6 +335,35 @@ function lotJ(db) {
     reponses: { aime: 'Le meilleur dîner empoisonné de ma vie. Les révélations du deuxième acte m\'ont scotchée.', ameliorer: 'Un peu plus de lumière dans le grand salon.', revenir: 'Oui sans hésiter' } }];
 }
 
+// Formulaires d'exemple sur Chronophages : un ouvert avec quelques réponses, un anonyme, un brouillon
+function formulairesDeDepart(db) {
+  const chrono = db.gns.find((g) => g.id === CHRONO);
+  if (!chrono) return;
+  chrono.modules = { ...(chrono.modules || {}), formulaires: true };
+  const f = (n, d) => ({ id: `form-${n}`, gn_id: CHRONO, pour: 'joueurs', cible_groupes: null, anonyme: false, echeance: null, intro: null, statut: 'ouvert', ouvert_le: maintenant(), created_at: `2026-01-0${n}T10:00:00.000Z`, ...d });
+  db.formulaires = [
+    f(1, { titre: 'Vos envies de jeu', intro: 'Pour écrire des intrigues qui vous plaisent. **Il n\'y a pas de mauvaise réponse.**', echeance: jourDecale(maintenant(), 21), questions: [
+      { id: 'q1', type: 'choix', libelle: 'Quel rythme de jeu préférez-vous ?', options: ['Calme, du temps pour discuter', 'Un mélange des deux', 'Intense, toujours une urgence'], obligatoire: true },
+      { id: 'q2', type: 'multiple', libelle: 'Qu\'aimeriez-vous vivre ?', options: ['Enquête', 'Combat', 'Diplomatie', 'Exploration'], autre: true },
+      { id: 'q3', type: 'echelle', libelle: 'À quel point l\'horreur vous convient-elle ?', max: 5, min_texte: 'Pas du tout', max_texte: 'J\'adore' },
+      { id: 'q4', type: 'section', libelle: 'Votre personnage' },
+      { id: 'q5', type: 'long', libelle: 'Une scène que vous rêvez de jouer ?', aide: 'Quelques lignes suffisent.' },
+    ] }),
+    f(2, { titre: 'L\'ambiance entre joueurs', anonyme: true, questions: [{ id: 'q1', type: 'echelle', libelle: 'Vous sentez-vous bien accueilli dans le groupe ?', max: 5, obligatoire: true }, { id: 'q2', type: 'long', libelle: 'Un mot pour les orgas ?' }] }),
+    f(3, { titre: 'Ateliers du samedi', statut: 'brouillon', ouvert_le: null, questions: [{ id: 'q1', type: 'liste', libelle: 'Votre atelier', options: ['Escrime', 'Cartographie', 'Chant'], obligatoire: true }, { id: 'q2', type: 'date', libelle: 'Date d\'arrivée possible' }, { id: 'q3', type: 'nombre', libelle: 'Combien d\'accessoires pouvez-vous prêter ?' }] }),
+  ];
+  const joueurs = db.participations.filter((p) => p.gn_id === CHRONO && p.role === 'joueur' && !p.liste_attente && p.user_id !== 'demo-alice').slice(0, 9).map((p) => p.user_id);
+  const scenes = ['Un procès où tout le monde ment.', 'Une fuite à la lampe torche.', 'Des retrouvailles ratées.', 'Négocier avec l\'ennemi autour d\'un repas.'];
+  const [q1, q2] = db.formulaires[0].questions;
+  db.formulaire_reponses = joueurs.flatMap((u, i) => {
+    const r = (n, reponses) => ({ formulaire_id: `form-${n}`, gn_id: CHRONO, user_id: u, reponses, repondu_le: maintenant(), maj_le: maintenant() });
+    return [
+      r(1, { q1: q1.options[[1, 0, 1, 2, 1, 2, 0, 1, 1][i]], q2: [q2.options[i % 4], ...(i % 3 ? [q2.options[(i + 1) % 4]] : ['Artisanat'])], q3: String([4, 2, 5, 3, 4, 1, 4, 5, 3][i]), ...(i < 4 ? { q5: scenes[i] } : {}) }),
+      ...(i < 5 ? [r(2, { q1: String([5, 4, 5, 3, 4][i]), ...(i === 3 ? { q2: 'Un repas partagé avant le jeu aiderait.' } : {}) })] : []),
+    ];
+  });
+}
+
 function donneesDeDepart() {
   const db = donneesDeBase();
   const orgas = ['demo-mj', 'demo-mjplus', 'demo-mj2', 'demo-mj3'];
@@ -357,6 +386,7 @@ function donneesDeDepart() {
   lotJ(db);
   lotL(db);
   lotPartenairesGn(db);
+  formulairesDeDepart(db);
   return db;
 }
 
@@ -365,7 +395,7 @@ function effacerCompte(db, uid) {
   const garder = (x) => x.joueur_id !== uid && x.user_id !== uid;
   db.users = db.users.filter((u) => u.id !== uid);
   db.profiles = db.profiles.filter((x) => x.id !== uid);
-  ['participations', 'personnages', 'bg_fichiers', 'secrets_mj', 'taches_faites', 'fiches_pnj', 'relances', 'paiements', 'logistique', 'retours', 'dotations', 'dotations_remises'].forEach((t) => { db[t] = (db[t] || []).filter(garder); });
+  ['participations', 'personnages', 'bg_fichiers', 'secrets_mj', 'taches_faites', 'fiches_pnj', 'relances', 'paiements', 'logistique', 'retours', 'dotations', 'dotations_remises', 'formulaire_reponses'].forEach((t) => { db[t] = (db[t] || []).filter(garder); });
   db.liens_persos = (db.liens_persos || []).filter((x) => x.de !== uid && x.vers !== uid);
   db.referents = (db.referents || []).filter((x) => x.joueur_id !== uid && x.mj_id !== uid);
 }
@@ -689,7 +719,7 @@ function lireDb() {
 // Journal des actions des orgas (comme le déclencheur de la vraie base) : on compare
 // l'ancienne et la nouvelle version de chaque table et on note ce qu'un ORGA ou le super admin a changé
 const TABLES_JOURNAL = ['participations', 'personnages', 'bg_fichiers', 'secrets_mj', 'referents', 'annonces',
-  'documents', 'mj_fichiers', 'competences', 'archetypes', 'taches', 'equipe', 'gns', 'fiches_pnj'];
+  'documents', 'mj_fichiers', 'competences', 'archetypes', 'taches', 'equipe', 'gns', 'fiches_pnj', 'formulaires'];
 function journaliser(avant, db) {
   const uid = localStorage.getItem(CLE_SESSION);
   if (!uid || !avant) return;
@@ -952,6 +982,18 @@ export function create() {
   // Les modules du lot J sont désactivés tant que l'ORGA+ ne les coche pas
   const moduleActif = (db, m) => db.gns.find((x) => x.id === gn)?.modules?.[m] === true;
 
+  // Formulaires : à qui ils s'adressent, et qui n'a pas encore répondu
+  const formulairePour = (db, f, u) => {
+    const p = participation(db, u);
+    return !!p && !p.liste_attente && (f.pour === 'tous' ? ['joueur', 'pnj'] : [f.pour === 'pnj' ? 'pnj' : 'joueur']).includes(p.role) && ciblePour(db, f, u);
+  };
+  const manquantsFormulaire = (db, f) => db.participations.filter((p) => duGn(p) && formulairePour(db, f, p.user_id)
+    && !(db.formulaire_reponses || []).some((r) => r.formulaire_id === f.id && r.user_id === p.user_id));
+  const personneFormulaire = (db, u) => {
+    const p = db.profiles.find((x) => x.id === u);
+    return { user_id: u, prenom: p?.prenom || '', nom: p?.nom || '', role: participation(db, u)?.role || null, perso: db.personnages.find((x) => duGn(x) && x.joueur_id === u)?.nom || null };
+  };
+
   const api = {
     mode: 'demo',
 
@@ -1117,6 +1159,7 @@ export function create() {
         throw new Error('Vous êtes le seul ORGA+ de ce GN : demandez à l’admin ForgeRôle de nommer un autre ORGA+ avant de le quitter');
       }
       db.participations = db.participations.filter((x) => x !== part);
+      db.formulaire_reponses = (db.formulaire_reponses || []).filter((x) => !(duGn(x) && x.user_id === uid));
       db.referents = (db.referents || []).filter((r) => !(r.gn_id === G() && (r.mj_id === uid || r.joueur_id === uid)));
       ecrireDb(db);
       this.choisirGn(null);
@@ -1129,6 +1172,7 @@ export function create() {
       const part = participation(db, uid);
       if (!part) throw new Error('Cette personne n\'est pas inscrite à ce GN');
       if (!['joueur', 'pnj'].includes(part.role)) throw new Error('Pour un membre de l\'équipe orga, retirez-le d\'abord de l\'équipe');
+      db.formulaire_reponses = (db.formulaire_reponses || []).filter((x) => !(duGn(x) && x.user_id === uid));
       db.participations = db.participations.filter((x) => x !== part);
       db.referents = (db.referents || []).filter((r) => !(r.gn_id === G() && (r.mj_id === uid || r.joueur_id === uid)));
       if (effacerFiche) {
@@ -1521,7 +1565,7 @@ export function create() {
       db.groupe_membres = (db.groupe_membres || []).filter((m) => m.groupe_id !== gid);
       db.dotations = (db.dotations || []).filter((x) => x.groupe_id !== gid);
       // le contenu qui ne vise plus aucun groupe reste réservé aux orgas
-      ['annonces', 'documents', 'taches'].forEach((t) => (db[t] || []).forEach((x) => {
+      ['annonces', 'documents', 'taches', 'formulaires'].forEach((t) => (db[t] || []).forEach((x) => {
         if (duGn(x) && x.cible_groupes?.includes(gid)) x.cible_groupes = x.cible_groupes.filter((c) => c !== gid);
       }));
       ecrireDb(db);
@@ -1742,6 +1786,8 @@ export function create() {
         sources.forEach((c) => db.competences.push({
           ...c, id: comp[c.id], gn_id: g.id, archetype_id: c.archetype_id ? arch[c.archetype_id] || null : null, prerequis_id: c.prerequis_id ? comp[c.prerequis_id] || null : null,
         }));
+        // les questions des formulaires, en brouillon et sans les réponses
+        (db.formulaires || []).filter((f) => f.gn_id === modeleId && !f.cible_groupes).forEach((f) => db.formulaires.push({ ...copie(f), id: id(), gn_id: g.id, statut: 'brouillon', ouvert_le: null, echeance: null, created_at: maintenant() }));
         db.taches.filter((t) => t.gn_id === modeleId).forEach((t) => db.taches.push({ ...t, id: id(), gn_id: g.id, echeance: null }));
       }
       ecrireDb(db);
@@ -2045,6 +2091,7 @@ export function create() {
         exporte_le: maintenant(), profil: p, participations: de('participations', 'user_id'), personnages: de('personnages', 'joueur_id'),
         fiches_pnj: de('fiches_pnj', 'user_id'), bg: de('bg_fichiers', 'joueur_id'), taches_faites: de('taches_faites', 'joueur_id'),
         signalements_photos: de('signalements_photos', 'auteur'),
+        formulaires: de('formulaire_reponses', 'user_id').map((r) => ({ ...r, formulaire: (db.formulaires || []).find((x) => x.id === r.formulaire_id)?.titre })),
         groupes: de('groupe_membres', 'user_id').map((m) => ({ ...m, groupe: (db.groupes || []).find((x) => x.id === m.groupe_id)?.nom })),
         demandes: de('demandes', 'user_id').map(({ notes_internes, ...d }) => ({ ...d, messages: (db.demande_messages || []).filter((m) => m.demande_id === d.id) })),
       };
@@ -2170,7 +2217,7 @@ export function create() {
               competences: n('competences'), bg: n('bg_fichiers'), taches: n('taches'), equipe: n('equipe'), documents: n('documents'), pnj,
               securite: n('charte_acceptations'), attente, tablees: n('tablees'), faq: n('faq'), groupes: n('groupes'), droit_image: la.filter((p) => p.droit_image).length,
               liens: n('liens_persos'), paiements: n('paiements'), logistique: n('logistique'), trombi: la.filter((p) => p.trombi_accord).length, retours: n('retours'),
-              envois: n('documents_demandes'), dotations: n('dotations'), partenaires: n('gn_partenaires', (x) => x.statut === 'accepte'),
+              envois: n('documents_demandes'), dotations: n('dotations'), formulaires: n('formulaires'), partenaires: n('gn_partenaires', (x) => x.statut === 'accepte'),
               souvenir: Object.keys(g.souvenir || {}).length ? 1 : 0, discord: n('gn_discord', (x) => x.guild_id),
             },
           };
@@ -2971,6 +3018,104 @@ export function create() {
       const db = lireDb();
       db.dotations_remises = (db.dotations_remises || []).filter((r) => !(duGn(r) && r.user_id === userId));
       if (remis) db.dotations_remises.push({ gn_id: G(), user_id: userId, remis_le: maintenant(), remis_par: moi().id });
+      ecrireDb(db);
+    },
+    // ----- Formulaires (module « formulaires ») -----
+    async listFormulaires() {
+      exigerMembre();
+      const db = lireDb();
+      const tous = (db.formulaires || []).filter(duGn).sort((a, b) => a.created_at.localeCompare(b.created_at));
+      if (aDroit('formulaires')) return copie(tous);
+      return copie(moduleActif(db, 'formulaires') ? tous.filter((f) => f.statut !== 'brouillon' && formulairePour(db, f, moi().id)) : []);
+    },
+    async saveFormulaire({ id: fid, ...d }) {
+      exigerDroit('formulaires');
+      const db = lireDb();
+      db.formulaires ||= [];
+      const champs = {};
+      ['titre', 'intro', 'pour', 'cible_groupes', 'anonyme', 'echeance', 'questions', 'statut'].forEach((k) => { if (k in d) champs[k] = d[k]; });
+      if ('cible_groupes' in champs) champs.cible_groupes = verifierCible(db, champs.cible_groupes);
+      let f = fid && db.formulaires.find((x) => x.id === fid && duGn(x));
+      if (f?.ouvert_le && f.anonyme && champs.anonyme === false) throw new Error('Ce formulaire a été ouvert comme anonyme : il le reste');
+      if (f) Object.assign(f, champs);
+      else { f = { pour: 'joueurs', cible_groupes: null, anonyme: false, echeance: null, questions: [], statut: 'brouillon', ouvert_le: null, ...champs, id: id(), gn_id: G(), created_at: maintenant() }; db.formulaires.push(f); }
+      ecrireDb(db);
+      return copie(f);
+    },
+    async deleteFormulaire(fid) {
+      exigerDroit('formulaires');
+      const db = lireDb();
+      db.formulaires = (db.formulaires || []).filter((x) => !(x.id === fid && duGn(x)));
+      db.formulaire_reponses = (db.formulaire_reponses || []).filter((x) => x.formulaire_id !== fid);
+      ecrireDb(db);
+    },
+    // en démo, aucun e-mail ne part : on compte seulement ceux qui n'ont pas répondu
+    async publierFormulaire(fid, prevenir) {
+      exigerDroit('formulaires');
+      const db = lireDb();
+      const f = (db.formulaires || []).find((x) => x.id === fid && duGn(x));
+      if (f.echeance && f.echeance < new Date().toISOString().slice(0, 10)) throw new Error('La date limite est passée : changez-la avant d’ouvrir le formulaire');
+      f.statut = 'ouvert';
+      f.ouvert_le ||= maintenant();
+      ecrireDb(db);
+      return prevenir ? manquantsFormulaire(db, f).length : 0;
+    },
+    async relancerFormulaire(fid) {
+      exigerDroit('formulaires');
+      const db = lireDb();
+      const f = (db.formulaires || []).find((x) => x.id === fid && duGn(x));
+      const quoi = `formulaire:${fid}`;
+      db.relances ||= [];
+      if (db.relances.some((r) => duGn(r) && r.quoi === quoi && Date.now() - new Date(r.created_at) < 20 * 3600000)) throw new Error('Une relance est déjà partie dans les dernières 20 heures : laissez aux joueurs le temps de répondre');
+      const nb = manquantsFormulaire(db, f).length;
+      db.relances.push({ gn_id: G(), quoi, nb, created_at: maintenant() });
+      ecrireDb(db);
+      return nb;
+    },
+    async compteursFormulaires() {
+      exigerDroit('formulaires');
+      const db = lireDb();
+      return (db.formulaires || []).filter(duGn).map((f) => {
+        const reponses = (db.formulaire_reponses || []).filter((r) => r.formulaire_id === f.id).length;
+        return { id: f.id, reponses, concernes: reponses + manquantsFormulaire(db, f).length };
+      });
+    },
+    async suiviFormulaire(fid) {
+      exigerDroit('formulaires');
+      const db = lireDb();
+      const f = (db.formulaires || []).find((x) => x.id === fid && duGn(x));
+      if (!f || f.anonyme) return [];
+      const reponses = (db.formulaire_reponses || []).filter((r) => r.formulaire_id === fid);
+      return [...reponses, ...manquantsFormulaire(db, f)].map((r) => ({ ...personneFormulaire(db, r.user_id), repondu_le: r.maj_le || null }))
+        .sort((a, b) => `${a.prenom} ${a.nom}`.localeCompare(`${b.prenom} ${b.nom}`));
+    },
+    async reponsesFormulaire(fid) {
+      exigerDroit('formulaires');
+      const db = lireDb();
+      const f = (db.formulaires || []).find((x) => x.id === fid && duGn(x));
+      const reponses = (db.formulaire_reponses || []).filter((r) => r.formulaire_id === fid);
+      if (f?.anonyme) return reponses.length < 3 ? [] : copie(reponses).sort(() => Math.random() - 0.5).map((r) => ({ user_id: null, prenom: null, nom: null, role: null, perso: null, reponses: r.reponses, maj_le: null }));
+      return copie(reponses).map((r) => ({ ...personneFormulaire(db, r.user_id), reponses: r.reponses, maj_le: r.maj_le }));
+    },
+    async mesReponsesFormulaires() {
+      return copie((lireDb().formulaire_reponses || []).filter((r) => duGn(r) && r.user_id === moi()?.id));
+    },
+    async repondreFormulaire(fid, reponses) {
+      exigerMembre();
+      const db = lireDb();
+      const f = (db.formulaires || []).find((x) => x.id === fid && duGn(x));
+      if (!f || f.statut === 'brouillon' || !moduleActif(db, 'formulaires') || !formulairePour(db, f, moi().id)) throw new Error('Ce formulaire ne vous est pas adressé');
+      if (f.statut !== 'ouvert' || (f.echeance && f.echeance < new Date().toISOString().slice(0, 10))) throw new Error('Ce formulaire est fermé : écrivez à l’orga pour tout changement');
+      const propre = {};
+      f.questions.filter((q) => q.type !== 'section').forEach((q) => {
+        const v = reponses[q.id];
+        if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) propre[q.id] = v;
+        else if (q.obligatoire) throw new Error(`Répondez à la question « ${q.libelle} »`);
+      });
+      db.formulaire_reponses ||= [];
+      const r = db.formulaire_reponses.find((x) => x.formulaire_id === fid && x.user_id === moi().id);
+      if (r) Object.assign(r, { reponses: propre, maj_le: maintenant() });
+      else db.formulaire_reponses.push({ formulaire_id: fid, gn_id: G(), user_id: moi().id, reponses: propre, repondu_le: maintenant(), maj_le: maintenant() });
       ecrireDb(db);
     },
     // Lot W : documents demandés aux inscrits (module « envois »)

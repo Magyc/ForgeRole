@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=116">
-  <script src="js/theme.js?v=116"></script>
-  <link rel="modulepreload" href="js/api.js?v=116">
-  <link rel="modulepreload" href="js/config.js?v=116">
-  <link rel="modulepreload" href="js/ui.js?v=116">
-  <link rel="modulepreload" href="js/markdown.js?v=116">
-  <link rel="modulepreload" href="js/saisie.js?v=116">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=116">
-  <link rel="modulepreload" href="js/motdepasse.js?v=116">
-  <link rel="modulepreload" href="js/antirobot.js?v=116">
+  <link rel="stylesheet" href="css/style.css?v=117">
+  <script src="js/theme.js?v=117"></script>
+  <link rel="modulepreload" href="js/api.js?v=117">
+  <link rel="modulepreload" href="js/config.js?v=117">
+  <link rel="modulepreload" href="js/ui.js?v=117">
+  <link rel="modulepreload" href="js/markdown.js?v=117">
+  <link rel="modulepreload" href="js/saisie.js?v=117">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=117">
+  <link rel="modulepreload" href="js/motdepasse.js?v=117">
+  <link rel="modulepreload" href="js/antirobot.js?v=117">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -216,7 +216,7 @@
       <!-- ---------- Joueur ---------- -->
       <div class="aide-guide" id="guide-joueur" data-guide="joueur">
         <h3>Guide du joueur</h3>
-        <p>Votre menu dans un GN commence par Accueil, Mon inscription et Infos pratiques. Le reste est rangé en blocs repliables : <strong>Mon personnage</strong> (fiche de perso, BG, matériel, groupes), <strong>Préparer le GN</strong> (Venir au GN, envoi de documents, trombinoscope), <strong>Contact et sécurité</strong> (questions aux orgas, sécurité et bien-être) et, une fois le jeu terminé, <em>Mon retour sur le jeu</em>. Le bloc de la page ouverte se déplie seul, et ceux que vous ouvrez restent ouverts. Un bloc n'apparaît que si l'orga a activé au moins une de ses pages. Sur téléphone, le menu se replie derrière un bouton ☰.</p>
+        <p>Votre menu dans un GN commence par Accueil, Mon inscription et Infos pratiques. Le reste est rangé en blocs repliables : <strong>Mon personnage</strong> (fiche de perso, BG, matériel, groupes), <strong>Préparer le GN</strong> (Venir au GN, formulaires, envoi de documents, trombinoscope), <strong>Contact et sécurité</strong> (questions aux orgas, sécurité et bien-être) et, une fois le jeu terminé, <em>Mon retour sur le jeu</em>. Le bloc de la page ouverte se déplie seul, et ceux que vous ouvrez restent ouverts. Un bloc n'apparaît que si l'orga a activé au moins une de ses pages. Sur téléphone, le menu se replie derrière un bouton ☰.</p>
         <article class="aide-page" id="p-accueil">
           <h4>Accueil</h4>
           <p>Le compte à rebours jusqu'au jeu, l'encart <strong>Mon avancement</strong> (profil, inscription validée, charte, droit à l'image, fiche, paiement, « Venir au GN », documents : chaque étape qui manque est un lien vers la bonne page), vos tâches à faire avec leur échéance, les annonces des ORGA et le lien vers le Discord du GN s'il y en a un. Les annonces arrivées depuis votre dernière visite portent un repère <strong>Nouveau</strong>, comme les BG fraîchement disponibles (le menu affiche aussi une pastille). Ces repères sont retenus dans votre navigateur.</p>
@@ -252,6 +252,10 @@
         <article class="aide-page" id="p-trombi">
           <h4>Trombinoscope</h4>
           <p>Les photos et noms de persos des inscrits qui l'ont accepté, visibles des seuls membres du GN. Vous y apparaissez seulement si vous cochez l'accord, et vous pouvez le retirer à tout moment. Votre photo et votre <a href="#faq-pseudo">pseudo</a> se règlent dans <em>Mon profil</em>.</p>
+        </article>
+        <article class="aide-page" id="p-mes-formulaires">
+          <h4>Préparer le GN → Formulaires</h4>
+          <p>Les questions que l'équipe orga vous pose : envies de jeu, choix d'ateliers, sondage… Une pastille dans le menu indique combien il en reste à remplir. Vous pouvez relire et corriger vos réponses tant que le formulaire est ouvert. L'orga lit vos réponses avec votre nom, sauf si le formulaire est marqué <strong>Anonyme</strong> : elle ne sait alors ni qui a répondu, ni qui a répondu quoi. Vos réponses sont effacées 3 mois après le jeu. La page apparaît si le GN utilise le module « Formulaires ».</p>
         </article>
         <article class="aide-page" id="p-envois">
           <h4>Préparer le GN → Envoyer un document</h4>
@@ -406,6 +410,15 @@
           <h4>Communication → Questions des joueurs</h4>
           <p>Les questions posées par les joueurs et PNJ, comme des tickets (Nouvelle, En cours, Traitée, Archivée), avec un compteur dans le menu. Répondez dans le fil ; le joueur est prévenu par e-mail et répond sur le site. Les notes internes ne sont jamais visibles du joueur. Accessible aussi aux ORGA chargés des questions.</p>
         </article>
+        <article class="aide-page" id="p-formulaires">
+          <h4>Communication → Formulaires</h4>
+          <p>Posez les mêmes questions à tous les joueurs, aux PNJ, ou à certains groupes et factions, sans passer par un outil extérieur (module « Formulaires »).</p>
+          <p><strong>Écrire.</strong> Réponse courte, paragraphe, choix unique, cases à cocher, liste déroulante, échelle, nombre ou date ; chaque question peut être obligatoire, et vous pouvez proposer une réponse « Autre ». Des titres de partie découpent les longs formulaires. Tant qu'il est en brouillon, vous seuls le voyez, avec un aperçu.</p>
+          <p><strong>Publier.</strong> Le formulaire apparaît dans l'espace des personnes concernées, qui sont prévenues par e-mail (et par le bot Discord) si vous laissez la case cochée. Les prochains inscrits le verront aussi. Après la date limite, il se ferme tout seul ; vous pouvez aussi le fermer et le rouvrir à la main.</p>
+          <p><strong>Lire.</strong> Trois onglets : <em>Synthèse</em> (question par question, avec les totaux), <em>Réponses</em> (une ligne par personne) et <em>Qui a répondu</em>. Un bouton relance par e-mail ceux qui n'ont pas répondu, une fois par jour au plus. L'export s'ouvre dans un tableur.</p>
+          <p><strong>Anonyme.</strong> Vous lisez les réponses sans nom, à partir de 3, et vous ne voyez pas qui a répondu. Une fois le formulaire ouvert, l'anonymat ne peut plus être retiré.</p>
+          <p>Accessible aux ORGA+ et aux ORGA à qui ils confient les formulaires (<em>Équipe orga</em>). Les réponses sont effacées 3 mois après le jeu : exportez-les avant si vous en avez besoin.</p>
+        </article>
         <article class="aide-page" id="p-faq">
           <h4>Communication → FAQ</h4>
           <p>Les questions qu'on vous pose souvent, avec leur réponse. Elles s'affichent sur la page publique du GN et en haut des « Questions aux orgas ».</p>
@@ -518,6 +531,7 @@
             <tr><td>Retours après le jeu</td><td>Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).</td><td>Désactivé</td></tr>
             <tr><td>Documents à envoyer</td><td>Autorisation parentale, certificat, photo… déposés par chaque inscrit, validés ou refusés par l'orga.</td><td>Désactivé</td></tr>
             <tr><td>Dotations de matériel</td><td>Le matériel remis à chacun : pour tous, par archétype, par compétence, par groupe ou faction, ou spécial.</td><td>Désactivé</td></tr>
+            <tr><td>Formulaires</td><td>Des questions posées à tous les joueurs, aux PNJ ou à certains groupes : réponses dans leur espace, synthèse, relances, export tableur. Anonyme possible.</td><td>Désactivé</td></tr>
             <tr><td>Partenaires présents</td><td>Artisans, costumiers, boutiques… présents sur le GN (stand, réparations, location) : ils le demandent depuis leur vitrine ou l'orga les invite ; une fois acceptés, ils apparaissent sur la page du GN et le GN sur leur vitrine.</td><td>Désactivé</td></tr>
             <tr><td>Page souvenir</td><td>Après le GN : texte, photos, citations et liens vers des albums.</td><td>Désactivé</td></tr>
             <tr><td>Bot Discord</td><td>Le bot ForgeRôle sur le Discord du GN : rôles Joueur, PNJ, Orga (et par groupe) donnés automatiquement, annonces relayées, rappels de tâches, commandes <code>/gn</code>, <code>/places</code>, <code>/mes-taches</code>, <code>/mon-perso</code>, <code>/roles</code>.</td><td>Désactivé</td></tr>
@@ -653,6 +667,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=116"></script>
+  <script type="module" src="js/aide.js?v=117"></script>
 </body>
 </html>

@@ -2,9 +2,9 @@
 // Aucun droit de plus : tout est lu avec les droits de l'ORGA+, puis trié ici comme la base le ferait pour cette personne.
 // Seules les lectures listées ci-dessous passent ; tout le reste (enregistrer, envoyer, supprimer…) est refusé.
 // Règles à garder alignées avec les « policies » de supabase/schema.sql (cible_pour_moi, groupes, dotations, BG…).
-import { esc, nomComplet, ROLES_GN } from './ui.js?v=116';
+import { esc, nomComplet, ROLES_GN } from './ui.js?v=117';
 
-export const VERSION = '?v=116'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=117'; // vérifiée par espace.js au chargement
 
 // Personnes fictives, pour voir l'espace d'un inscrit qui vient d'arriver (utile quand le GN est encore vide)
 export const EXEMPLES = { 'exemple-joueur': 'joueur', 'exemple-pnj': 'pnj' };
@@ -77,6 +77,17 @@ export async function creerVueComme({ reel, id, modules }) {
       const groupes = await mesGroupes();
       return (await reel.listDotations()).filter((d) => !['special', 'groupe'].includes(d.source) || d.user_id === id || (d.source === 'groupe' && groupes.has(d.groupe_id)));
     },
+    listFormulaires: async () => {
+      if (!modules().formulaires || personne.liste_attente) return [];
+      return pourMoi((await reel.listFormulaires()).filter((f) => f.statut !== 'brouillon' && (f.pour === 'tous' || f.pour === (personne.role === 'pnj' ? 'pnj' : 'joueurs'))));
+    },
+    // réponses anonymes : l'ORGA+ ne les lit pas ici non plus, le formulaire paraît vide
+    mesReponsesFormulaires: async () => {
+      if (exemple || !modules().formulaires) return [];
+      const formulaires = (await reel.listFormulaires()).filter((f) => f.statut !== 'brouillon' && !f.anonyme);
+      const reponses = await Promise.all(formulaires.map((f) => reel.reponsesFormulaire(f.id)));
+      return formulaires.flatMap((f, i) => reponses[i].filter(aMoi('user_id')).map((r) => ({ formulaire_id: f.id, reponses: r.reponses, maj_le: r.maj_le })));
+    },
     listRemisesDotations: async () => (await reel.listRemisesDotations()).filter(aMoi('user_id')),
     listDocumentsRecus: async () => (await reel.listDocumentsRecus()).filter(aMoi('user_id')),
     mesAcceptationsCharte: async () => (await reel.acceptationsCharte()).filter((a) => a.user_id === id && a.version != null)
@@ -117,6 +128,7 @@ export async function creerVueComme({ reel, id, modules }) {
 // Ce que l'ORGA+ ne voit pas, page par page
 export const NOTES = {
   securite: 'Les signalements de cette personne ne sont pas montrés ici : ils restent confidentiels.',
+  'mes-formulaires': 'Les réponses aux formulaires anonymes ne sont pas montrées ici : cette personne y a peut-être déjà répondu.',
   retour: 'La réponse de cette personne n\'est pas montrée ici : les retours se lisent dans « Retours des joueurs », anonymes ou non.',
 };
 

@@ -1084,6 +1084,7 @@ async function traiter(t: any, finAvant: number) {
       const m: Record<string, any> = {
         inscription: { title: '🎉 Inscription validée', description: `Votre inscription à ${d.gns.nom} est validée par l'équipe orga. Bienvenue dans le jeu !`, url: `${lien}#accueil` },
         document_demande: { title: '📎 Document à envoyer', description: `L'équipe orga vous demande un document : ${nom}.${t.donnees.echeance ? `\nÀ envoyer avant le ${dateFr(t.donnees.echeance)}.` : ''}`, url: `${lien}#envois` },
+        formulaire: { title: '📋 Formulaire à remplir', description: `L'équipe orga vous pose quelques questions : ${nom}.${t.donnees.echeance ? `\nÀ remplir avant le ${dateFr(t.donnees.echeance)}.` : ''}`, url: `${lien}#mes-formulaires/${t.donnees.id}` },
         fiche: { title: '✅ Fiche de personnage validée', description: `Votre fiche ${nom} est validée par l'équipe orga.`, url: `${lien}#personnage` },
         bg: { title: '📜 Votre BG est disponible', description: `Votre BG ${nom} est prêt à lire dans votre espace.`, url: `${lien}#bg` },
         retrait: { title: '🚪 Inscription annulée', description: `L'équipe orga de ${d.gns.nom} a annulé votre inscription.${t.donnees.motif ? `\nMotif : ${court(t.donnees.motif, 500)}` : ''}`, url: `${site}/gn.html?g=${encodeURIComponent(d.gns.slug)}` },

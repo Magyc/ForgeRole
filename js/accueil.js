@@ -1,7 +1,7 @@
 // Page d'accueil de ForgeRôle : présentation de l'outil et liste des GN.
-import { getApi } from './api.js?v=116';
-import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, jaugeDonsHtml, completerPied, afficherEncarts } from './ui.js?v=116';
-import { markdownEnTexte } from './markdown.js?v=116';
+import { getApi } from './api.js?v=117';
+import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, jaugeDonsHtml, completerPied, afficherEncarts } from './ui.js?v=117';
+import { markdownEnTexte } from './markdown.js?v=117';
 
 const api = await getApi();
 bandeauDemo(api);

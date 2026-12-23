@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=116';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=116';
+import { erreurMotDePasse } from './motdepasse.js?v=117';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=117';
 
 // Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
 const CLE_ADMIN_TEST = 'forge-test-admin';
@@ -772,8 +772,9 @@ export async function create(url, key, { r2 = '' } = {}) {
       ]);
       // groupes et factions dont on fait partie (lot P)
       const groupes = check(await sb.from('groupe_membres').select('gn_id, created_at, groupes(nom, genre)').eq('user_id', u));
+      const formulaires = check(await sb.from('formulaire_reponses').select('gn_id, reponses, repondu_le, maj_le, formulaires(titre, questions)').eq('user_id', u));
       const discord = check(await sb.from('discord_comptes').select('*').eq('user_id', u))[0] || null;
-      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos, groupes, discord };
+      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos, groupes, formulaires, discord };
     },
     // Place prise sur le stockage gratuit (super admin) ; null si les fichiers restent dans Supabase
     // Chiffres clés de ForgeRôle (super admin)
@@ -1339,6 +1340,40 @@ export async function create(url, key, { r2 = '' } = {}) {
     async documentRecuUrl(item, telecharger = true) {
       const data = check(await stockage.from('mj').createSignedUrl(item.chemin, 3600, telecharger ? { download: item.nom } : undefined));
       return data.signedUrl;
+    },
+    // ----- Formulaires (module « formulaires ») -----
+    // joueur ou PNJ : ceux qui lui sont adressés ; orga chargé des formulaires : tous (la base fait le tri)
+    async listFormulaires() {
+      return check(await sb.from('formulaires').select('*').eq('gn_id', G()).order('created_at'));
+    },
+    async saveFormulaire({ id, ...d }) {
+      const champs = choisir(d, ['titre', 'intro', 'pour', 'cible_groupes', 'anonyme', 'echeance', 'questions', 'statut']);
+      if (id) return check(await sb.from('formulaires').update(champs).eq('id', id).eq('gn_id', G()).select().single());
+      return check(await sb.from('formulaires').insert({ ...champs, gn_id: G() }).select().single());
+    },
+    async deleteFormulaire(id) {
+      check(await sb.from('formulaires').delete().eq('id', id).eq('gn_id', G()));
+    },
+    async publierFormulaire(id, prevenir) {
+      return check(await sb.rpc('publier_formulaire', { f: id, prevenir: !!prevenir }));
+    },
+    async relancerFormulaire(id) {
+      return check(await sb.rpc('relancer_formulaire', { f: id }));
+    },
+    async compteursFormulaires() {
+      return check(await sb.rpc('compteurs_formulaires', { g: G() }));
+    },
+    async suiviFormulaire(id) {
+      return check(await sb.rpc('suivi_formulaire', { f: id }));
+    },
+    async reponsesFormulaire(id) {
+      return check(await sb.rpc('reponses_formulaire', { f: id }));
+    },
+    async mesReponsesFormulaires() {
+      return check(await sb.from('formulaire_reponses').select('formulaire_id, reponses, repondu_le, maj_le').eq('gn_id', G()));
+    },
+    async repondreFormulaire(id, reponses) {
+      check(await sb.rpc('repondre_formulaire', { f: id, r: reponses }));
     },
     async deleteDotation(id) {
       check(await sb.from('dotations').delete().eq('id', id).eq('gn_id', G()));

@@ -1,6 +1,7 @@
 // Parcourt le site comme un visiteur et signale les pages en erreur, puis essaie l'alerte « texte non enregistré ».
 //   node tests/site.mjs demo                          fichiers du dépôt, en mode démo (aucune base)
 //   node tests/site.mjs demo profil                   seulement le parcours « profil allégé »
+//   node tests/site.mjs demo formulaires              seulement le parcours « formulaires »
 //   JETON_TESTS=… node tests/site.mjs test            test.forgerole.fr, avec les comptes fictifs
 //   JETON_TESTS=… node tests/site.mjs test admin      test.forgerole.fr, écrans Admin ForgeRôle (compte admin fictif ouvert avant)
 // Les comptes fictifs n'ont pas de mot de passe connu : JETON_TESTS, tiré au sort par le workflow le temps des tests, les ouvre.
@@ -391,6 +392,70 @@ async function profilAllege() {
   await s.contexte.close();
 }
 
+// ---------- Formulaires : l'ORGA+ en crée un et le publie, un joueur répond, l'ORGA+ lit la réponse (démo) ----------
+async function formulaires() {
+  const orga = await ouvrirSession('Formulaires, ORGA+');
+  const { page } = orga;
+  await connecter(orga, 'mjplus@demo.fr', 'demo');
+  await menuPret(page, 'jeux');
+  await entrer(orga, 'gn-chrono');
+  for (const h of ['formulaires/form-1', 'formulaires/form-2', 'formulaires/form-3', 'formulaires/modifier-form-1']) {
+    await allerA(orga, h, 'formulaires');
+    await visiterOnglets(orga, h);
+  }
+  await allerA(orga, 'formulaires/form-2', 'anonyme');
+  verifier('formulaire anonyme : aucun nom de joueur', !(await page.locator('#vue a[href^="#joueur/"]').count()) && /5 réponses/.test(await page.locator('#vue').innerText()), 'nom affiché');
+
+  await allerA(orga, 'formulaires/nouveau', 'création');
+  await page.fill('#fo-titre', 'Essai automatique');
+  const question = (i) => page.locator('#fo-questions .ligne-champ').nth(i);
+  await question(0).locator('[data-k=libelle]').fill('Votre couleur');
+  await question(0).locator('[data-k=options]').fill('Rouge\nBleu\n\nBleu');
+  await question(0).locator('[data-k=autre]').check();
+  await question(0).locator('[data-k=obligatoire]').check();
+  await page.click('[data-ajouter=choix]');
+  await question(1).locator('[data-k=type]').selectOption('texte');
+  await question(1).locator('[data-k=libelle]').fill('Votre devise');
+  await question(1).locator('[data-monter]').click();
+  verifier('question déplacée avec sa saisie', await question(0).locator('[data-k=libelle]').inputValue() === 'Votre devise' && await question(1).locator('[data-k=options]').inputValue() === 'Rouge\nBleu', 'saisie perdue');
+  await page.click('[data-publier]');
+  await page.click('dialog [value=ok]');
+  await page.waitForSelector('#fo-fermer');
+  const adresse = await page.evaluate(() => location.hash.slice(1).split('/')[1]);
+
+  // le joueur : même navigateur, donc même base de démo
+  const joueur = { ...orga, nom: 'Formulaires, joueur', page: await orga.contexte.newPage() };
+  const j = joueur.page;
+  j.on('pageerror', (e) => echec(joueur.ou, `erreur de script : ${e.message}`));
+  const quitter = () => orga.page.evaluate(() => localStorage.removeItem('gn-demo-session'));
+  await quitter();
+  await connecter(joueur, 'alice@demo.fr', 'demo');
+  await menuPret(j, 'jeux');
+  await entrer(joueur, 'gn-chrono');
+  verifier('joueur : formulaires dans « Mon avancement »', /3 à remplir/.test(await j.locator('.mon-avancement').innerText()), 'étape absente');
+  await allerA(joueur, `mes-formulaires/${adresse}`, 'réponse');
+  await j.click('#form-reponse [type=submit]');
+  verifier('joueur : question obligatoire signalée', await j.evaluate(() => location.hash).then((h) => h.includes(adresse)), 'réponse vide acceptée');
+  await j.fill('[data-autre-texte]', 'Vert');
+  await j.click('#form-reponse [type=submit]');
+  await j.waitForFunction(() => location.hash === '#mes-formulaires');
+  await vuePrete(joueur);
+  await allerA(joueur, `mes-formulaires/${adresse}`, 'relecture');
+  verifier('joueur : sa réponse « Autre » est gardée', await j.inputValue('[data-autre-texte]') === 'Vert' && await j.isChecked('[data-autre]'), 'réponse perdue');
+
+  await quitter();
+  await connecter(orga, 'mjplus@demo.fr', 'demo');
+  await menuPret(page, 'jeux');
+  await entrer(orga, 'gn-chrono');
+  await allerA(orga, `formulaires/${adresse}`, 'réponses');
+  verifier('ORGA+ : la réponse est dans la synthèse', /Vert/.test(await page.locator('[data-panneau=synthese]').innerText()) && /1 réponse/.test(await page.locator('#vue').innerText()), 'réponse absente');
+  const [export_] = await Promise.all([page.waitForEvent('download'), page.click('#fo-export')]);
+  verifier('ORGA+ : export tableur', export_.suggestedFilename() === 'formulaire-essai-automatique.csv', export_.suggestedFilename());
+  await page.click('#fo-fermer');
+  await page.waitForSelector('#fo-publier');
+  await orga.contexte.close();
+}
+
 // ---------- Compte admin fictif : active la double authentification, comme un vrai admin ----------
 function codeTotp(secret, t = Date.now()) {
   const bits = [...secret.replace(/[\s=]/g, '').toUpperCase()].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
@@ -456,6 +521,7 @@ const essayer = async (nom, fn) => {
   try { await fn(); console.log(`${nom} : terminé`); } catch (e) { echec(nom, e.message.split('\n')[0]); }
 };
 if (partie === 'profil') await essayer('Profil allégé', profilAllege);
+else if (partie === 'formulaires') await essayer('Formulaires', formulaires);
 else if (partie === 'admin') await essayer('Écrans Admin ForgeRôle', parcoursAdmin);
 else {
   await essayer('Pages publiques', pagesPubliques);
@@ -463,7 +529,7 @@ else {
   // quatre comptes à la fois
   const aFaire = [...COMPTES.entries()];
   const file = async () => { for (let c = aFaire.shift(); c; c = aFaire.shift()) await compte(...c); };
-  await Promise.all([file(), file(), file(), file(), DEMO && essayer('Profil allégé', profilAllege)]);
+  await Promise.all([file(), file(), file(), file(), DEMO && essayer('Profil allégé', profilAllege), DEMO && essayer('Formulaires', formulaires)]);
 }
 async function compte(i, [nom, email]) {
     await essayer(nom, async () => {

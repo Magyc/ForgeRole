@@ -1180,3 +1180,35 @@ fieldset.sans-cadre > h2 { margin-top: 0; }
 .bandeau-vue-comme { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; padding: .55rem 1.5rem; background: var(--attention-clair); color: var(--attention); border-bottom: 1px solid var(--bordure); }
 .bandeau-vue-comme select { width: auto; max-width: 16rem; padding: .3rem .5rem; }
 @media (max-width: 50em) { .bandeau-vue-comme { position: static; padding: .55rem 1rem; } }
+
+/* Formulaires : questions côté joueur, écriture et synthèse côté orgas */
+.fr-question { border: 0; padding: 0; margin: 0; min-width: 0; }
+.fr-question + .fr-question, .fr-section + .fr-question { margin-top: .6rem; }
+.fr-question legend { font-weight: 600; padding: 0; margin-bottom: .3rem; }
+.fr-question .case { font-weight: 400; align-items: flex-start; }
+.fr-question .case input { margin-top: .3rem; flex: 0 0 auto; }
+.fr-section { border-top: 1px solid var(--bordure); padding-top: 1rem; margin-top: .6rem; }
+.fr-section h2 { margin: 0; }
+.fr-echelle { gap: .5rem; }
+.fr-echelle .case { border: 1px solid var(--bordure-champ); border-radius: var(--rayon); padding: .45rem .8rem; }
+.fr-echelle .case:has(:checked) { border-color: var(--accent); background: var(--accent-clair); }
+.fr-autre { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.fr-autre [data-autre-texte] { flex: 1 1 12rem; width: auto; }
+.fr-effacer { align-self: flex-start; font-size: .85rem; }
+.fr-carte h2 { overflow-wrap: anywhere; }
+.fr-carte h2 a { color: inherit; }
+.fr-jauge { --c: var(--accent); }
+.fr-liens { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.fr-ajouter { justify-content: flex-start; }
+.fr-barres li { grid-template-columns: minmax(110px, 40%) 1fr 5rem; }
+.fr-textes { padding-left: 1.1rem; display: grid; gap: .4rem; }
+.fr-texte { white-space: pre-line; overflow-wrap: anywhere; }
+.fr-partie { margin-top: 1.6rem; }
+.fr-tableau td.fr-texte { min-width: 9rem; max-width: 24rem; }
+.fr-tableau th { min-width: 9rem; }
+.fr-barres + details { margin-top: .7rem; }
+.fr-question:not(:has(:checked)) > .fr-effacer { display: none; }
+@media (min-width: 55em) {
+  #fo-questions .ligne-champ .formulaire.grille { grid-template-columns: repeat(3, 1fr); }
+  #fo-questions .ligne-champ .champ:first-child { grid-column: span 2; }
+}

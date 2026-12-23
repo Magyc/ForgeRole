@@ -136,6 +136,54 @@ update courriels set envoye_le = now() where destinataire = 'a@exemple.fr';
 update courriels set envoye_le = now() + interval '1 minute' where destinataire = 'a@exemple.fr';
 insert into resultats select 'E-mails comptés une fois, par GN', count(*) filter (where gn_id = pg_temp.g(1)) = 3 and sum(nb) = 4, sum(nb)::text from stats_courriels;
 insert into resultats select 'E-mails bien-être sans leur type dans les statistiques', count(*) = 0, count(*)::text from stats_courriels where motif = 'bienetre';
+-- Formulaires : Camille en ouvre un pour les joueurs de Valmont, un pour la Loge (groupe secret : 7 Chloé, pas 4 Inès), un anonyme
+\o
+update gns set modules = modules || '{"formulaires": true}' where id = pg_temp.g(1);
+create function pg_temp.f(n int) returns uuid language sql as $$ select ('f0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
+insert into formulaires (id, gn_id, titre, questions, cible_groupes, pour, anonyme, echeance)
+  select pg_temp.f(n), pg_temp.g(1), 'Essai ' || n,
+    '[{"id": "a", "type": "choix", "libelle": "Q1", "options": ["Oui", "Non"], "obligatoire": true}, {"id": "b", "type": "multiple", "libelle": "Q2", "options": ["X", "Y"], "autre": true}]',
+    case when n = 2 then (select array_agg(id) from groupes where gn_id = pg_temp.g(1) and secret) end, case when n = 2 then 'tous' else 'joueurs' end, n = 3, case when n = 4 then current_date - 3 end
+  from generate_series(1, 5) n;
+update formulaires set statut = 'ouvert' where id in (pg_temp.f(1), pg_temp.f(2), pg_temp.f(3), pg_temp.f(4));
+\o /dev/null
+create function pg_temp.rep(n int, r text) returns text language sql as $$ select format('select 1 from (select repondre_formulaire(%L, %L)) x', pg_temp.f(n), r) $$;
+select pg_temp.voit('Formulaires : un joueur voit ceux qui le concernent, pas les brouillons', 4, $$select count(*) from formulaires where titre like 'Essai%'$$, 3);
+select pg_temp.voit('Formulaires : un membre du groupe visé voit aussi le sien', 7, $$select count(*) from formulaires where titre like 'Essai%'$$, 4);
+select pg_temp.voit('Formulaires : un ORGA sans cette responsabilité n''en voit aucun', 2, 'select count(*) from formulaires', 0);
+select pg_temp.voit('Formulaires : un inconnu n''en voit aucun', 19, 'select count(*) from formulaires', 0);
+select pg_temp.refuse('Formulaires : un joueur n''en crée pas', 4, format('insert into formulaires (gn_id, titre) values (%L, %L)', pg_temp.g(1), 'X'));
+select pg_temp.accepte('Formulaires : un joueur répond', 4, pg_temp.rep(1, '{"a": "Oui", "b": ["X", "Autre chose"]}'));
+select pg_temp.refuse('Formulaires : question obligatoire', 4, pg_temp.rep(1, '{"b": ["X"]}'));
+select pg_temp.refuse('Formulaires : choix inventé', 4, pg_temp.rep(1, '{"a": "Peut-être"}'));
+select pg_temp.refuse('Formulaires : pas de réponse à celui d''un groupe secret', 4, pg_temp.rep(2, '{"a": "Oui"}'));
+select pg_temp.refuse('Formulaires : pas de réponse après la date limite', 4, pg_temp.rep(4, '{"a": "Oui"}'));
+select pg_temp.refuse('Formulaires : pas de réponse à un brouillon', 4, pg_temp.rep(5, '{"a": "Oui"}'));
+select pg_temp.refuse('Formulaires : pas d''écriture directe', 4, format('insert into formulaire_reponses (formulaire_id, gn_id, user_id) values (%L, %L, auth.uid())', pg_temp.f(1), pg_temp.g(1)));
+\o
+insert into formulaire_reponses (formulaire_id, gn_id, user_id, reponses)
+  select f, pg_temp.g(1), u, '{"a": "Oui"}' from unnest(array[pg_temp.f(1), pg_temp.f(3)]) f, unnest(array[pg_temp.u(4), pg_temp.u(5)]) u;
+\o /dev/null
+select pg_temp.voit('Formulaires : un joueur ne lit que ses réponses', 4, 'select count(*) from formulaire_reponses', 2);
+select pg_temp.voit('Formulaires : l''ORGA+ lit les réponses, avec les noms', 1, format('select count(user_id) from reponses_formulaire(%L)', pg_temp.f(1)), 2);
+select pg_temp.voit('Formulaires : l''ORGA+ ne contourne pas l''anonymat par la table', 1, 'select count(*) from formulaire_reponses', 0);
+select pg_temp.voit('Formulaires : anonyme, rien avant 3 réponses', 1, format('select count(*) from reponses_formulaire(%L)', pg_temp.f(3)), 0);
+select pg_temp.voit('Formulaires : anonyme, pas de liste de qui a répondu', 1, format('select count(*) from suivi_formulaire(%L)', pg_temp.f(3)), 0);
+select pg_temp.voit('Formulaires : anonyme, le nombre reste connu', 1, format('select reponses from compteurs_formulaires(%L) where id = %L', pg_temp.g(1), pg_temp.f(3)), 2);
+\o
+insert into formulaire_reponses (formulaire_id, gn_id, user_id, reponses) values (pg_temp.f(3), pg_temp.g(1), pg_temp.u(7), '{"a": "Non"}');
+\o /dev/null
+select pg_temp.voit('Formulaires : anonyme, 3 réponses sans nom', 1, format('select count(*) filter (where user_id is null and nom is null and maj_le is null) from reponses_formulaire(%L)', pg_temp.f(3)), 3);
+select pg_temp.refuse('Formulaires : l''anonymat promis ne se lève pas', 1, format('update formulaires set anonyme = false where id = %L', pg_temp.f(3)));
+select pg_temp.refuse('Formulaires : un joueur ne lit pas les réponses des autres', 4, format('select * from reponses_formulaire(%L)', pg_temp.f(1)));
+select pg_temp.voit('Formulaires : un joueur ne voit pas qui a répondu', 4, format('select count(*) from suivi_formulaire(%L)', pg_temp.f(1)), 0);
+select pg_temp.accepte('Formulaires : l''ORGA+ publie un brouillon et prévient', 1, format('select publier_formulaire(%L, true)', pg_temp.f(5)));
+select pg_temp.refuse('Formulaires : l''ORGA+ d''un autre GN ne publie pas', 14, format('select publier_formulaire(%L, true)', pg_temp.f(5)));
+select pg_temp.accepte('Formulaires : l''ORGA+ relance', 1, format('select relancer_formulaire(%L)', pg_temp.f(1)));
+\o
+update participations set droits = droits || '{"formulaires": true}' where gn_id = pg_temp.g(1) and user_id = pg_temp.u(2);
+\o /dev/null
+select pg_temp.voit('Formulaires : un ORGA chargé des formulaires lit les réponses', 2, format('select count(*) from reponses_formulaire(%L)', pg_temp.f(1)), 2);
 -- BG : plus d'accès après avoir quitté le GN
 select pg_temp.voit('Un joueur lit son BG validé', 4, format('select sign(count(*))::bigint from bg_fichiers where gn_id = %L and joueur_id = auth.uid() and droit_fichier(''bg'', chemin, ''lire'')', pg_temp.g(1)), 1);
 \o
@@ -143,6 +191,7 @@ delete from participations where gn_id = pg_temp.g(1) and user_id = pg_temp.u(4)
 create temp table bg_quitte on commit drop as select chemin from bg_fichiers where gn_id = pg_temp.g(1) and joueur_id = pg_temp.u(4);
 grant select on bg_quitte to authenticated;
 \o /dev/null
+insert into resultats select 'Parti du GN : ses réponses aux formulaires sont effacées', count(*) = 0, count(*)::text from formulaire_reponses where user_id = pg_temp.u(4);
 select pg_temp.voit('Parti du GN : il ne voit plus son BG', 4, format('select count(*) from bg_fichiers where gn_id = %L', pg_temp.g(1)), 0);
 select pg_temp.voit('Parti du GN : il ne lit plus le fichier', 4, 'select count(*) from bg_quitte where droit_fichier(''bg'', chemin, ''lire'')', 0);
 -- Photo signalée puis retirée par l'ORGA+ : son fichier est à effacer du stockage
