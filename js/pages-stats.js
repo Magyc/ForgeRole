@@ -1,9 +1,9 @@
 // Page « Statistiques » de l'Admin ForgeRôle : fréquentation, GN, modules, e-mails.
 // Chargée à la demande par espace.js. Des totaux seulement (fonction stats_detaillees), jamais de nom de personne.
-import { esc, fmtDateCourte, telechargerCsv, MODULES, modulesActifs, STATUTS_GN } from './ui.js?v=118';
+import { esc, fmtDateCourte, telechargerCsv, MODULES, modulesActifs, STATUTS_GN } from './ui.js?v=119';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=118';
+export const VERSION = '?v=119';
 
 // Fourni par espace.js au chargement
 let api, vue, ongletsHtml, brancherOnglets, brancherTri;
@@ -24,7 +24,7 @@ const TYPES_COURRIEL = {
   lettre: 'Annonces et lettres d\'infos', relance: 'Relances des orgas', rappel_tache: 'Rappels de tâches', inscription_validee: 'Inscriptions validées',
   invitation_gn: 'Invitations à s\'inscrire', fiche_validee: 'Fiches de perso validées', bg_disponible: 'BG disponibles', document_refuse: 'Documents refusés', formulaire: 'Formulaires à remplir',
   equipe_demande: 'Questions et demandes reçues', reponse_demande: 'Réponses aux questions et demandes', accuse_demande: 'Accusés de réception',
-  retrait_gn: 'Inscriptions annulées', depart_gn: 'Départs d\'un GN', partenaire_gn: 'Partenaires d\'un GN', signalement_photo: 'Photos signalées',
+  solidaire: 'PAF solidaire', retrait_gn: 'Inscriptions annulées', depart_gn: 'Départs d\'un GN', partenaire_gn: 'Partenaires d\'un GN', signalement_photo: 'Photos signalées',
   vitrine: 'Vitrines', rappel_abonnement: 'Abonnements des vitrines', inactivite_1: 'Comptes inactifs', inactivite_2: 'Comptes inactifs', stockage: 'Alertes de stockage',
 };
 const nomType = (motif) => TYPES_COURRIEL[motif] || 'Autres messages';
@@ -34,7 +34,7 @@ const UNITES = {
   competences: ['compétence', 'compétences'], bg: ['BG déposé', 'BG déposés'], taches: ['tâche', 'tâches'], equipe: ['membre présenté', 'membres présentés'],
   documents: ['document', 'documents'], pnj: ['PNJ inscrit', 'PNJ inscrits'], securite: ['charte acceptée', 'chartes acceptées'], attente: ['personne en attente', 'personnes en attente'],
   tablees: ['groupe d\'amis', 'groupes d\'amis'], faq: ['question', 'questions'], groupes: ['groupe ou faction', 'groupes et factions'], droit_image: ['réponse', 'réponses'],
-  liens: ['lien', 'liens'], paiements: ['paiement suivi', 'paiements suivis'], logistique: ['réponse', 'réponses'], trombi: ['accord donné', 'accords donnés'],
+  liens: ['lien', 'liens'], paiements: ['paiement suivi', 'paiements suivis'], solidaire: ['demande', 'demandes'], logistique: ['réponse', 'réponses'], trombi: ['accord donné', 'accords donnés'],
   retours: ['retour', 'retours'], envois: ['document demandé', 'documents demandés'], dotations: ['dotation', 'dotations'], formulaires: ['formulaire', 'formulaires'], partenaires: ['partenaire présent', 'partenaires présents'],
   souvenir: ['page remplie', 'pages remplies'], discord: ['serveur connecté', 'serveurs connectés'],
 };

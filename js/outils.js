@@ -4,10 +4,11 @@
 import {
   esc, toast, action, fmtDateCourte, nomComplet, avatarHtml, badgeRole, ROLES_GN, champsHtml, lireChamps,
   champsFiche, valeurChamp, SEXES, STATUTS_PERSO, redimensionnerImage, texteEnParagraphes, champsRetour,
-  TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage, telechargerCsv, lireFichierTexte,
-} from './ui.js?v=118';
+  TYPES_LIEN, gnTermine, DROITS_IMAGE, badgeDroitImage, telechargerCsv, lireFichierTexte, prixDeBase, prixSolidaire, avecSolidaire,
+  demandeSolidaireHtml, donLibreHtml,
+} from './ui.js?v=119';
 
-export const VERSION = '?v=118'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=119'; // vérifiée par espace.js au chargement
 
 // ctx : { api, vue, moi, estMj, estMjPlus, aDroit, mod, gn (GN ouvert), regles (archétypes, compétences, budget), estSuperAdmin }
 export function creerOutils(ctx) {
@@ -87,7 +88,7 @@ export function creerOutils(ctx) {
   // Dotations de matériel (lot U, js/dotations.js) : récapitulatif sur les fiches et vues des orgas
   // (fichier chargé à la première utilisation, seulement si le module est activé)
   let dotations = null;
-  const chargerDotations = async () => (dotations ||= (await import('./dotations.js?v=118')).creerDotations(ctx, { telechargerCsv, imprimer, nomDe }));
+  const chargerDotations = async () => (dotations ||= (await import('./dotations.js?v=119')).creerDotations(ctx, { telechargerCsv, imprimer, nomDe }));
   const deDotations = (fonction, sinon = '') => async (...args) => (mod('dotations') ? (await chargerDotations())[fonction](...args) : sinon);
 
   // Ma fiche (joueur)
@@ -264,19 +265,18 @@ export function creerOutils(ctx) {
   // ===================================================================
   //  Paiements
   // ===================================================================
-  const prixParDefaut = (role) => {
-    const t = role === 'pnj' ? gn()?.prix_pnj : gn()?.prix_joueur;
-    const m = String(t || '').replace(/\s/g, '').match(/\d+(?:[.,]\d+)?/);
-    return m ? Number(m[0].replace(',', '.')) : null;
-  };
+  const prixParDefaut = (role) => prixDeBase(gn(), role);
+  // demande de PAF solidaire en cours : le montant n'est pas encore décidé, on n'attend pas de paiement
+  const solidaireEnCours = (p) => mod('solidaire') && ['demande', 'propose'].includes(p.solidaire_statut);
   const etatPaiement = (p) => {
     const du = p.montant_du ?? prixParDefaut(p.role);
     const paye = Number(p.montant_paye || 0);
+    if (!paye && solidaireEnCours(p)) return 'solidaire';
     if (du == null) return paye > 0 ? 'paye' : 'inconnu';
     if (paye >= du) return 'paye';
     return paye > 0 ? 'partiel' : 'a_payer';
   };
-  const ETATS_PAIEMENT = { paye: ['Payé', 'badge-valide'], partiel: ['Partiel', 'badge-attente'], a_payer: ['À payer', 'badge-soumis'], inconnu: ['Montant à fixer', 'badge-vide'] };
+  const ETATS_PAIEMENT = { paye: ['Payé', 'badge-valide'], partiel: ['Partiel', 'badge-attente'], a_payer: ['À payer', 'badge-soumis'], solidaire: ['PAF solidaire demandée', 'badge-attente'], inconnu: ['Montant à fixer', 'badge-vide'] };
   const MOYENS = ['Billetterie', 'Virement', 'Chèque', 'Espèces', 'Autre'];
 
   async function vuePaiements(filtre = 'tous') {
@@ -292,12 +292,13 @@ export function creerOutils(ctx) {
         <div class="tuile"><strong>${euros(total((p) => p.montant_paye))}</strong><span>encaissés sur ${euros(total((p) => p.du))} attendus</span></div>
         <div class="tuile"><strong>${nb('paye')}</strong><span>ont tout payé</span></div>
         <div class="tuile"><strong>${nb('partiel')}</strong><span>paiement partiel</span></div>
-        <div class="tuile"><strong>${nb('a_payer') + nb('inconnu')}</strong><span>rien payé</span></div>
+        <div class="tuile"><strong>${nb('a_payer') + nb('inconnu') + nb('solidaire')}</strong><span>rien payé</span></div>
       </div>
+      ${mod('solidaire') ? await solidaireOrgaHtml(avec) : ''}
       <p class="aide">Montant attendu par défaut : le tarif du GN (${esc(ev.prix_joueur || 'joueur non renseigné')}${ev.prix_pnj ? `, PNJ ${esc(ev.prix_pnj)}` : ''}). Modifiez une case : elle est enregistrée tout de suite. Chaque inscrit voit son statut et la note dans « Mon inscription ».
         ${ev.billetterie_url ? `Billetterie : <a href="${esc(ev.billetterie_url)}" target="_blank" rel="noopener">ouvrir ↗</a>` : ''}</p>
       <div class="barre-outils">
-        <label>Afficher <select id="filtre-paiement">${[['tous', 'Tout le monde'], ['a_payer', 'À payer'], ['partiel', 'Partiel'], ['paye', 'Payé'], ['inconnu', 'Montant à fixer']].map(([k, l]) => `<option value="${k}"${k === filtre ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label>Afficher <select id="filtre-paiement">${[['tous', 'Tout le monde'], ['a_payer', 'À payer'], ['partiel', 'Partiel'], ['paye', 'Payé'], ['inconnu', 'Montant à fixer'], ...(mod('solidaire') ? [['solidaire', 'PAF solidaire demandée']] : [])].map(([k, l]) => `<option value="${k}"${k === filtre ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
         <button type="button" class="bouton bouton-secondaire" id="import-billetterie">Importer l'export de la billetterie (CSV)</button>
         <button type="button" class="bouton bouton-secondaire" id="export-paiements">Exporter (tableur)</button>
       </div>
@@ -307,13 +308,13 @@ export function creerOutils(ctx) {
         <thead><tr><th>Nom</th><th>Statut</th><th>Attendu (€)</th><th>Payé (€)</th><th>Moyen</th><th>Référence</th><th>Note (visible de la personne)</th><th></th></tr></thead>
         <tbody>${visibles.map((p) => `<tr data-id="${esc(p.user_id)}">
           <td>${esc(nomDe(p))} ${badgeRole(p.role)}${p.liste_attente ? ' <span class="badge badge-attente">Liste d\'attente</span>' : ''}</td>
-          <td><span class="badge ${ETATS_PAIEMENT[p.etat][1]}">${ETATS_PAIEMENT[p.etat][0]}</span></td>
+          <td><span class="badge ${ETATS_PAIEMENT[p.etat][1]}">${ETATS_PAIEMENT[p.etat][0]}</span>${mod('solidaire') && p.solidaire_statut === 'accepte' ? ' <span class="badge badge-vide">PAF solidaire</span>' : ''}${surplusDe(p) ? ` <span class="badge badge-valide" title="Payé en plus du prix de base">+ ${euros(surplusDe(p))}</span>` : ''}</td>
           <td><input data-k="montant_du" type="number" min="0" step="0.01" value="${esc(p.montant_du ?? '')}" placeholder="${esc(p.du ?? '')}" aria-label="Montant attendu"></td>
           <td><input data-k="montant_paye" type="number" min="0" step="0.01" value="${esc(Number(p.montant_paye || 0))}" aria-label="Montant payé"></td>
           <td><select data-k="moyen" aria-label="Moyen de paiement"><option value="">—</option>${MOYENS.map((m) => `<option${m === p.moyen ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></td>
           <td><input data-k="reference" value="${esc(p.reference || '')}" aria-label="Référence"></td>
           <td><input data-k="note" value="${esc(p.note || '')}" aria-label="Note"></td>
-          <td>${p.etat !== 'paye' && p.du != null ? `<button type="button" class="lien" data-solder="${esc(p.user_id)}">Tout payé</button>` : ''}</td></tr>`).join('')
+          <td>${p.etat !== 'paye' && p.etat !== 'solidaire' && p.du != null ? `<button type="button" class="lien" data-solder="${esc(p.user_id)}">Tout payé</button>` : ''}</td></tr>`).join('')
   || '<tr><td colspan="8" class="vide">Personne dans cette liste.</td></tr>'}</tbody></table></div>`;
 
     document.getElementById('filtre-paiement').onchange = (e) => vuePaiements(e.target.value);
@@ -331,6 +332,8 @@ export function creerOutils(ctx) {
           try {
             await api.savePaiement(tr.dataset.id, lireLigne(tr));
             toast('Paiement enregistré.');
+            // payer accepte la PAF solidaire proposée : le montant attendu a changé, on relit tout
+            if (mod('solidaire') && avec.find((p) => p.user_id === tr.dataset.id)?.solidaire_statut === 'propose') await vuePaiements(filtre);
           } catch (e) { toast(e.message, 'erreur'); }
         };
       });
@@ -345,9 +348,25 @@ export function creerOutils(ctx) {
         }, 'Paiement soldé.');
       };
     });
+    vue.querySelectorAll('[data-solidaire-de]').forEach((li) => {
+      const p = avec.find((x) => x.user_id === li.dataset.solidaireDe);
+      const champ = li.querySelector('input');
+      const repondre = (b, prix, ok) => action(b, async () => { await api.proposerSolidaire(p.user_id, prix); await vuePaiements(filtre); }, ok);
+      li.querySelector('form').onsubmit = (e) => {
+        e.preventDefault();
+        const prix = Number(champ.value);
+        const base = prixParDefaut(p.role);
+        if (base != null && prix >= base) { toast(`Une PAF solidaire est en dessous du prix de base (${euros(base)}).`, 'erreur'); return; }
+        if (p.solidaire_statut !== 'propose' && li.closest('[data-restantes]').dataset.restantes === '0' && !confirm('Toutes les places en PAF solidaire sont déjà prises. En accorder une de plus ?')) return;
+        repondre(e.submitter, prix, prix === prixSolidaire(ev, p.role) ? 'PAF solidaire validée, la personne est prévenue.' : 'Tarif proposé, la personne est prévenue.');
+      };
+      const non = li.querySelector('[data-refuser]');
+      if (non) non.onclick = () => { if (confirm(`Refuser la demande de ${nomDe(p)} ? Le prix normal s'applique, un e-mail prévient la personne.`)) repondre(non, null, 'Demande refusée, la personne est prévenue.'); };
+    });
     document.getElementById('export-paiements').onclick = () => {
-      telechargerCsv([['Prénom', 'Nom', 'E-mail', 'Rôle', 'Statut', 'Attendu', 'Payé', 'Moyen', 'Référence', 'Note', 'Mis à jour le'],
-        ...avec.map((p) => [p.prenom, p.nom, p.email, ROLES_GN[p.role] || p.role, ETATS_PAIEMENT[p.etat][0], p.du ?? '', p.montant_paye, p.moyen, p.reference, p.note, p.maj_le ? fmtDateCourte(p.maj_le) : ''])],
+      telechargerCsv([['Prénom', 'Nom', 'E-mail', 'Rôle', 'Statut', 'Attendu', 'Payé', 'Moyen', 'Référence', 'Note', 'Mis à jour le', ...(mod('solidaire') ? ['PAF solidaire', 'Surplus'] : [])],
+        ...avec.map((p) => [p.prenom, p.nom, p.email, ROLES_GN[p.role] || p.role, ETATS_PAIEMENT[p.etat][0], p.du ?? '', p.montant_paye, p.moyen, p.reference, p.note, p.maj_le ? fmtDateCourte(p.maj_le) : '',
+          ...(mod('solidaire') ? [{ demande: 'demandée', propose: `proposée : ${p.solidaire_prix} €`, accepte: 'accordée', refuse: 'refusée' }[p.solidaire_statut] || '', surplusDe(p) || ''] : [])])],
       `paiements-${(ev.slug || 'gn')}.csv`);
     };
     const fichier = document.getElementById('fichier-billetterie');
@@ -358,6 +377,48 @@ export function creerOutils(ctx) {
       fichier.value = '';
       try { apercuImport(lireCsv(await lireFichierTexte(f)), avec, filtre); } catch (e) { toast(e.message, 'erreur'); }
     };
+  }
+
+  // Ce que la personne a payé en plus du prix de base (ou du montant fixé pour elle, s'il est plus haut)
+  const surplusDe = (p) => {
+    const base = prixParDefaut(p.role);
+    return mod('solidaire') && base != null ? Math.max(0, Number(p.montant_paye || 0) - Math.max(base, Number(p.montant_du || 0))) : 0;
+  };
+
+  // Demandes à traiter et bilan : surplus payés d'un côté, réductions accordées de l'autre
+  async function solidaireOrgaHtml(avec) {
+    const ev = gn();
+    const restantes = await api.solidaireRestantes().catch(() => null);
+    const accordees = avec.filter((p) => p.solidaire_statut === 'accepte');
+    const somme = (l, f) => l.reduce((t, p) => t + f(p), 0);
+    const surplus = somme(avec, surplusDe);
+    const reductions = somme(accordees, (p) => Math.max(0, (prixParDefaut(p.role) ?? 0) - Math.max(Number(p.montant_du ?? p.solidaire_prix), Number(p.montant_paye || 0))));
+    const solde = surplus - reductions;
+    const donateurs = avec.filter((p) => surplusDe(p) > 0).length;
+    const ligne = (p) => {
+      const prix = p.solidaire_prix ?? prixSolidaire(ev, p.role);
+      const base = prixParDefaut(p.role);
+      return `<li data-solidaire-de="${esc(p.user_id)}"><strong>${esc(nomDe(p))}</strong> ${badgeRole(p.role)}${p.liste_attente ? ' <span class="badge badge-attente">Liste d\'attente</span>' : ''}
+        ${p.solidaire_statut === 'propose' ? `<small class="aide">${esc(euros(p.solidaire_prix))} proposés, en attente de sa réponse</small>` : ''}
+        <form class="solidaire-reponse"><label>Tarif <input type="number" min="0" step="0.01" required value="${esc(prix ?? '')}" aria-label="Tarif pour ${esc(nomDe(p))}"> €</label>${base != null ? ` <small class="aide">au lieu de ${esc(euros(base))}</small>` : ''}
+          <button class="bouton bouton-petit">${p.solidaire_statut === 'propose' ? 'Changer' : p.solidaire_statut === 'refuse' ? 'Proposer quand même' : prixSolidaire(ev, p.role) != null ? 'Valider' : 'Proposer'}</button>
+          ${p.solidaire_statut === 'refuse' ? '' : '<button type="button" class="lien lien-danger" data-refuser>Refuser</button>'}</form></li>`;
+    };
+    const liste = (statut) => avec.filter((p) => p.solidaire_statut === statut);
+    const [demandes, proposes, refuses] = ['demande', 'propose', 'refuse'].map(liste);
+    return `<section class="carte" id="paf-solidaire" data-restantes="${restantes ?? ''}">
+      <h2>PAF solidaire ${demandes.length ? `<span class="badge badge-attente">${demandes.length} à traiter</span>` : ''}</h2>
+      <div class="tuiles">
+        <div class="tuile"><strong>${euros(surplus)}</strong><span>payés en plus par ${donateurs} personne${donateurs > 1 ? 's' : ''}</span></div>
+        <div class="tuile"><strong>${euros(reductions)}</strong><span>de réductions accordées</span></div>
+        <div class="tuile"><strong>${solde > 0 ? '+ ' : ''}${euros(solde)}</strong><span>${solde < 0 ? 'à la charge du GN' : 'de solde'}</span></div>
+        <div class="tuile"><strong>${accordees.length + proposes.length}${ev.solidaire_places != null ? ` / ${ev.solidaire_places}` : ''}</strong><span>place${accordees.length + proposes.length > 1 ? 's' : ''} en PAF solidaire</span></div>
+      </div>
+      ${demandes.length + proposes.length ? `<ul class="liste-simple liste-solidaire">${[...demandes, ...proposes].map(ligne).join('')}</ul>` : '<p class="vide">Aucune demande en attente.</p>'}
+      ${refuses.length ? `<details><summary>Demandes refusées (${refuses.length})</summary><ul class="liste-simple liste-solidaire">${refuses.map(ligne).join('')}</ul></details>` : ''}
+      <p class="aide">${prixSolidaire(ev) != null ? `Valider au prix fixe (${esc(euros(prixSolidaire(ev)))}) suffit ; à un autre prix, la personne doit d'abord l'accepter.` : 'La personne accepte ou non le tarif que vous proposez.'}
+        Le surplus compare ce que chacun a payé au prix de base. Prix fixe et nombre de places : <em>Infos du GN → Inscriptions et tarifs</em>.</p>
+    </section>`;
   }
 
   // CSV : séparateur ; , ou tabulation, guillemets
@@ -448,12 +509,47 @@ export function creerOutils(ctx) {
     const du = p?.montant_du ?? prixParDefaut(moi().role);
     const etat = etatPaiement({ ...(p || {}), role: moi().role });
     const ev = gn();
+    const enCours = solidaireEnCours(p || {});
+    let solidaire = '';
+    if (mod('solidaire') && !gnTermine(ev)) {
+      const base = prixParDefaut(moi().role);
+      const renoncer = (texte) => (p.montant_paye > 0 ? '' : `<button type="button" class="lien" data-solidaire-rep="non">${texte}</button>`);
+      if (p?.solidaire_statut === 'demande') solidaire = `<p class="encart encart-attention"><strong>PAF solidaire demandée.</strong> Un orga va vous répondre ; attendez avant de payer. ${renoncer('Retirer ma demande')}</p>`;
+      else if (p?.solidaire_statut === 'propose') solidaire = `<div class="encart encart-attention"><p><strong>L'orga vous propose ${esc(euros(p.solidaire_prix))}</strong>${base != null ? ` au lieu de ${esc(euros(base))}` : ''}.</p>
+        <div class="actions"><button type="button" class="bouton" data-solidaire-rep="oui">J'accepte</button>${renoncer('Non merci, je paie le prix normal')}</div></div>`;
+      else if (p?.solidaire_statut === 'accepte') solidaire = `<p class="encart encart-discret"><strong>PAF solidaire accordée :</strong> ${esc(euros(p.montant_du ?? p.solidaire_prix))}${base != null ? ` au lieu de ${esc(euros(base))}` : ''}. ${renoncer('J\'y renonce')}</p>`;
+      else if (p?.solidaire_statut === 'refuse') solidaire = '<p class="encart encart-discret">L\'orga ne peut pas vous proposer de PAF solidaire pour l\'instant. Si c\'est un frein pour venir, parlez-en dans <a href="#questions">Questions aux orgas</a>.</p>';
+      else if (etat !== 'paye' && avecSolidaire(ev, moi().role)) {
+        solidaire = `${donLibreHtml(ev, moi().role)}
+        ${p?.montant_paye > 0 ? '' : `<details><summary>Mon budget est serré</summary><form id="form-solidaire">${demandeSolidaireHtml(ev, moi().role, await api.solidaireRestantes().catch(() => null))}
+          <div class="actions"><button class="bouton bouton-secondaire bouton-petit">Envoyer ma demande</button></div></form></details>`}`;
+      }
+    }
     return `<section class="carte"><h2>Paiement <span class="badge ${ETATS_PAIEMENT[etat][1]}">${ETATS_PAIEMENT[etat][0]}</span></h2>
-      <p>${p?.montant_paye ? `Vous avez payé <strong>${euros(p.montant_paye)}</strong>` : 'Aucun paiement enregistré pour l\'instant'}${du != null ? ` sur ${euros(du)}` : ''}.
+      ${solidaire}
+      <p>${p?.montant_paye ? `Vous avez payé <strong>${euros(p.montant_paye)}</strong>` : 'Aucun paiement enregistré pour l\'instant'}${du != null && !enCours ? ` sur ${euros(du)}` : ''}.
         ${p?.maj_le ? `<small class="aide">Mis à jour le ${esc(fmtDateCourte(p.maj_le))}.</small>` : ''}</p>
       ${p?.note ? `<p class="encart encart-discret"><strong>Note de l'orga :</strong> ${esc(p.note)}</p>` : ''}
-      ${etat !== 'paye' && ev.billetterie_url ? `<p><a class="bouton" href="${esc(ev.billetterie_url)}" target="_blank" rel="noopener">Payer sur la billetterie ↗</a></p><p class="aide">Utilisez la même adresse e-mail que votre compte ForgeRôle : l'orga retrouvera votre paiement plus facilement.</p>` : ''}
+      ${etat !== 'paye' && !enCours && ev.billetterie_url ? `<p><a class="bouton" href="${esc(ev.billetterie_url)}" target="_blank" rel="noopener">Payer sur la billetterie ↗</a></p><p class="aide">Utilisez la même adresse e-mail que votre compte ForgeRôle : l'orga retrouvera votre paiement plus facilement.</p>` : ''}
     </section>`;
+  }
+
+  function brancherMonPaiement(redessiner) {
+    const form = document.getElementById('form-solidaire');
+    if (form) {
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        if (!form.solidaire.checked) { toast('Cochez la case pour demander une PAF solidaire.', 'erreur'); return; }
+        action(e.submitter, async () => { await api.demanderSolidaire(); await redessiner(); }, 'Demande envoyée : un orga va vous répondre.');
+      };
+    }
+    vue.querySelectorAll('[data-solidaire-rep]').forEach((b) => {
+      const oui = b.dataset.solidaireRep === 'oui';
+      b.onclick = () => {
+        if (!oui && !confirm('Renoncer à la PAF solidaire ? Le prix normal s\'appliquera.')) return;
+        action(b, async () => { await api.repondreSolidaire(oui); await redessiner(); }, oui ? 'Tarif accepté, merci !' : 'C\'est noté : le prix normal s\'applique.');
+      };
+    });
   }
 
   // ===================================================================
@@ -480,7 +576,7 @@ export function creerOutils(ctx) {
     l.aide_avant && 'aide au montage', l.aide_apres && 'aide au rangement'].filter(Boolean).join(' · ') || 'remplie' : '');
   let logistique = null;
   const vueLogistique = async (...args) => {
-    logistique ||= (await import('./logistique.js?v=118')).creerLogistique(ctx, {
+    logistique ||= (await import('./logistique.js?v=119')).creerLogistique(ctx, {
       telechargerCsv, imprimer, nomDe, dates: { versDate, fmtJour, fmtJourCourt, fmtHeure, quand },
     });
     return logistique.vueLogistique(...args);
@@ -846,7 +942,7 @@ export function creerOutils(ctx) {
     if (paiements) {
       const p = paiements.get(id) || { role, montant_paye: 0 };
       const du = p.montant_du ?? prixParDefaut(role);
-      r.paiement = { du, paye: Number(p.montant_paye || 0), etat: etatPaiement({ ...p, role }) };
+      r.paiement = { du, paye: Number(p.montant_paye || 0), etat: etatPaiement({ ...p, role }), demande: mod('solidaire') && p.solidaire_statut === 'demande' };
     }
     if (logistique) r.logistique = logistique.get(id) || null;
     if (liens) r.nbLiens = liens.filter((l) => l.de === id || l.vers === id).length;
@@ -870,7 +966,7 @@ export function creerOutils(ctx) {
 
   return {
     suiviDe, chargerSuivi, badgePaiement, texteLogistique, ETATS_PAIEMENT, euros,
-    imprimerMaFiche, imprimerFiches, vueLiens, mesLiensHtml, vuePaiements, monPaiementHtml, etatMonPaiement, vueLogistique,
+    imprimerMaFiche, imprimerFiches, vueLiens, mesLiensHtml, vuePaiements, monPaiementHtml, brancherMonPaiement, etatMonPaiement, vueLogistique,
     vueTrombi, vueMonRetour, vueRetours, vueSouvenir, vueRecherche,
     vueDotations: deDotations('vueDotations'), monMaterielHtml: deDotations('monMaterielHtml'), materielCarteHtml: deDotations('materielCarteHtml'),
   };

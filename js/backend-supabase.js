@@ -1,6 +1,6 @@
 // Accès aux données via Supabase (mode réel).
-import { erreurMotDePasse } from './motdepasse.js?v=118';
-import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=118';
+import { erreurMotDePasse } from './motdepasse.js?v=119';
+import { VERSION_TEST, DISCORD_APP_ID, DISCORD_PERMISSIONS_GN, DISCORD_PERMISSIONS_FORGE } from './config.js?v=119';
 
 // Version de test seulement : session de l'Admin ForgeRôle, gardée pendant qu'il est sur un compte fictif
 const CLE_ADMIN_TEST = 'forge-test-admin';
@@ -351,7 +351,7 @@ export async function create(url, key, { r2 = '' } = {}) {
     // Inscription comme joueur ou PNJ (code : GN sur invitation).
     // Renvoie { liste_attente } : vrai s'il n'y avait plus de place
     // lot O : invitation = jeton du lien personnel reçu après un import ; groupe = lien d'un groupe d'amis à rejoindre
-    async rejoindreGn(id, { role = 'joueur', code = null, charte = null, droit_image = null, invitation = null, groupe = null } = {}) {
+    async rejoindreGn(id, { role = 'joueur', code = null, charte = null, droit_image = null, invitation = null, groupe = null, solidaire = false } = {}) {
       // lot N : la charte du GN est acceptée juste avant l'inscription
       if (charte) check(await sb.rpc('accepter_charte', { g: id, v: charte }));
       const attente = check(await sb.rpc('rejoindre_gn', { g: id, r: role, code_saisi: code, invitation }));
@@ -359,7 +359,9 @@ export async function create(url, key, { r2 = '' } = {}) {
       // le groupe d'amis ne doit pas faire échouer une inscription réussie
       let erreurGroupe = null;
       if (groupe) await sb.rpc('rejoindre_tablee', { j: groupe }).then(({ error }) => { erreurGroupe = error ? traduire(error.message) : null; });
-      return { liste_attente: !!attente, erreurGroupe };
+      let erreurSolidaire = null;
+      if (solidaire) await sb.rpc('demander_solidaire', { g: id }).then(({ error }) => { erreurSolidaire = error ? traduire(error.message) : null; });
+      return { liste_attente: !!attente, erreurGroupe, erreurSolidaire };
     },
     // Code d'invitation du GN courant (ORGA+ seulement)
     async getCodeInvitation() {
@@ -774,7 +776,8 @@ export async function create(url, key, { r2 = '' } = {}) {
       const groupes = check(await sb.from('groupe_membres').select('gn_id, created_at, groupes(nom, genre)').eq('user_id', u));
       const formulaires = check(await sb.from('formulaire_reponses').select('gn_id, reponses, repondu_le, maj_le, formulaires(titre, questions)').eq('user_id', u));
       const discord = check(await sb.from('discord_comptes').select('*').eq('user_id', u))[0] || null;
-      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos, groupes, formulaires, discord };
+      const paiements = check(await sb.from('paiements').select('gn_id, montant_du, montant_paye, moyen, reference, note, solidaire_statut, solidaire_prix, maj_le').eq('user_id', u));
+      return { exporte_le: new Date().toISOString(), profil: profil[0], coordonnees: coordonnees[0], participations, personnages, fiches_pnj, bg, taches_faites, demandes, droits_image, signalements_photos, groupes, formulaires, discord, paiements };
     },
     // Place prise sur le stockage gratuit (super admin) ; null si les fichiers restent dans Supabase
     // Chiffres clés de ForgeRôle (super admin)
@@ -1262,6 +1265,19 @@ export async function create(url, key, { r2 = '' } = {}) {
     async savePaiement(userId, d) {
       const champs = choisir(d, ['montant_du', 'montant_paye', 'moyen', 'reference', 'note']);
       check(await sb.from('paiements').upsert({ ...champs, gn_id: G(), user_id: userId }, { onConflict: 'gn_id,user_id' }));
+    },
+    // PAF solidaire : demande de la personne, réponse d'un orga (prix null : refus), puis accord de la personne
+    async solidaireRestantes(g = G()) {
+      return check(await sb.rpc('solidaire_restantes', { g }));
+    },
+    async demanderSolidaire() {
+      return check(await sb.rpc('demander_solidaire', { g: G() }));
+    },
+    async proposerSolidaire(userId, prix) {
+      return check(await sb.rpc('proposer_solidaire', { g: G(), u: userId, prix }));
+    },
+    async repondreSolidaire(ok) {
+      check(await sb.rpc('repondre_solidaire', { g: G(), ok }));
     },
     async monPaiement() {
       return check(await sb.from('paiements').select('*').eq('gn_id', G()).eq('user_id', await uid()).maybeSingle());

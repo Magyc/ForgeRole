@@ -130,7 +130,7 @@ function periodeGn(g: any): string {
 }
 
 // Colonnes de gns utiles aux annonces
-const CHAMPS_GN = 'id, slug, nom, sous_titre, presentation, date_debut, date_fin, lieu, accent, statut, desactive_le, modules, places_max, places_pnj, prix_joueur, prix_pnj, billetterie_url, inscription_mode, age_min, logo_chemin, banniere_chemin, association_id, discord_evenement_id';
+const CHAMPS_GN = 'id, slug, nom, sous_titre, presentation, date_debut, date_fin, lieu, accent, statut, desactive_le, modules, places_max, places_pnj, prix_joueur, prix_pnj, solidaire_prix, billetterie_url, inscription_mode, age_min, logo_chemin, banniere_chemin, association_id, discord_evenement_id';
 
 // Fiche d'un GN pour Discord : annonce du calendrier et commande /gn
 async function embedGn(g: any, site: string, options: { titre?: string; extrait?: number } = {}) {
@@ -141,7 +141,10 @@ async function embedGn(g: any, site: string, options: { titre?: string; extrait?
     ? `${periodeGn(g)}\n${g.date_debut >= new Date().toISOString().slice(0, 10) ? `Début ${horodatage(heureParis(g.date_debut, 10))}` : compteARebours(g)}`
     : 'Dates à venir';
   const tarifs = [g.prix_joueur ? `Joueur : **${court(g.prix_joueur, 80)}**` : null,
-    g.prix_pnj && g.places_pnj && g.modules?.pnj !== false ? `PNJ : **${court(g.prix_pnj, 80)}**` : null].filter(Boolean).join('\n');
+    g.prix_pnj && g.places_pnj && g.modules?.pnj !== false ? `PNJ : **${court(g.prix_pnj, 80)}**` : null,
+    // mêmes conditions que le site (avecSolidaire, js/ui.js) : modules cochés et prix joueur chiffré
+    g.modules?.solidaire && g.modules?.paiements && /[1-9]/.test(g.prix_joueur || '')
+      ? `PAF solidaire : ${g.solidaire_prix != null ? `**${String(g.solidaire_prix).replace('.', ',')} €**` : 'possible'}, sur demande à l'inscription` : null].filter(Boolean).join('\n');
   const inscription = [g.inscription_mode === 'invitation' ? '🔑 Sur invitation des orgas' : '✅ Ouverte à tous, validée par les orgas',
     g.age_min ? `🔞 À partir de ${g.age_min} ans` : null,
     g.billetterie_url ? `🎟️ [Billetterie](${g.billetterie_url})` : null].filter(Boolean).join('\n');

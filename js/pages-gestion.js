@@ -3,12 +3,12 @@
 import {
   esc, fmtDateCourte, toast, action, lireFormulaire, fmtDateHeure, nomComplet, boutonsFichierHtml, brancherBoutonsFichier, modulesActifs,
   redimensionnerImage, AMBIANCES, choixThemeHtml, nomPublic, MODULES, champsFiche, TYPES_CHAMP, champsFichePnj, CHAMPS_DEFAUT, CHAMPS_PNJ_DEFAUT, CHAMPS_RETOUR_DEFAUT,
-  champsRetour, badgeRole, carteMembreHtml, estOrgaRole,
-} from './ui.js?v=118';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=118';
+  champsRetour, badgeRole, carteMembreHtml, estOrgaRole, prixDeBase, euros,
+} from './ui.js?v=119';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml, ciblePour } from './groupes.js?v=119';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=118';
+export const VERSION = '?v=119';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let
@@ -315,6 +315,8 @@ async function vueEvenement() {
       <div class="champ"><label for="e-age">Âge minimum</label><input id="e-age" name="age_min" type="number" min="0" max="99" value="${esc(ev.age_min ?? '')}" placeholder="Pas de limite"><small>Âge à avoir le premier jour du jeu pour s'inscrire.</small></div>
       <div class="champ"><label for="e-prix-j">Prix joueur</label><input id="e-prix-j" name="prix_joueur" value="${esc(ev.prix_joueur)}" placeholder="Ex. : 60 € (repas compris)"></div>
       <div class="champ"><label for="e-prix-p">Prix PNJ</label><input id="e-prix-p" name="prix_pnj" value="${esc(ev.prix_pnj)}" placeholder="Ex. : 25 €"></div>
+      ${mod('solidaire') ? `<div class="champ"><label for="e-sol-prix">Prix de la PAF solidaire (€)</label><input id="e-sol-prix" name="solidaire_prix" type="number" min="0" step="0.01" value="${esc(ev.solidaire_prix ?? '')}" placeholder="Au cas par cas"><small>Prix joueur, affiché à l'inscription. Vide : vous proposez un tarif à chaque demande. Dans tous les cas, un orga valide.</small></div>
+      <div class="champ"><label for="e-sol-places">Places en PAF solidaire</label><input id="e-sol-places" name="solidaire_places" type="number" min="0" step="1" value="${esc(ev.solidaire_places ?? '')}" placeholder="Pas de limite"><small>Une fois toutes accordées, on ne peut plus en demander.</small></div>` : ''}
       <div class="champ"><label for="e-billet">Lien de la billetterie</label><input id="e-billet" name="billetterie_url" type="url" value="${esc(ev.billetterie_url)}" placeholder="https://…"><small>HelloAsso, Weezevent… Affiché sur la page du GN.</small></div>
       <div class="champ"><label for="e-mode">Mode d'inscription</label>
         <select id="e-mode" name="inscription_mode">
@@ -418,6 +420,10 @@ async function vueEvenement() {
   document.getElementById('a-accent-defaut').onclick = () => { fa.accent.value = accentDuTheme(fa.ambiance.value); accentDefaut = true; };
   // sans couleur choisie, celle du thème
   fa.querySelector('.choix-themes').onchange = () => { if (accentDefaut) fa.accent.value = accentDuTheme(fa.ambiance.value); };
+  // la PAF solidaire se gère dans le suivi des paiements : l'un ne va pas sans l'autre
+  const modPaf = fa['mod-solidaire'], modPaie = fa['mod-paiements'];
+  modPaf.onchange = () => { if (modPaf.checked) modPaie.checked = true; };
+  modPaie.onchange = () => { if (!modPaie.checked) modPaf.checked = false; };
   fa.onsubmit = (e) => {
     e.preventDefault();
     action(e.submitter, async () => {
@@ -454,6 +460,14 @@ async function vueEvenement() {
     d.age_min = d.age_min === '' || d.age_min == null ? null : Number(d.age_min);
     if ('annees_ecoulees' in d) d.annees_ecoulees = Number(d.annees_ecoulees || 0);
     d.billetterie_url = d.billetterie_url || null;
+    if ('solidaire_prix' in d) {
+      for (const k of ['solidaire_prix', 'solidaire_places']) d[k] = d[k] === '' || d[k] == null ? null : Number(d[k]);
+      const base = prixDeBase(d, 'joueur');
+      if (d.solidaire_prix != null && !(d.solidaire_prix < base)) {
+        toast(base == null ? 'Indiquez d\'abord le prix joueur (avec un nombre) : la PAF solidaire se compare à lui.' : `La PAF solidaire doit être en dessous du prix joueur (${euros(base)}).`, 'erreur');
+        return;
+      }
+    }
     if (d.inscription_mode === 'invitation' && codeSaisi.length < 4) {
       toast('Choisissez un code d\'invitation d\'au moins 4 caractères.', 'erreur');
       return;
@@ -812,7 +826,7 @@ const TABLES_JOURNAL = {
   participations: 'Inscription', personnages: 'Fiche perso', bg_fichiers: 'BG', secrets_mj: 'Fiche secrète ORGA', referents: 'ORGA référent',
   annonces: 'Annonce', documents: 'Document public', mj_fichiers: 'Document interne', competences: 'Compétence', archetypes: 'Archétype',
   taches: 'Tâche', equipe: 'Équipe orga', gns: 'Réglages du GN', fiches_pnj: 'Fiche PNJ',
-  faq: 'FAQ', tablees: 'Groupe d\'amis', invitations_gn: 'Invitation (import)', formulaires: 'Formulaire',
+  faq: 'FAQ', tablees: 'Groupe d\'amis', invitations_gn: 'Invitation (import)', paiements: 'Paiement', formulaires: 'Formulaire',
 };
 const OPERATIONS_JOURNAL = { INSERT: 'Ajout', UPDATE: 'Modification', DELETE: 'Suppression' };
 const CHAMPS_JOURNAL = {
@@ -823,7 +837,7 @@ const CHAMPS_JOURNAL = {
   note_points: 'note de dépassement', titre: 'titre', contenu: 'contenu', description: 'description', effet: 'effet', cout: 'coût',
   prerequis_id: 'prérequis', echeance: 'échéance', ordre: 'ordre', verification: 'vérification', bio: 'présentation', role_orga: 'rôle dans l\'orga',
   photo_chemin: 'photo', date_debut: 'date de début', date_fin: 'date de fin', lieu: 'lieu', presentation: 'présentation', infos_pratiques: 'infos pratiques',
-  places_max: 'places joueurs', places_pnj: 'places PNJ', prix_joueur: 'prix joueur', prix_pnj: 'prix PNJ', billetterie_url: 'billetterie',
+  places_max: 'places joueurs', places_pnj: 'places PNJ', prix_joueur: 'prix joueur', prix_pnj: 'prix PNJ', solidaire_prix: 'prix de la PAF solidaire', solidaire_places: 'places en PAF solidaire', solidaire_statut: 'PAF solidaire', montant_du: 'montant attendu', montant_paye: 'montant payé', billetterie_url: 'billetterie',
   inscription_mode: 'mode d\'inscription', age_min: 'âge minimum', discord_recherche: 'recherche de joueurs', modules: 'modules', accent: 'couleur', ambiance: 'ambiance',
   logo_chemin: 'logo', banniere_chemin: 'bannière', logo_url: 'logo', banniere_url: 'bannière', champs_fiche: 'champs de la fiche perso',
   champs_pnj: 'champs de la fiche PNJ', points_competences: 'points de compétences', desactive_le: 'désactivation', desactive_par: null,

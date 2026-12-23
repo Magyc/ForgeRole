@@ -16,16 +16,16 @@
   <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="preload" href="css/polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=118">
-  <script src="js/theme.js?v=118"></script>
-  <link rel="modulepreload" href="js/api.js?v=118">
-  <link rel="modulepreload" href="js/config.js?v=118">
-  <link rel="modulepreload" href="js/ui.js?v=118">
-  <link rel="modulepreload" href="js/markdown.js?v=118">
-  <link rel="modulepreload" href="js/saisie.js?v=118">
-  <link rel="modulepreload" href="js/backend-supabase.js?v=118">
-  <link rel="modulepreload" href="js/motdepasse.js?v=118">
-  <link rel="modulepreload" href="js/antirobot.js?v=118">
+  <link rel="stylesheet" href="css/style.css?v=119">
+  <script src="js/theme.js?v=119"></script>
+  <link rel="modulepreload" href="js/api.js?v=119">
+  <link rel="modulepreload" href="js/config.js?v=119">
+  <link rel="modulepreload" href="js/ui.js?v=119">
+  <link rel="modulepreload" href="js/markdown.js?v=119">
+  <link rel="modulepreload" href="js/saisie.js?v=119">
+  <link rel="modulepreload" href="js/backend-supabase.js?v=119">
+  <link rel="modulepreload" href="js/motdepasse.js?v=119">
+  <link rel="modulepreload" href="js/antirobot.js?v=119">
   <link rel="modulepreload" href="js/vendor/supabase.mjs">
 </head>
 <body class="forge">
@@ -223,7 +223,7 @@
         </article>
         <article class="aide-page" id="p-inscription">
           <h4>Mon inscription</h4>
-          <p>Le statut de votre inscription (validée, en attente, liste d'attente), votre choix de droit à l'image (modifiable à tout moment), vos remarques pour l'orga (contraintes, envies de jeu, avec qui vous venez) et le bouton pour quitter le GN (l'équipe orga en est prévenue par e-mail). Vos infos personnelles, elles, se règlent dans <em>Mon profil</em>, une seule fois pour tous vos GN.</p>
+          <p>Le statut de votre inscription (validée, en attente, liste d'attente), votre choix de droit à l'image (modifiable à tout moment), vos remarques pour l'orga (contraintes, envies de jeu, avec qui vous venez), votre paiement et la <strong>PAF solidaire</strong> si l'orga les suit sur le site (demander un tarif plus bas, voir la réponse de l'orga, accepter le tarif proposé) et le bouton pour quitter le GN (l'équipe orga en est prévenue par e-mail). Vos infos personnelles, elles, se règlent dans <em>Mon profil</em>, une seule fois pour tous vos GN.</p>
         </article>
         <article class="aide-page" id="p-infos">
           <h4>Infos pratiques</h4>
@@ -392,7 +392,7 @@
         </article>
         <article class="aide-page" id="p-evenement">
           <h4>Réglages du GN → Infos du GN</h4>
-          <p>Six onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Infos pratiques</strong> (un texte pour tout le monde, affiché aussi sur la page publique ; l'adresse exacte, les horaires d'accueil, l'accès et quoi apporter pour les inscrits seulement), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu, case « Afficher dans la recherche de joueurs » : tant qu'il reste des places, un GN ouvert à tous paraît chaque lundi dans #recherche-joueurs-pnj du Discord de ForgeRôle), <strong>Apparence</strong> (couleur d'accent, thème, logo, bannière), <strong>Modules</strong> (les <a href="#modules">modules</a> à activer) et <strong>Discord</strong> (lien d'invitation et <a href="#tuto-discord">bot ForgeRôle</a>). En bas de Présentation et dates, vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
+          <p>Six onglets : <strong>Présentation et dates</strong> (texte, dates, lieu, compte à rebours), <strong>Infos pratiques</strong> (un texte pour tout le monde, affiché aussi sur la page publique ; l'adresse exacte, les horaires d'accueil, l'accès et quoi apporter pour les inscrits seulement), <strong>Inscriptions et tarifs</strong> (places joueurs et PNJ, prix, PAF solidaire, lien de billetterie, inscription directe avec validation ou sur code d'invitation, âge minimum à la date du jeu, case « Afficher dans la recherche de joueurs » : tant qu'il reste des places, un GN ouvert à tous paraît chaque lundi dans #recherche-joueurs-pnj du Discord de ForgeRôle), <strong>Apparence</strong> (couleur d'accent, thème, logo, bannière), <strong>Modules</strong> (les <a href="#modules">modules</a> à activer) et <strong>Discord</strong> (lien d'invitation et <a href="#tuto-discord">bot ForgeRôle</a>). En bas de Présentation et dates, vous pouvez aussi désactiver le GN (l'admin ForgeRôle peut le réactiver).</p>
         </article>
         <article class="aide-page" id="p-attente">
           <h4>Participants → Liste d'attente</h4>
@@ -438,6 +438,13 @@
         <article class="aide-page" id="p-paiements">
           <h4>Pratique → Paiements</h4>
           <p>Qui a payé quoi : à la main, ou en important l'export de la billetterie (l'e-mail doit être celui du compte ForgeRôle, ou les mêmes prénom et nom). Le montant attendu par défaut est le tarif du GN. Chaque joueur voit son statut. Accessible aussi aux ORGA chargés des paiements.</p>
+        </article>
+        <article class="aide-page" id="p-paf-solidaire">
+          <h4>Pratique → Paiements : la PAF solidaire</h4>
+          <p>Avec le module « PAF solidaire » (il fonctionne avec le suivi des paiements), une personne au budget serré coche <strong>Je demande une PAF solidaire</strong> en s'inscrivant, ou plus tard dans <em>Mon inscription</em>. <strong>Rien n'est accordé sans vous</strong> : les demandes arrivent en haut de la page Paiements, et un e-mail vous prévient. Proposez un tarif, que la personne accepte ou non, ou refusez.</p>
+          <p>Dans <em>Infos du GN → Inscriptions et tarifs</em>, vous pouvez fixer un <strong>prix solidaire</strong> pour les joueurs (il est affiché sur la page du GN, et votre validation suffit alors) et un <strong>nombre de places</strong> : une fois toutes accordées, on ne peut plus en demander. Pour les PNJ, le tarif se propose toujours au cas par cas.</p>
+          <p>Le site invite aussi chacun à <strong>payer plus s'il le veut</strong>, du montant de son choix. Le <strong>surplus</strong> se calcule tout seul : ce que la personne a payé, moins le prix de base. La page montre le total des surplus, celui des réductions accordées et le solde. Pensez à proposer un tarif à montant libre sur votre billetterie, pour que chacun puisse payer sa somme.</p>
+          <p>Seuls les ORGA+ et les ORGA chargés des paiements voient qui a demandé une PAF solidaire. Cette information est effacée 3 mois après le GN.</p>
         </article>
         <article class="aide-page" id="p-charte">
           <h4>Sécurité et bien-être → Charte et référents</h4>
@@ -526,6 +533,7 @@
             <tr><td>Droit à l'image</td><td>Chacun choisit ce que l'orga peut faire des photos où il apparaît : publier, garder entre participants, refuser.</td><td>Activé</td></tr>
             <tr><td>Liens entre persos</td><td>Alliés, rivaux, familles… et carte des relations.</td><td>Désactivé</td></tr>
             <tr><td>Suivi des paiements</td><td>Qui a payé quoi, à la main ou par import de la billetterie.</td><td>Désactivé</td></tr>
+            <tr><td>PAF solidaire</td><td>Un tarif plus bas pour les petits budgets, demandé à l'inscription et validé par un orga ; ceux qui le veulent paient plus. Fonctionne avec le suivi des paiements.</td><td>Désactivé</td></tr>
             <tr><td>Venir au GN (logistique)</td><td>Arrivée, repas, couchage, covoiturage, aide avant et après ; listes d'accueil, fiche cuisine, plan de couchage.</td><td>Désactivé</td></tr>
             <tr><td>Trombinoscope</td><td>Photos et noms de persos des inscrits qui l'acceptent.</td><td>Désactivé</td></tr>
             <tr><td>Retours après le jeu</td><td>Questionnaire ouvert une fois le jeu passé (note, questions réglables, anonyme possible).</td><td>Désactivé</td></tr>
@@ -601,6 +609,10 @@
         <p>Le module correspondant n'est pas activé dans votre GN, ou la page est réservée à un autre rôle. Voir <a href="#modules">les modules</a>.</p></details>
       <details class="aide-faq"><summary>Une tâche ne se coche pas toute seule.</summary>
         <p>Les tâches automatiques se cochent quand l'étape est réellement faite : par exemple « fiche envoyée » après l'envoi (pas en brouillon), « profil complet » quand tous les champs obligatoires du profil sont remplis. Les tâches manuelles, elles, sont à cocher vous-même.</p></details>
+      <details class="aide-faq"><summary>Le prix du GN est trop élevé pour moi : que faire ?</summary>
+        <p>Si le GN propose la <strong>PAF solidaire</strong> (participation aux frais), cochez « Je demande une PAF solidaire » en vous inscrivant, ou demandez-la dans <em>Mon inscription</em> tant que vous n'avez rien payé. Aucun justificatif n'est demandé. Un orga vous répond ; attendez sa réponse avant de payer. Seuls les orgas chargés des paiements voient votre demande. Sinon, écrivez à l'orga par « Questions aux orgas ».</p></details>
+      <details class="aide-faq"><summary>Puis-je payer plus que le prix du GN ?</summary>
+        <p>Oui, si le GN propose la PAF solidaire : payez le montant de votre choix au-dessus du prix de base. Le surplus aide les personnes au budget serré à venir.</p></details>
       <details class="aide-faq"><summary>Une photo publiée ne respecte pas mon droit à l'image.</summary>
         <p>Signalez-la sur la page souvenir du GN : elle est masquée tout de suite, et l'orga vous répond par e-mail. Vous pouvez changer votre choix de droit à l'image à tout moment dans <em>Mon inscription</em>.</p></details>
       <details class="aide-faq"><summary>Qui lit mes signalements bien-être ?</summary>
@@ -667,6 +679,6 @@
 
   <footer class="pied">ForgeRôle · <a href="index.html#gns">Les GN</a> · <a href="calendrier.html">Calendrier</a> · <a href="partenaires.html">Partenaires</a> · <a href="aide.html">Aide</a> · <a href="contact.html">Contact</a> · <a href="mentions-legales.html">Mentions légales</a> · <a href="confidentialite.html">Confidentialité</a> · <a href="cgu.html">CGU</a></footer>
 
-  <script type="module" src="js/aide.js?v=118"></script>
+  <script type="module" src="js/aide.js?v=119"></script>
 </body>
 </html>
