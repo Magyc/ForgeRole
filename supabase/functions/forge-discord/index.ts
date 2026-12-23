@@ -455,7 +455,7 @@ function messageBienvenue(site: string, nomServeur: string) {
 //  Accueil du serveur ForgeRôle : messages illustrés, questions d'arrivée, rôles au choix, filtre
 // ---------------------------------------------------------------------
 // À augmenter quand l'accueil change : la publication refait alors la mise en place toute seule (supabase.yml)
-const VERSION_ACCUEIL = 7;
+const VERSION_ACCUEIL = 8;
 
 // Règles de vie : affichées dans #bienvenue, à recopier dans Discord pour l'acceptation obligatoire
 const REGLES: [string, string, string][] = [
@@ -685,6 +685,12 @@ async function accueilEtSecurite(guild: string, infos: any, config: any): Promis
   await essayer('Filtre automatique', async () => {
     const deja: any[] = await discord('GET', `/guilds/${guild}/auto-moderation/rules`);
     for (const f of filtres(config)) {
+      // le filtre de mentions que Discord crée tout seul (20 mentions, sans alerte) prend nos réglages ; renommé, il n'est plus repris
+      const origine = f.trigger_type === 5 && deja.find((d) => d.trigger_type === 5 && d.name === 'Block Mention Spam');
+      if (origine) {
+        await discord('PATCH', `/guilds/${guild}/auto-moderation/rules/${origine.id}`, { ...f, trigger_type: undefined, enabled: true }, 'ForgeRôle : filtre automatique');
+        continue;
+      }
       // un seul filtre de spam, de mots prédéfinis et de mentions par serveur
       if (deja.some((d) => d.name === f.name || (f.trigger_type !== 1 && d.trigger_type === f.trigger_type))) continue;
       await discord('POST', `/guilds/${guild}/auto-moderation/rules`, { ...f, event_type: 1, enabled: true }, 'ForgeRôle : filtre automatique');
@@ -698,6 +704,16 @@ async function accueilEtSecurite(guild: string, infos: any, config: any): Promis
     // au moins 5 minutes d'ancienneté sur Discord avant d'écrire ; jamais moins que ce qui est déjà réglé
     verification_level: Math.max(infos.verification_level || 0, 2), explicit_content_filter: 2, safety_alerts_channel_id: config.salons.alertes,
   }, 'ForgeRôle : sécurité'));
+  // alertes d'arrivée massive de comptes, dans #alertes : activées une seule fois, l'admin peut ensuite les couper
+  if (!config.alertes_raid) {
+    await essayer('Alertes de raid', async () => {
+      const { features } = await discord('GET', `/guilds/${guild}`);
+      if (features.includes('RAID_ALERTS_DISABLED')) {
+        await discord('PATCH', `/guilds/${guild}`, { features: features.filter((x: string) => x !== 'RAID_ALERTS_DISABLED') }, 'ForgeRôle : alertes de raid');
+      }
+      config.alertes_raid = true;
+    });
+  }
 
   await essayer('Questions d\'accueil', async () => {
     const roles: any[] = await discord('GET', `/guilds/${guild}/roles`);

@@ -195,7 +195,8 @@ jobs:
           lire() { curl -sS -H "Authorization: Bot $DISCORD_BOT_TOKEN" "https://discord.com/api/v10$1"; }
           lire "/guilds/$serveur/channels" | jq -c '[sort_by(.position)[] | select(.type != 4 and (.permission_overwrites | all(.deny != "1024"))) | .name]'
           lire "/guilds/$serveur/onboarding" | jq -c '{accueil: .enabled, salons_par_defaut: (.default_channel_ids | length), questions: [.prompts[] | {title, in_onboarding, choix: (.options | length)}]}'
-          lire "/guilds/$serveur/auto-moderation/rules" | jq -c '[.[] | {name, enabled}]'
+          lire "/guilds/$serveur/auto-moderation/rules" | jq -c '[.[] | {name, enabled, mentions: .trigger_metadata.mention_total_limit, actions: [.actions[] | {type, silence: .metadata.duration_seconds}]}]'
+          lire "/guilds/$serveur" | jq -c '{alertes_raid: (.features | index("RAID_ALERTS_DISABLED") == null), salon_alertes: (.safety_alerts_channel_id != null)}'
           lire "/guilds/$serveur/welcome-screen" | jq -c '{bienvenue: (.welcome_channels // [] | length)}'
           presentations=$(requete "select discord_bot -> 'salons' ->> 'presentations' from public.forge_reglages where id = 1")
           recherche=$(requete "select discord_bot -> 'salons' ->> 'recherche_joueurs' from public.forge_reglages where id = 1")
