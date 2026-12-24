@@ -118,7 +118,7 @@ Tout tourne sur des offres gratuites ; seul le nom de domaine est payant.
 
 | Service | Rôle |
 |---|---|
-| **Supabase** (région Paris) | Comptes, base de données, fonctions serveur `forge-envoi` (e-mails, purge des fichiers) et `forge-fichiers` (adresses signées vers R2) |
+| **Supabase** (région Irlande, eu-west-1) | Comptes, base de données, fonctions serveur `forge-envoi` (e-mails, purge des fichiers) et `forge-fichiers` (adresses signées vers R2) |
 | **Cloudflare Pages** | Pages du site, avec les en-têtes de sécurité de [`_headers`](_headers) |
 | **Cloudflare R2** (juridiction UE) | Fichiers : `forge-fichiers` (privé), `forge-public` (logos, bannières, documents publics), `forge-sauvegardes` |
 | **Brevo** | E-mails automatiques (300 par jour gratuits) |
@@ -126,7 +126,7 @@ Tout tourne sur des offres gratuites ; seul le nom de domaine est payant.
 
 En bref :
 
-1. Projet Supabase (région Paris). Dans **Database > Extensions**, activer **pg_cron** et **pg_net**.
+1. Projet Supabase (région Irlande, eu-west-1). Dans **Database > Extensions**, activer **pg_cron** et **pg_net**.
 2. Dans [`js/config.js`](js/config.js) : la **Project URL** et la clé **anon public** (publiques par nature). `R2_PUBLIC_URL` : l'adresse publique du bucket `forge-public` (vide = fichiers dans Supabase Storage).
 3. Secrets GitHub (**Settings > Secrets and variables > Actions**) :
    `SUPABASE_DB_URL` (chaîne « Session pooler »), `SUPABASE_ACCESS_TOKEN`, `BREVO_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SAUVEGARDE_MOT_DE_PASSE`, et `R2_JURIDICTION` = `aucune` seulement si les buckets ne sont pas en juridiction UE.
