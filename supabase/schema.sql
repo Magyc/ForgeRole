@@ -1482,7 +1482,7 @@ begin
 end;
 $$;
 
--- Suppression de son propre compte, sauf si l'on est le seul ORGA+ d'un GN en cours
+-- Suppression de son propre compte, sauf si l'on est le seul admin ForgeRôle ou le seul ORGA+ d'un GN en cours
 create or replace function public.supprimer_mon_compte()
 returns void
 language plpgsql security definer set search_path = public
@@ -1493,6 +1493,11 @@ declare
 begin
   if moi is null then
     raise exception 'Connectez-vous d''abord';
+  end if;
+  -- le statut lui-même, et non is_super_admin(), qui répond non tant que la double authentification n'est pas passée
+  if exists (select 1 from public.profiles where id = moi and super_admin)
+     and not exists (select 1 from public.profiles where id <> moi and super_admin) then
+    raise exception 'Vous êtes le seul admin ForgeRôle : nommez-en un autre avant de supprimer votre compte.';
   end if;
   select g.nom into nom_gn from public.participations p join public.gns g on g.id = p.gn_id
     where p.user_id = auth.uid() and p.role = 'mjplus' and g.statut <> 'archive' and g.desactive_le is null
@@ -1505,10 +1510,13 @@ begin
   -- C'est la base qui efface, comme le ménage de nuit : au nom de la personne, les règles de validation des fiches
   -- et des inscriptions, et le journal, refusaient l'effacement d'un compte d'orga
   perform set_config('forge.compte_supprime', moi::text, true);
+  -- le profil part avant les inscriptions : l'avis aux orgas (prevenir_depart) garde ainsi le nom
+  perform set_config('forge.compte_supprime_nom', coalesce((select trim(coalesce(prenom, '') || ' ' || coalesce(nom, '')) from public.profiles where id = moi), ''), true);
   perform set_config('request.jwt.claims', '', true);
   perform set_config('request.jwt.claim.sub', '', true);
   delete from auth.users where id = moi;
   perform set_config('forge.compte_supprime', '', true);
+  perform set_config('forge.compte_supprime_nom', '', true);
 end;
 $$;
 revoke execute on function public.supprimer_mon_compte() from public, anon;
@@ -7387,7 +7395,8 @@ language plpgsql security definer set search_path = public
 as $$
 declare
   nom_gn text;
-  qui text := coalesce(nullif((select trim(coalesce(prenom, '') || ' ' || coalesce(nom, '')) from public.profiles where id = old.user_id), ''), 'Un participant');
+  qui text := coalesce(nullif((select trim(coalesce(prenom, '') || ' ' || coalesce(nom, '')) from public.profiles where id = old.user_id), ''),
+    nullif(current_setting('forge.compte_supprime_nom', true), ''), 'Un participant');
   attente int := 0;
   role_fr text := case old.role when 'pnj' then 'PNJ' else 'joueur' end;
   r record;

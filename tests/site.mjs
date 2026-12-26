@@ -202,11 +202,32 @@ async function pagesPubliques() {
     if (!(await s.page.locator('h1').count())) echec(s.ou, 'pas de titre');
     pagesVues += 1;
   }
-  await s.page.goto(`${base}/index.html`, { waitUntil: 'networkidle' });
-  const gn = await s.page.$eval('a[href*="gn.html?g="], a[href*="gn?g="]', (a) => a.href).catch(() => null);
-  s.ou = 'Visiteur > page d\'un GN';
-  if (!gn) echec('Visiteur > accueil', 'aucun lien vers un GN');
-  else { await s.page.goto(gn, { waitUntil: 'networkidle' }); pagesVues += 1; if (!(await s.page.locator('h1').first().textContent())?.trim()) echec(s.ou, 'pas de titre'); }
+  // toutes les pages de GN et de vitrines, de lien en lien : une image absente du stockage y répond par une erreur, relevée par la session
+  const vues = new Set();
+  const aVoir = ['index', 'calendrier', 'partenaires'].map((p) => `${base}/${p}.html`);
+  const compteur = { gn: 0, vitrine: 0 };
+  while (aVoir.length && vues.size < 60) {
+    const url = aVoir.shift();
+    const { pathname, search } = new URL(url);
+    const genre = pathname.match(/\/(gn|vitrine)(\.html)?$/)?.[1];
+    const cle = `${genre || pathname}${genre ? search : ''}`;
+    if (vues.has(cle)) continue;
+    vues.add(cle);
+    s.ou = `Visiteur > ${cle}`;
+    await s.page.goto(url).catch((e) => echec(s.ou, e.message));
+    await s.page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    // les images du bas de page ne se chargent sinon qu'en y arrivant
+    await s.page.evaluate(() => document.querySelectorAll('img[loading="lazy"]').forEach((i) => { i.loading = 'eager'; }));
+    await s.page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    if (genre) {
+      compteur[genre] += 1;
+      pagesVues += 1;
+      if (!(await s.page.locator('h1').first().textContent({ timeout: 5000 }).catch(() => ''))?.trim()) echec(s.ou, 'pas de titre');
+    }
+    aVoir.push(...await s.page.$$eval('a[href]', (liens) => liens.map((a) => a.href.split('#')[0])
+      .filter((h) => new URL(h, location.href).origin === location.origin && /\/(gn\?g=|gn\.html\?g=|vitrine\?v=|vitrine\.html\?v=)/.test(h))));
+  }
+  verifier(`Visiteur : pages de GN (${compteur.gn}) et de vitrines (${compteur.vitrine}) ouvertes`, compteur.gn && compteur.vitrine, 'aucun lien trouvé');
   await s.contexte.close();
 }
 

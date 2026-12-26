@@ -97,7 +97,8 @@ select pg_temp.essai('Supprimer son compte, seul ORGA+ d''un GN à venir', null,
 select pg_temp.essai('Supprimer son compte, joueuse', null, 4, 'aal1', 'select supprimer_mon_compte()', array[
   'le compte n''existe plus', 'not exists (select 1 from auth.users where id = pg_temp.u(4))',
   'aucune trace dans les tables', 'traces pg_temp.u(4)',
-  'les orgas de son GN sont prévenus', '(select count(*) from courriels where motif = ''depart_gn'' and user_id = pg_temp.u(1) and corps like ''%a supprimé son compte%'') = 1'
+  'les orgas de son GN sont prévenus', '(select count(*) from courriels where motif = ''depart_gn'' and user_id = pg_temp.u(1) and corps like ''%a supprimé son compte%'') = 1',
+  'l''avis dit qui est parti', '(select count(*) from courriels where motif = ''depart_gn'' and user_id = pg_temp.u(1) and sujet like ''%Inès Bernard a quitté le GN'' and corps like ''Inès Bernard (%'') = 1'
 ], pg_temp.u(4)::text);
 select pg_temp.essai('Quitter un GN sans supprimer son compte', null, 4, 'aal1', 'delete from participations where gn_id = pg_temp.g(1) and user_id = auth.uid()', array[
   'les orgas sont prévenus, la fiche reste', '(select count(*) from courriels where motif = ''depart_gn'' and user_id = pg_temp.u(1) and corps like ''%restent enregistrés%'') = 1
@@ -109,6 +110,12 @@ select pg_temp.essai('Supprimer son compte, ORGA+ remplacé', 'update participat
   'le GN reste', 'exists (select 1 from gns where id = pg_temp.g(1) and statut = ''publie'')',
   'les fiches des joueurs restent', '(select count(*) from personnages where gn_id = pg_temp.g(1)) = 14'
 ], pg_temp.u(1)::text);
+select pg_temp.essai('Supprimer son compte, seul admin ForgeRôle', null, 19, 'aal2', 'select supprimer_mon_compte()', null, null, true);
+select pg_temp.essai('Supprimer son compte, seul admin ForgeRôle sans double authentification', null, 19, 'aal1', 'select supprimer_mon_compte()', null, null, true);
+select pg_temp.essai('Supprimer son compte, admin ForgeRôle remplacé', 'update profiles set super_admin = true where id = pg_temp.u(20)', 19, 'aal2', 'select supprimer_mon_compte()', array[
+  'le compte n''existe plus', 'not exists (select 1 from auth.users where id = pg_temp.u(19))',
+  'l''autre admin reste', '(select super_admin from profiles where id = pg_temp.u(20))'
+], pg_temp.u(19)::text);
 select pg_temp.essai('Supprimer le compte d''un autre, par un ORGA+', null, 1, 'aal1', 'select supprimer_compte(pg_temp.u(4))', null, null, true);
 select pg_temp.essai('Supprimer un compte, admin sans double authentification', null, 19, 'aal1', 'select supprimer_compte(pg_temp.u(4))', null, null, true);
 select pg_temp.essai('Supprimer son propre compte par l''écran Admin', null, 19, 'aal2', 'select supprimer_compte(pg_temp.u(19))', null, null, true);
