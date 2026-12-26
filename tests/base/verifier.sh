@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Joue la base complète dans un Postgres vide : schema.sql deux fois (il doit pouvoir être rejoué), les données fictives,
-# les droits de chacun, puis l'ouverture et la fermeture du compte admin fictif.
+# les droits de chacun, les actions irréversibles, la bêta, puis l'ouverture et la fermeture du compte admin fictif.
 # Usage : DB_URL="adresse d'une base VIDE et locale" tests/base/verifier.sh   (psycopg2 nécessaire, PYTHON pour choisir l'interpréteur)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -16,6 +16,7 @@ sql -1 -f supabase/donnees-test.sql
 test "$(sql -Atc "select count(*) from public.fichiers_a_supprimer f where exists (select 1 from public.stockage_objets s where s.cle = f.bucket || '/' || f.chemin)")" = 0 \
   || { echo "::error::Remise à zéro : des images du jeu de données seraient effacées."; exit 1; }
 sql -f tests/base/droits.sql
+sql -f tests/base/irreversibles.sql
 sql -f supabase/donnees-test/beta.sql
 sql -f supabase/donnees-test/beta.sql
 sql -f tests/base/beta.sql

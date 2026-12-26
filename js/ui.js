@@ -1,6 +1,6 @@
 // Petits outils partagés par toutes les pages.
-import { markdownHtml } from './markdown.js?v=123';
-import { debutEnregistrement } from './saisie.js?v=123';
+import { markdownHtml } from './markdown.js?v=124';
+import { debutEnregistrement } from './saisie.js?v=124';
 
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -911,6 +911,18 @@ export const CHAMPS_PNJ_DEFAUT = [
 export const champsFichePnj = (g) => (Array.isArray(g?.champs_pnj) ? g.champs_pnj : CHAMPS_PNJ_DEFAUT);
 // Le GN recrute-t-il des PNJ (module activé et places ouvertes) ?
 export const recrutePnj = (g) => !!g?.places_pnj && modulesActifs(g).pnj;
+// Petites étiquettes d'un GN sur l'accueil et le calendrier : places, invitation, PNJ recherchés, âge minimum
+export function etiquettesGn(g, nb) {
+  const e = [];
+  if (g.places_max) {
+    const reste = g.places_max - nb.joueurs;
+    e.push(reste > 0 ? [`${reste} place${reste > 1 ? 's' : ''} joueur`, ''] : [avecListeAttente(g) ? 'Complet · liste d\'attente' : 'Complet', 'attention']);
+  }
+  if (recrutePnj(g) && nb.pnj < g.places_pnj) e.push(['PNJ recherchés', 'ok']);
+  if (g.inscription_mode === 'invitation') e.push(['Sur invitation', '']);
+  if (g.age_min) e.push([`${g.age_min} ans et +`, '']);
+  return e.length ? `<p class="etiquettes">${e.map(([t, c]) => `<span class="etiquette ${c}">${esc(t)}</span>`).join('')}</p>` : '';
+}
 
 // Un formulaire (module « formulaires ») accepte-t-il encore des réponses ? Le jour de la date limite compte.
 export const formulaireOuvert = (f) => f.statut === 'ouvert' && (!f.echeance || f.echeance >= new Date().toLocaleDateString('sv-SE'));

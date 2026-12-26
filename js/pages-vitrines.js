@@ -3,10 +3,10 @@
 import {
   esc, fmtDateCourte, euros, etatAbonnement, tarifsPour, joursAvant, encartActif, toast, action, lireFormulaire, nomComplet, redimensionnerImage,
   CATEGORIES_PARTENAIRE, GENRES_VITRINE, lienVitrine, texteEnParagraphes, STATUTS_GN, modulesActifs, choixFormuleHtml, modulesDeFormule, TYPES_EVENEMENT, datesEvenement,
-} from './ui.js?v=123';
+} from './ui.js?v=124';
 
 // Version du fichier : espace.js recharge la page si elle n'est pas la sienne (site mis à jour entre-temps)
-export const VERSION = '?v=123';
+export const VERSION = '?v=124';
 
 // Fourni par espace.js au chargement. etat : ce qui change en cours de route (GN ouvert, compteurs du menu…)
 let api, vue, etat, ongletsHtml, brancherOnglets, lignesHtml, lireLignes, mod, dessinerMenu;

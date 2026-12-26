@@ -1,8 +1,8 @@
 // MODE DÉMO : fausses données enregistrées dans le navigateur (localStorage).
 // Sert à essayer le site sans rien configurer. Rien n'est envoyé sur Internet.
 
-import { erreurMotDePasse } from './motdepasse.js?v=123';
-import { coordonneesFermees } from './ui.js?v=123';
+import { erreurMotDePasse } from './motdepasse.js?v=124';
+import { coordonneesFermees, gnTermine } from './ui.js?v=124';
 
 const CLE_DB = 'forge-demo-db-v16';
 const CLE_GN = 'forge-gn';
@@ -1131,6 +1131,7 @@ export function create() {
         throw new Error('Lisez et acceptez la charte du GN avant de vous inscrire.');
       }
       if (!g || g.statut !== 'publie' || g.desactive_le) throw new Error('Ce GN n\'est pas ouvert aux inscriptions.');
+      if (gnTermine(g)) throw new Error('Ce GN est passé : les inscriptions sont fermées.');
       if (g.age_min) {
         if (!p.date_naissance) throw new Error('Ce GN a un âge minimum : renseignez votre date de naissance dans votre profil avant de vous inscrire.');
         if (ageA(p.date_naissance, g.date_debut) < g.age_min) throw new Error(`Ce GN est réservé aux personnes d'au moins ${g.age_min} ans le jour du jeu.`);

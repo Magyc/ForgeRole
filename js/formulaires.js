@@ -1,9 +1,9 @@
 // Formulaires (module « formulaires ») : les orgas posent les mêmes questions à beaucoup de joueurs ou de PNJ,
 // chacun répond dans son espace, les orgas lisent la synthèse, relancent ceux qui manquent et exportent les réponses.
-import { esc, action, toast, texteEnParagraphes, fmtDateCourte, fmtDateHeure, nomComplet, telechargerCsv, formulaireOuvert } from './ui.js?v=123';
-import { champCibleHtml, brancherCible, lireCible, cibleHtml } from './groupes.js?v=123';
+import { esc, action, toast, texteEnParagraphes, fmtDateCourte, fmtDateHeure, nomComplet, telechargerCsv, formulaireOuvert } from './ui.js?v=124';
+import { champCibleHtml, brancherCible, lireCible, cibleHtml } from './groupes.js?v=124';
 
-export const VERSION = '?v=123'; // vérifiée par espace.js au chargement
+export const VERSION = '?v=124'; // vérifiée par espace.js au chargement
 
 const TYPES = {
   texte: 'Réponse courte', long: 'Paragraphe', choix: 'Choix unique', multiple: 'Cases à cocher (plusieurs choix)', liste: 'Liste déroulante',

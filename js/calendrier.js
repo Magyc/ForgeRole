@@ -1,6 +1,6 @@
 // Calendrier public des GN à venir, mois par mois, avec export vers l'agenda (.ics)
-import { getApi } from './api.js?v=123';
-import { esc, bandeauDemo, completerPied, toast, joursAvant, datesEvenement, recrutePnj, afficherEncarts, telechargerIcs } from './ui.js?v=123';
+import { getApi } from './api.js?v=124';
+import { esc, bandeauDemo, completerPied, toast, joursAvant, datesEvenement, recrutePnj, afficherEncarts, telechargerIcs, etiquettesGn } from './ui.js?v=124';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -9,18 +9,6 @@ completerPied(api);
 const MOIS = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
 const COURT = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
 const date = (d) => new Date(`${d}T12:00:00`);
-
-function places(g, nb) {
-  const e = [];
-  if (g.places_max) {
-    const reste = g.places_max - nb.joueurs;
-    e.push(reste > 0 ? [`${reste} place${reste > 1 ? 's' : ''} joueur`, ''] : ['Complet', 'attention']);
-  }
-  if (recrutePnj(g) && nb.pnj < g.places_pnj) e.push(['PNJ recherchés', 'ok']);
-  if (g.inscription_mode === 'invitation') e.push(['Sur invitation', '']);
-  if (g.age_min) e.push([`${g.age_min} ans et +`, '']);
-  return e.length ? `<p class="etiquettes">${e.map(([t, c]) => `<span class="etiquette ${c}">${esc(t)}</span>`).join('')}</p>` : '';
-}
 
 try {
   const [gns, session] = await Promise.all([api.listGns(), api.getSession()]);
@@ -44,7 +32,7 @@ try {
         <h3>${esc(g.nom)}</h3>
         <p>${esc([datesEvenement(g), g.lieu].filter(Boolean).join(' · ') || 'Dates à venir')}</p>
         ${g.sous_titre ? `<p>${esc(g.sous_titre)}</p>` : ''}
-        ${places(g, nbs.get(g.id))}
+        ${etiquettesGn(g, nbs.get(g.id))}
       </div>
       <div class="calendrier-actions">
         ${g.date_debut ? `<button type="button" class="bouton bouton-secondaire bouton-petit" data-ics="${esc(g.id)}">Ajouter à mon agenda</button>` : ''}

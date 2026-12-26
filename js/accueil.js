@@ -1,7 +1,7 @@
 // Page d'accueil de ForgeRôle : présentation de l'outil et liste des GN.
-import { getApi } from './api.js?v=123';
-import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, jaugeDonsHtml, completerPied, afficherEncarts, avecListeAttente } from './ui.js?v=123';
-import { markdownEnTexte } from './markdown.js?v=123';
+import { getApi } from './api.js?v=124';
+import { esc, datesEvenement, compteARebours, joursAvant, bandeauDemo, toast, ROLES, recrutePnj, lienDonHtml, jaugeDonsHtml, completerPied, afficherEncarts, etiquettesGn } from './ui.js?v=124';
+import { markdownEnTexte } from './markdown.js?v=124';
 
 const api = await getApi();
 bandeauDemo(api);
@@ -9,19 +9,6 @@ bandeauDemo(api);
 function extrait(texte, max = 170) {
   const t = markdownEnTexte(texte || '').replace(/\s+/g, ' ').trim();
   return t.length > max ? t.slice(0, max).replace(/\s\S*$/, '') + '…' : t;
-}
-
-// Petites étiquettes : places, invitation, PNJ recherchés, âge minimum
-function etiquettes(g, nb) {
-  const e = [];
-  if (g.places_max) {
-    const reste = g.places_max - nb.joueurs;
-    e.push(reste > 0 ? [`${reste} place${reste > 1 ? 's' : ''} joueur`, ''] : [avecListeAttente(g) ? 'Complet · liste d\'attente' : 'Complet', 'attention']);
-  }
-  if (recrutePnj(g) && nb.pnj < g.places_pnj) e.push(['PNJ recherchés', 'ok']);
-  if (g.inscription_mode === 'invitation') e.push(['Sur invitation', '']);
-  if (g.age_min) e.push([`${g.age_min} ans et +`, '']);
-  return e.length ? `<p class="etiquettes">${e.map(([t, c]) => `<span class="etiquette ${c}">${esc(t)}</span>`).join('')}</p>` : '';
 }
 
 function carteGn(g, nb, passe = false) {
@@ -36,7 +23,7 @@ function carteGn(g, nb, passe = false) {
         ${g.sous_titre ? `<p class="aide">${esc(g.sous_titre)}</p>` : ''}
         <p class="gn-date">${esc(datesEvenement(g) || 'Dates à venir')}${g.lieu ? ` · ${esc(g.lieu)}` : ''}</p>
         ${g.presentation ? `<p class="gn-extrait">${esc(extrait(g.presentation))}</p>` : ''}
-        ${passe ? '' : etiquettes(g, nb)}
+        ${passe ? '' : etiquettesGn(g, nb)}
         ${g.inscrit ? `<p><span class="badge badge-mj">Vous y participez${g.mon_role && g.mon_role !== 'joueur' ? ` · ${esc(ROLES[g.mon_role])}` : ''}</span></p>` : ''}
       </div>
       <a class="bouton${passe ? ' bouton-secondaire' : ''}" href="gn.html?g=${encodeURIComponent(g.slug)}">${passe ? 'Revoir ce GN' : 'Découvrir'}</a>

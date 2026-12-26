@@ -753,6 +753,29 @@ async function corrigesRevue() {
   const fiche = await v2.page.locator('#vue').innerHTML();
   verifier('ancien GN : fiche sans e-mail ni infos personnelles', !/mailto:|name="sante"|name="telephone"|undefined/.test(fiche) && /ne sont plus accessibles/.test(fiche), 'encore là');
   await v2.contexte.close();
+
+  // GN complet avec liste d'attente : annoncée sur l'accueil comme dans le calendrier ; GN passé : inscription refusée
+  const v3 = await ouvrirSession('Revue, GN complet');
+  await v3.page.goto(`${base}/index.html`);
+  await v3.page.waitForSelector('.etiquette');
+  const refus = await v3.page.evaluate(async (version) => {
+    const api = await (await import(`/js/api.js${version}`)).getApi();
+    await api.signIn('dorian@demo.fr', 'demo');
+    const cle = Object.keys(localStorage).find((k) => localStorage.getItem(k).includes('"bg_fichiers"'));
+    const db = JSON.parse(localStorage.getItem(cle));
+    const complet = db.gns.find((g) => g.id === 'gn-chrono');
+    db.gns.push({ ...complet, id: 'gn-essai-passe', slug: 'essai-passe', nom: 'Essai passé', date_debut: '2020-01-10', date_fin: '2020-01-11', modules: { securite: false } });
+    Object.assign(complet, { places_max: 1, modules: { ...complet.modules, attente: true } });
+    localStorage.setItem(cle, JSON.stringify(db));
+    return api.rejoindreGn('gn-essai-passe').then(() => 'acceptée', (e) => e.message);
+  }, v);
+  verifier('GN passé : inscription refusée', /est passé/.test(refus), refus);
+  for (const p of ['index', 'calendrier']) {
+    await v3.page.goto(`${base}/${p}.html`);
+    await v3.page.waitForSelector('.etiquette');
+    const textes = await v3.page.locator('.etiquette').allInnerTexts();
+    verifier(`GN complet : liste d'attente annoncée (${p})`, textes.some((x) => /liste d'attente/i.test(x)), textes.join(', '));
+  }
 }
 
 // ---------- Déroulé ----------

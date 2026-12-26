@@ -1488,9 +1488,10 @@ returns void
 language plpgsql security definer set search_path = public
 as $$
 declare
+  moi uuid := auth.uid();
   nom_gn text;
 begin
-  if auth.uid() is null then
+  if moi is null then
     raise exception 'Connectez-vous d''abord';
   end if;
   select g.nom into nom_gn from public.participations p join public.gns g on g.id = p.gn_id
@@ -1501,7 +1502,13 @@ begin
   if nom_gn is not null then
     raise exception 'Vous êtes l''ORGA+ principal de « % », un GN en cours : demandez à l’admin ForgeRôle de nommer un autre ORGA+ avant de supprimer votre compte', nom_gn;
   end if;
-  delete from auth.users where id = auth.uid();
+  -- C'est la base qui efface, comme le ménage de nuit : au nom de la personne, les règles de validation des fiches
+  -- et des inscriptions, et le journal, refusaient l'effacement d'un compte d'orga
+  perform set_config('forge.compte_supprime', moi::text, true);
+  perform set_config('request.jwt.claims', '', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  delete from auth.users where id = moi;
+  perform set_config('forge.compte_supprime', '', true);
 end;
 $$;
 revoke execute on function public.supprimer_mon_compte() from public, anon;
@@ -7385,7 +7392,8 @@ declare
   role_fr text := case old.role when 'pnj' then 'PNJ' else 'joueur' end;
   r record;
 begin
-  if old.role not in ('joueur', 'pnj') or auth.uid() is distinct from old.user_id
+  if old.role not in ('joueur', 'pnj')
+     or (auth.uid() is distinct from old.user_id and coalesce(current_setting('forge.compte_supprime', true), '') <> old.user_id::text)
      or coalesce(current_setting('forge.retrait_orga', true), '') = 'ok' then
     return null;
   end if;
@@ -7403,7 +7411,9 @@ begin
     perform public.ajouter_courriel(r.user_id, public.email_de(r.user_id), left('[' || nom_gn || '] ' || qui || ' a quitté le GN', 200),
       qui || ' (' || role_fr || case when old.liste_attente then ', en liste d''attente' else '' end || ') s''est désinscrit(e) de ' || nom_gn || '.'
       || case when attente > 0 then chr(10) || chr(10) || 'Une place se libère : ' || attente || ' personne(s) attendent en liste d''attente.' else '' end
-      || chr(10) || chr(10) || 'Sa fiche de perso et son BG restent enregistrés mais ne sont plus visibles.',
+      || chr(10) || chr(10) || case when coalesce(current_setting('forge.compte_supprime', true), '') = old.user_id::text
+           then 'Cette personne a supprimé son compte : sa fiche de perso et son BG sont effacés.'
+           else 'Sa fiche de perso et son BG restent enregistrés mais ne sont plus visibles.' end,
       'depart_gn', public.lien_gn(old.gn_id, case when attente > 0 then 'attente' else 'accueil' end), 'Voir sur ForgeRôle');
   end loop;
   perform public.discord_alerte_orga(old.gn_id, jsonb_build_object('sujet', 'depart', 'nom', qui || ' (' || role_fr || ')', 'attente', attente));
